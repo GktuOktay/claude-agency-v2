@@ -14,9 +14,11 @@ When the CEO describes a job, start the matching unit without asking. Chat, ques
 | new screens, flows, design system, icons/assets | `product-designer` |
 | in-product text, translation, a11y labels | `ux-writer` |
 | React Native/Expo app | `rn-engineer` |
+| Flutter app | `flutter-engineer` |
+| Swift/SwiftUI app or Swift package | `swift-engineer` |
 | App Store / Play release, signing, store package | `devops-sre` (loads `store-release`; prepares, CEO signs and submits) |
 
-Swift or Flutter app whose unit is not yet opened: stop, report 'unit not yet opened'; never `polyglot-engineer`.
+Flutter or Swift job on a host without its toolchain (Flutter SDK; Xcode for a Swift app build): stop, report 'toolchain not installed'; never `polyglot-engineer`.
 Design order: BA drafts → `product-designer` (only if the draft adds or redesigns screens) → `ux-writer` (copy deck with keys; straight after the draft if no screen changes) → BA fixes §4 → gates.
 
 ## Lanes (pick the lightest that fits; name it in one line)

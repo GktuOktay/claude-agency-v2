@@ -470,3 +470,8 @@ Not: Revizyon 48 `harness/0004-host-enforcement` dalındadır, henüz `main`'de 
 - Yeni kanca sıkılaştırma spec'i açılmaz. 0011 yalnız B32 (push açıkları) ve B33 ("yazma aracı yok" metni, `internal-auditor` ve `appsec`) ile sınırlanır; B34 kalanı, B35, B36 ve 0011 kapı turu 1'in kapsam dışı bulguları README bilinen açıklarına yazılır.
 - Type 1 sorularda ana oturum önerdiği seçeneği uygular ve Assumptions'a yazar; CEO itiraz ederse geri alınır. 0011 Q-1: hayır (G-30); Q-2: evet (`+dal` push sorar); Q-3: hayır (G-28).
 - Kapı turu tek yapılır; bulgular metne işlenir, yeni kapı turu açılmaz (güvenlik açığı bulgusu hariç).
+
+## 2026-11-28 · Flutter ve Swift birimleri denemeden açıldı (spec 0012)
+- CEO talimatı (ana oturum aktarımı, 2026-11-28): "The CEO wants Flutter and Swift units added now, without questions; decide Type 1 items by recommendation." Önceki sözler: "react native, flutter ve swift yeterli"; "verdiğim üç dilde mobil uygulamayı sıfırdan sona inşa edebilecek yapıda ajan istiyorum." (Revizyon 49).
+- İtiraz (kural 6, BA): birimleri deneme öncesi açmak 0008 §6.7, Revizyon 49 ("her biri kendi kısa ana makine denemesinden sonra"), 2026-11-26 kararı ve kurul şartı C2'deki kanıt-önce sırasını tersine çevirir; playbook metni bu makinede denenmedi, komut satırları yanlış olabilir. Güvenlik veya veri kaybı konusu değil, talimat uygulandı. Azaltıcılar: araç zinciri durağı (REQ-2), "UNVERIFIED: no trial" başlığı (REQ-8), her yığının ilk uygulaması lane 3.
+- `pub publish` ve `package-registry publish` kanca dışında, yalnız talimat (harness/README G-41); yeni kanca spec'i açılmaz. Takip: `docs/ACIK-ISLER.md` A11.

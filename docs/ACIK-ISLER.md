@@ -14,6 +14,7 @@ Son güncelleme: 2026-11-22. Tek takip yeri bu dosya. İş bitince `[x]` yapıl�
 - [x] **A8. GitHub koruması:** GitHub dal koruması özel depoda ücretli plan ister. 2026-11-04: CEO ödeme yok dedi, ardından depoyu MIT ile herkese açık yapmayı seçti; dal koruması bu yolla ücretsiz açıldı (`main`: PR zorunlu, `check` zorunlu, yöneticiler dahil, force push ve silme yok). Yerine `guard.js` kırmızı/sürmekte olan CI ile `gh pr merge`'i reddeder (PR #12). GitHub tarafında da aynı kural açık; elle birleştirme boşluğu kapandı.
 - [ ] **A9. Denenecek adaylar:** Cloudflare güvenlik denetimi, Impeccable, taste-skill, Emil, REA (savunmacı), context7, Playwright/Chrome DevTools MCP. Hiçbiri denenmedi. Proje üzerinde çalışırken sırası gelince.
 - [x] **A10. Pilot iş:** ertelendi. CEO projeler üzerinde zamanla deneyecek.
+- [ ] **A11. Flutter ve Swift araç zinciri + denemeler (spec 0012 sonrası):** Birimler açıldı ama denenmedi. Sırayla: (1) Flutter SDK'yı kur (lisansları sen kabul et); (2) Xcode'u `xcode-select` değiştirmeden oturumdan erişilir yap (`DEVELOPER_DIR`); (3) her yığın için 0008 §6.9 deneme asgarisiyle bir hızlı deneme spec'i; geçerse playbook'taki "UNVERIFIED" kalkar, Mimari kurul STACK satırını ADR ile yeniden değerlendirir. Öneri: önce Flutter SDK (daha küçük kurulum).
 
 ## B. Yapılacak (asistan), önerilen sıra
 

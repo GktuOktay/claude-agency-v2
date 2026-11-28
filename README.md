@@ -85,6 +85,8 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `product-designer` | sonnet | yalnız `docs/design/` (Bash yok) | `product-design` |
 | `ux-writer` | sonnet | yalnız `docs/copy/` (Bash yok) | `ux-writing` |
 | `rn-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız debug, imzasız veya atılık anahtarlı derleme | `rn-engineering` (+ `mobile-common`) |
+| `flutter-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız debug, imzasız veya atılık anahtarlı derleme; doğrulanmadı (deneme yok) | `flutter-engineering` (+ `mobile-common`) |
+| `swift-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız imzasız simülatör veya SwiftPM derlemesi; doğrulanmadı (deneme yok) | `swift-engineering` (+ `mobile-common`) |
 
 Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `visual-standards` (görsel dil), `writing-standards` (Türkçe yazım, `humanize-check.js`). İsteğe bağlı kılavuzlar: `mobile-common` (mobil ortak kurallar), `store-release` (mağaza paketi hazırlığı; yükleme ve imza CEO'da). Her birim kılavuzunun `evals/` altında kendini sınayan değerlendirme seti vardır.
 
@@ -97,7 +99,7 @@ Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `
 
 - Birim kılavuzlarının değerlendirme setleriyle canlı notlanması (`eval.js grade`).
 - `company-run.sh` uçtan uca bu depodaki haliyle henüz çalıştırılmadı (belirteç silindi); önceki denemedeki sürümü çalıştı, bu sürümün sözdizimi ve bağımlı bileşenleri `check` ile doğrulandı.
-- Mobil: Swift ve Flutter birimleri yok (STACK.md'de "değerlendir"); `store-release` gerçek bir mağaza denemesiyle doğrulanmadı.
+- Mobil: Flutter ve Swift birimleri açıldı ama denenmedi (bu makinede Flutter SDK yok, Xcode etkin geliştirici dizini değil; STACK.md'de "değerlendir"); `store-release` gerçek bir mağaza denemesiyle doğrulanmadı.
 - Canlı testler: `company-run.sh` uçtan uca (B5), onay penceresinin gerçek oturumda denemesi (B12), kota bekle-devam (B8).
 
 ## Lisans
