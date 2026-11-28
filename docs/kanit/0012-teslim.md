@@ -32,3 +32,10 @@ Bulgular (engelleyici değil): (a) AC-4 Adversarial vakaları qa taslağı olmad
 
 ## Sayfa kontrolü (ana oturum, uygulama içi tarayıcı)
 375 px, açık ve koyu tema: `scrollWidth` 375, "23 agent" 3 kez, `flutter-engineer` ve `swift-engineer` diyagram verisinde. axe çalıştırılmadı.
+
+## Zincir tablosu (ana oturum)
+| Birim | Okunan sha12 | Karar |
+|---|---|---|
+| qa-engineer | dfd8a343fc20 | PASS |
+| internal-auditor | e66917e1f07a | CLEAN |
+Aradaki değişiklikler yalnız `docs/kanit/0012-teslim.md`. Sapma: Adversarial vakaları mühendis taslakladı; ilk gerçek denemede `eval.js grade` taze vakalarla çalışır.
