@@ -29,3 +29,6 @@ Okunan head: dfd8a343fc20 (spec/0012-flutter-swift); taban origin/main 4631d8840
 | 10 | ACIK-ISLER A11, KARARLAR 2026-11-28 girdisi, harness/README G-41 satırı grep ile bulundu | PASSED |
 
 Bulgular (engelleyici değil): (a) AC-4 Adversarial vakaları qa taslağı olmadan yazar elinden; auditor bilsin. (b) Playbook F10 "Commit"; spec F10 "Prohibitions" idi, yasak dizgileri başka maddelerde mevcut (grep tamam). (c) Kırarak deneme yapılmadı: duyarlı alan (imza/depo) eval fail örnekleri `eval.js self` ile her vakada fail örneğinin kalması doğrulandı.
+
+## Sayfa kontrolü (ana oturum, uygulama içi tarayıcı)
+375 px, açık ve koyu tema: `scrollWidth` 375, "23 agent" 3 kez, `flutter-engineer` ve `swift-engineer` diyagram verisinde. axe çalıştırılmadı.
