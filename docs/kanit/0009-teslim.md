@@ -48,3 +48,8 @@ Not verified: açık/koyu tema ve 375 px genişlikte yatay kaydırma yok kontrol
 | Hit listesi | grep çıktısı, T-2 öncesi | Evet |
 | Sayfa kontrolü | yok | Hayır, açık |
 - site/index.html:572 JSON rolleri site-data.js tarafından üretiliyor; elle düzenleme --write ile geri alındı. site-data.js 0009 Unlocks'ta değil: eski rol metni kaldı, açık iş.
+
+## Sayfa kontrolü (ana oturum, 2026-11-28, uygulama içi tarayıcı)
+- 375 px: `scrollWidth` 375, yatay kaydırma yok; zarf bölümü 7 çip, sağ kenar 351 px; yeni açıklama metni tam görünüyor.
+- Açık tema ve koyu tema (`data-theme=dark`, gövde `rgb(12,19,29)`, çip `rgb(242,102,79)`): ikisinde de okunur, taşma yok. axe çalıştırılmadı.
+- Ruling: `site-data.js` rol metni eski kaldı — 0009 Unlocks'ta yok, üretilen veri elle düzenlenemez — yanlışsa tanıtım sayfasında bir rol satırı eski kalır; sonraki spec'te düzeltilir.
