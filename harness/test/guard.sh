@@ -855,6 +855,8 @@ q "AC-3 checkout -b feat/y && push -u: no opinion" allow "$R0" 'git checkout -b 
 q "AC-3 checkout -b feat/y && push: no opinion" allow "$R0" 'git checkout -b feat/y && git push'
 q "AC-3 checkout main && push origin feat/x: no opinion" allow "$R0" 'git checkout main && git push origin feat/x'
 q "AC-3 checkout -- path && push: no opinion" allow "$R0" 'git checkout -- src/a.cs && git push'
+q "AC-3 checkout main -- (no path) && push asks" ask "$R0" 'git checkout main -- && git push'
+q "AC-3 switch main -- (no path) && push asks" ask "$R0" 'git switch main -- && git push'
 q "AC-4 upstream origin/main bare push asks" ask "$(rcfg ua push.default upstream >/dev/null; tgit -C "$TP/rc-ua" branch -q --set-upstream-to=origin/main >/dev/null 2>&1; echo "$TP/rc-ua")" 'git push'
 q "AC-4 push.default=matching asks"  ask   "$(rcfg mt push.default matching)" 'git push'
 q "AC-4 remote.origin.push to main, push origin feat/x asks" ask "$(rcfg rp remote.origin.push refs/heads/feat/x:refs/heads/main)" 'git push origin feat/x'

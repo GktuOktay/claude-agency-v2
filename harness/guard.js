@@ -480,10 +480,11 @@ function bashBranch(ev) {
     return word.replace(/\\(.)/g, "$1").replace(MARK, (_, n) => map.q[+n].text);
   };
   const afterSwitch = (a) => {
-    const T = a.map((x) => x.text);
+    let T = a.map((x) => x.text);
     const lit = (x) => !!x && x.literal && LIT_BRANCH.test(x.text) && !x.text.startsWith("-");
     const di = T.indexOf("--");
-    if (di >= 0) { const before = T.slice(0, di); return before.length <= 1 && before.every((x) => !x.startsWith("-")) ? SAME : null; }
+    if (di >= 0 && di === T.length - 1) { a = a.slice(0, di); T = T.slice(0, di); }   // `--` with no path after it: a branch switch, not a path checkout
+    else if (di >= 0) { const before = T.slice(0, di); return before.length <= 1 && before.every((x) => !x.startsWith("-")) ? SAME : null; }
     const OKOPT = new Set(["-f", "--force", "-q", "--quiet", "-m", "--merge"]);
     const rest = a.filter((x) => !OKOPT.has(x.text));
     if (rest.length && ["-b", "-c", "-B", "-C", "--orphan"].includes(rest[0].text)) return lit(rest[1]) ? rest[1].text : null;
