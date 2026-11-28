@@ -21,7 +21,7 @@ const refDst = (r) => r.replace(/^\+/, "").replace(/^.*:/, "").replace(/^refs\/h
 // Lookups always run `git` and `gh` from PATH, never the word written in the command (REQ-37).
 // `pre`: the -C / --git-dir / --work-tree options of the judged command, and no other option (REQ-34).
 function currentBranch(cwd, pre) {
-  try { return execFileSync("git", [...(pre || []), "symbolic-ref", "--short", "HEAD"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim(); }
+  try { return execFileSync("git", [...(pre || []), "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "symbolic-ref", "--short", "HEAD"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim(); }
   catch { return null; }
 }
 function prBase(arg, cwd) {
@@ -413,7 +413,9 @@ function bashBranch(ev) {
   if (judged.size === 0) { if (SIGNING.test(noHeredoc)) pathless(SIGNING_WHY); }
   else if (SIGNING.test(segs.filter((sg) => !judged.has(sg)).map((sg) => sg.raw).join("\n"))) pathless(SIGNING_WHY);
   // heredoc bodies are data (a script or a message), not arguments: only the command line itself can carry the flag
-  if (/--no-verify\b/.test(noHeredoc) && /\bgit\b/.test(noHeredoc)) refuse("--no-verify yasak: kancaları ve CI'ı atlatmak anayasaya aykırı.");
+  // spec 0011 REQ-3: the rest of a heredoc's own line is command text; git accepts --no-veri and --no-verif as --no-verify
+  const envText = full.replace(HEREDOC_LINE, (_, w, rest) => " " + rest + " ");
+  if (/--no-veri(?:fy?)?\b/.test(envText) && /\bgit\b/.test(envText)) refuse("--no-verify yasak: kancaları ve CI'ı atlatmak anayasaya aykırı.");
 
   // --- installers (§7.4, REQ-22) ---------------------------------------------------------------
   for (const sg of segs) {
@@ -463,13 +465,39 @@ function bashBranch(ev) {
   const opaque = /\b(?:bash|sh|zsh)\s+-c\b|\beval\b|\bxargs\b|\$\(|`/.test(cleaned);
   // First view: strip() with a memory, so the value of a git directory option can be read back from its quotes.
   // The raw view drops quote and substitution characters so a command wrapped in quotes still splits into tokens.
-  const map = stripMap(full, HEREDOC, false);
+  const map = stripMap(full, HEREDOC_LINE, true);                                 // spec 0011 R-1: the heredoc's own line stays
   const views = opaque ? [map.s, full.replace(/["'`()]/g, " ").replace(/\$\s/g, " ")] : [map.s];
   const branch = currentBranch(cwd);
 
+  // spec 0011: effective branch within one call (REQ-4, §7.2), plain reading (REQ-1, §7.1), destination lookups (REQ-5, §7.3)
+  let st = { b: branch, touched: false };
+  const SAME = {};
+  const LIT_BRANCH = /^[\w.\/+-]+$/;
+  const PUSH_DEST_KEY = /^(push\.|remote\.pushdefault$|remote\..+\.push$|branch\.)/i;
+  const plain = (word) => {
+    const rawText = word.replace(MARK, (_, n) => map.q[+n].raw);
+    if (/[$`]/.test(rawText)) return map.clean(word);
+    return word.replace(/\\(.)/g, "$1").replace(MARK, (_, n) => map.q[+n].text);
+  };
+  const afterSwitch = (a) => {
+    const T = a.map((x) => x.text);
+    const lit = (x) => !!x && x.literal && LIT_BRANCH.test(x.text) && !x.text.startsWith("-");
+    const di = T.indexOf("--");
+    if (di >= 0) { const before = T.slice(0, di); return before.length <= 1 && before.every((x) => !x.startsWith("-")) ? SAME : null; }
+    const OKOPT = new Set(["-f", "--force", "-q", "--quiet", "-m", "--merge"]);
+    const rest = a.filter((x) => !OKOPT.has(x.text));
+    if (rest.length && ["-b", "-c", "-B", "-C", "--orphan"].includes(rest[0].text)) return lit(rest[1]) ? rest[1].text : null;
+    if (rest.length === 1 && lit(rest[0])) return rest[0].text;
+    return null;
+  };
+  const qgit = (pre, copts, args) => {
+    try { return { rc: 0, out: execFileSync("git", [...pre, ...copts, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim() }; }
+    catch (e) { return { rc: typeof e.status === "number" ? e.status : -1, out: "" }; }
+  };
+
   const gitRules = (w, wm, i) => {
     // global options before the subcommand (REQ-34)
-    const look = []; const keys = []; let dirUnknown = false; let k = i + 1;
+    const look = []; const keys = []; const copts = []; let dirUnknown = false; let k = i + 1;
     while (k < w.length && w[k].startsWith("-")) {
       const a = w[k]; const eq = a.indexOf("=");
       const name = a.startsWith("--") && eq > 0 ? a.slice(0, eq) : a;
@@ -479,7 +507,10 @@ function bashBranch(ev) {
         if (name === "-C" || name === "--git-dir" || name === "--work-tree") {
           if (!val || !val.literal || val.text === "") dirUnknown = true;
           else if (name === "-C") look.push("-C", expand(val)); else look.push(name + "=" + expand(val));
-        } else if ((name === "-c" || name === "--config-env") && val) keys.push(val.text.split("=")[0]);
+        } else if ((name === "-c" || name === "--config-env") && val) {
+          keys.push(val.text.split("=")[0]);
+          if (name === "-c") copts.push("-c", val.text); else copts.push("--config-env=" + val.text);
+        }
       }
       k++;
     }
@@ -488,20 +519,51 @@ function bashBranch(ev) {
     const br = dirUnknown ? null : look.length ? currentBranch(cwd, look) : branch;
     if (w.slice(0, i).some((x) => GIT_ENV.test(x))) envelope("git ortam değişkeni geçersiz kılma.");
     if (keys.some((key) => GIT_CONFIG_KEY.test(key))) envelope(GIT_CONFIG_WHY);
+    if (sub === "checkout" || sub === "switch") {
+      const r = dirUnknown || look.length ? null : afterSwitch(wm.slice(k + 1).map((x) => unq(x, map.q)));
+      if (r !== SAME) { st.b = r; st.touched = true; }
+    }
     if (sub === "push") {
-      const specs = args.filter((a) => !a.startsWith("-")).slice(1);                // [remote, refspec...]
+      let hit = false; const pe = (why) => { hit = true; envelope(why); };
+      const pargs = wm.slice(k + 1).map(plain);                                      // spec 0011 REQ-1: the words as the shell passes them
+      const specs = pargs.filter((a) => !a.startsWith("-")).slice(1);                // [remote, refspec...]
       const cluster = (a) => /^-[A-Za-z]{2,}$/.test(a) && /[fd]/.test(a);            // -uf, -fu, -df (REQ-37)
-      const force = args.some((a) => /^(-f|--force|--force-with-lease(=.*)?|--delete|-d|--mirror|--prune)$/.test(a) || cluster(a));
+      const force = pargs.some((a) => /^(-f|--force|--force-with-lease(=.*)?|--delete|-d|--mirror|--prune)$/.test(a) || cluster(a)) || specs.some((r) => r.startsWith("+"));
       const emptySource = specs.some((r) => /^\+?:./.test(r));                       // `:x` deletes the remote branch
       const byHead = specs.some((r) => /^\+?(HEAD|@)$/.test(r));                     // judged by the current branch, as a bare push
       const toProtected = specs.some((r) => PROTECTED.includes(refDst(r)));
       const bare = specs.length === 0;
-      if (force || emptySource) envelope("force/silme push'u geri alınamaz.");
-      if (toProtected) envelope("korumalı dala (main) push.");
-      if (args.some((a) => a === "--all" || a === "--branches")) envelope("tüm dalların push'u: korumalı dal da güncellenebilir.");
-      if (args.some((a) => a === "--tags" || a === "--follow-tags")) envelope("etiket yayını (sürüm).");
-      if (bare && (br === null || isProtected(br))) envelope("hedef belirtilmemiş push ve geçerli dal main veya bilinmiyor.");
-      if (byHead && (br === null || isProtected(br))) envelope("HEAD push'u ve geçerli dal main veya bilinmiyor.");
+      const pbr = dirUnknown ? null : look.length ? (st.touched ? null : currentBranch(cwd, look)) : st.b;   // REQ-4: branch after an earlier switch
+      if (force || emptySource) pe("force/silme push'u geri alınamaz.");
+      if (toProtected) pe("korumalı dala (main) push.");
+      if (keys.some((key) => PUSH_DEST_KEY.test(key))) pe("korumalı dala (main) push.");          // REQ-6
+      if (pargs.some((a) => a === "--all" || a === "--branches")) pe("tüm dalların push'u: korumalı dal da güncellenebilir.");
+      if (pargs.some((a) => a === "--tags" || a === "--follow-tags")) pe("etiket yayını (sürüm).");
+      if (bare && (pbr === null || isProtected(pbr))) pe("hedef belirtilmemiş push ve geçerli dal main veya bilinmiyor.");
+      if (byHead && (pbr === null || isProtected(pbr))) pe("HEAD push'u ve geçerli dal main veya bilinmiyor.");
+      // REQ-5, §7.3: a push without a destination of its own is resolved from git configuration by read-only lookups
+      if (!hit && specs.some((r) => !r.includes(":")) || !hit && bare) {
+        const FAIL = "push hedefi yapılandırmadan okunamadı (fail closed).";
+        const l2 = qgit(look, copts, ["config", "--get-regexp", "^remote\\..*\\.push$"]);
+        if (l2.rc === 0) {
+          for (const ln of l2.out.split("\n")) {
+            const v = ln.slice(ln.indexOf(" ") + 1).trim();
+            if (v.startsWith("+") || v.includes("*") || PROTECTED.includes(refDst(v))) pe("yapılandırılmış push hedefi korumalı dal, çoklu veya zorlamalı.");
+          }
+        } else if (l2.rc !== 1) pe(FAIL);
+        if (!hit && bare) {
+          const l1 = qgit(look, copts, ["config", "--get", "push.default"]);
+          let pd = null;
+          if (l1.rc === 0) pd = l1.out.toLowerCase(); else if (l1.rc !== 1) pe(FAIL);
+          if (!hit && pd !== null && !["simple", "current", "upstream", "tracking", "nothing"].includes(pd)) pe("push.default=" + pd + ": birden çok dal veya bilinmeyen hedef.");
+          if (!hit) {
+            const l3 = qgit(look, copts, ["rev-parse", "--symbolic-full-name", pbr + "@{push}"]);
+            if (l3.rc === -1) pe(FAIL);
+            else if (l3.rc === 0 && l3.out) { if (PROTECTED.some((p) => l3.out === p || l3.out.endsWith("/" + p))) pe("push hedefi korumalı dal (@{push})."); }
+            else if (pd !== null && pd !== "simple" && pd !== "current") pe("push hedefi çözülemedi (push.default=" + pd + ").");
+          }
+        }
+      }
     }
     if (sub === "merge" && (br === null || isProtected(br))) envelope("main dalına birleştirme.");
     if (sub === "commit" && br !== null && isProtected(br)) envelope("doğrudan main dalına commit.");
@@ -534,6 +596,7 @@ function bashBranch(ev) {
   };
 
   for (const view of views) {
+    st = { b: branch, touched: false };
     const v = map.clean(view);
     for (const segm of segments(view)) {
       const seg = map.clean(segm);
