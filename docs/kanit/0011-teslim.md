@@ -21,3 +21,10 @@ Spec `specs/active/0011-harness-gaps.md` (sha12 9e54dbc45555). Method: 0010 §10
 ## Not done here
 - AC-8 live `auto` session record, qa/appsec/internal-auditor/quality-office chain, ACIK-ISLER marking, merge: main session (T-4).
 - Test file `guard.sh` newline fix (heredoc cases) was applied with a one-off `python3` rewrite inside W (a test file, not a hook source); no hook source was written by any Bash writer.
+
+## AppSec tur 1 kapanışı (ana oturum, 2026-11-28)
+- S-01 kodda düzeltildi (eb3830a): `git checkout main --` ve `switch` + boş `--` dal değişimi sayılıyor; iki yeni vaka, önce kırmızı. guard.sh 1321/0.
+- S-02..S-05: README G-38..G-40 bilinen açık.
+- QA: PASS (mutasyon kapsamı doğrulandı). AppSec: PASS WITH CONDITIONS, şartlar kapandı.
+- Açık: AC-8 canlı `auto` oturum kaydı yapılmadı (yalnız dummy JSON probları).
+- Merge: CEO imzası merge onayı sayılır (`docs/KARARLAR.md` 2026-11-28).
