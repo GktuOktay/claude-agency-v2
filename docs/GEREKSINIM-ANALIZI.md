@@ -69,10 +69,10 @@ Yıldız sayıları GitHub API'den, 2026-11-01. "Okundu" = README ve ilgili dosy
 | ID | Gereksinim | Ö | Kaynak | Z |
 |---|---|---|---|---|
 | GEN-01 | İmzalı plan sonrasında sistem, zarf içindeki işleri CEO müdahalesi olmadan tamamlar. | M | CEO | V |
-| GEN-02 | Şu eylemler yürütülmeden önce CEO onayı gerekir: prod deploy, main'e push, mağaza gönderimi ve herkese açık yayın, dış mesaj/e-posta, para harcama, kalıcı silme. | M | CEO, SP | E |
+| GEN-02 | Şu eylemler yürütülmeden önce CEO onayı gerekir: prod deploy, main'e push/merge (tek istisna: imzalı spec'in teslim PR'ının merge'ü; imza bunu da onaylar, CI yeşil ve doğrulama zinciri temiz olmalıdır), mağaza gönderimi ve herkese açık yayın, dış mesaj/e-posta, para harcama, kalıcı silme. | M | CEO, SP | E |
 | GEN-03 | Sistem şu durumlarda durur, bildirim gönderir, durumu dosyaya yazar: 3 başarısız deneme, bütçe aşımı, davranış belirsizliği (spec boşluğu), güvenlik bulgusu, zarf dışı eylem. | M | CEO, ANEW | E/V |
-| GEN-04 | Belirsizlik üç soruyla sınıflanır: (1) kullanıcı/veri görür mü, (2) spec'te yazıyor mu, (3) yanlışsa geri almak ucuz mu. **Tip 1** (görünür, spec'te yok, geri alması pahalı): görevi park et, bildirim gönder, bağımsız görevlere devam et. **Tip 2** (görünmez uygulama ayrıntısı): karar ver, gerekçe ve yanlışsa maliyetini deftere yaz. **Tip 3** (görünür ama küçük ve ucuz geri alınır): karar ver, "Varsayımlar" listesine yaz, ship raporunda toplu göster. CEO onayladı (Q3). | M | CEO, SP, CA | D |
-| GEN-09 | Park edilen Tip 1 soruları anında masaüstü bildirimiyle gelir; Tip 3 varsayımları iş sonu raporunda toplanır. | M | CEO | V |
+| GEN-04 | Belirsizlik üç soruyla sınıflanır: (1) kullanıcı/veri görür mü, (2) spec'te yazıyor mu, (3) yanlışsa geri almak ucuz mu. **Tip 1** (görünür, spec'te yok, geri alması pahalı): birim görevi park eder, soruyu önerisiyle bildirir, bağımsız görevlere devam eder; ana oturum önerilen seçeneği uygular, Varsayımlar'a "Tip 1" diye yazar, CEO'ya tek satırla bildirir ve CEO itiraz ederse geri alır (zarf eylemi, güvenlik/veri kaybı konusu ve imzalı spec değişikliği hariç). **Tip 2** (görünmez uygulama ayrıntısı): karar ver, gerekçe ve yanlışsa maliyetini deftere yaz. **Tip 3** (görünür ama küçük ve ucuz geri alınır): karar ver, "Varsayımlar" listesine yaz, ship raporunda toplu göster. CEO onayladı (Q3). | M | CEO, SP, CA | D |
+| GEN-09 | Park edilen Tip 1 soruları önerisiyle birlikte anında masaüstü bildirimiyle gelir (ana oturum öneriyi uygular, CEO itiraz ederse geri alınır); Tip 3 varsayımları iş sonu raporunda toplanır. | M | CEO | V |
 | GEN-05 | Her soru, öneri ve gerekçesiyle sorulur; bir mesajda tek karar. | M | CEO, ANEW | D |
 | GEN-06 | Claude yanlış gördüğü karara itiraz eder; CEO ısrar ederse itirazı kayda geçirip uygular. İstisna: güvenlik açığı, sır sızıntısı, veri kaybı riski; orada reddeder ve alternatif sunar. | M | CEO | D/E |
 | GEN-07 | CEO tek komutla tüm otonom çalışmayı durdurabilir. | S | CA | E |
@@ -229,7 +229,7 @@ Yeri: Engineering Manager / Delivery Manager. Spec imzasından sonra devreye gir
 | DEL-02 | Her atomik görev için issue açar: başlık, kabul kriteri, spec referansı, bağımlılık, etiket. Yalnızca CEO'nun kendi depolarında; üçüncü taraf depolara issue açmaz. | M | CEO, ccpm | V |
 | DEL-03 | Görev başına branch/worktree ve PR açar. PR gövdesi: spec ve plan bağlantısı, kriter ↔ kanıt tablosu, varsayımlar, test sonucu, ilgili issue. | M | CEO | V |
 | DEL-04 | PR yaşam döngüsünü yönetir: etiketleme, CI durumu izleme, inceleme ajanına yönlendirme, çakışma çözümü, büyük PR'ı bölme önerisi. | M | CEO | D |
-| DEL-05 | Görev PR'ları entegrasyon dalına otonom birleşir. Entegrasyon dalından varsayılan dala (main) birleştirme CEO onayıyla, tek tek (GEN-02). (Açık soru D1.) | M | CEO | E |
+| DEL-05 | Görev PR'ları entegrasyon dalına otonom birleşir. Entegrasyon dalından varsayılan dala (main) birleştirme: imzalı spec'in teslim PR'ı için imza bunu da onaylar (CI yeşil, doğrulama zinciri temiz; ana oturum sormadan birleştirir ve raporlar); main'e giden başka her push/merge CEO onayıyla, tek tek (GEN-02). (Açık soru D1.) | M | CEO | E |
 | DEL-06 | Paralel işte çakışmayı önler: görevlere dosya sahipliği atar, bağımlılık sırasına uyar, aynı dosyaya iki ajan yazdırmaz. | M | CA, CC | D |
 | DEL-07 | Park edilen görevleri ve CEO cevabı bekleyen soruları izler; diğer görevleri bloklamadan sürdürür (GEN-04). | M | CEO | V |
 | DEL-08 | Durum raporu: yapılan, süren, park edilen, varsayımlar, kota kullanımı, kritik yol sapması. İş sonunda ve CEO istediğinde. | M | CEO | D |

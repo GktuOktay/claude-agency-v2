@@ -398,7 +398,7 @@ footer { padding-block: 40px 56px; color: var(--muted); font-size: 0.82rem; }
           <g><rect x="36" y="264" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="286" cy="280" r="5" fill="var(--auto)"/><text x="50" y="288" font-weight="700">Business analyst</text><text class="m" x="50" y="308" font-size="10.5">teknik spec</text></g>
           <g><rect x="36" y="332" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="286" cy="348" r="5" fill="var(--auto)"/><text x="50" y="356" font-weight="700">Spec critic</text><text class="m" x="50" y="376" font-size="10.5">boşluk arar · yazma yok</text></g>
           <g><rect x="36" y="400" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="286" cy="416" r="5" fill="var(--auto)"/><text x="50" y="424" font-weight="700">Scout</text><text class="m" x="50" y="444" font-size="10.5">repo, API, MCP tarar · kurmaz</text></g>
-          <g><rect x="36" y="468" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="286" cy="484" r="5" fill="var(--auto)"/><text x="50" y="492" font-weight="700">Delivery</text><text class="m" x="50" y="512" font-size="10.5">plan, issue, PR · main: sen onaylarsın</text></g>
+          <g><rect x="36" y="468" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="286" cy="484" r="5" fill="var(--auto)"/><text x="50" y="492" font-weight="700">Delivery</text><text class="m" x="50" y="512" font-size="10.5">plan, issue, PR · main: imzan onaylar</text></g>
           <g><rect x="36" y="536" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="286" cy="552" r="5" fill="var(--auto)"/><text x="50" y="560" font-weight="700">Software architect</text><text class="m" x="50" y="580" font-size="10.5">çözüm ve göç tasarımı · yazma: tasarim/</text></g>
 
           <g><rect x="346" y="196" width="268" height="58" rx="8" fill="var(--auto-soft)" stroke="var(--auto)" stroke-width="2"/><circle cx="596" cy="212" r="5" fill="var(--auto)"/><text x="360" y="220" font-weight="700">.NET engineer</text><text class="m" x="360" y="240" font-size="10.5">imzalıysa yazar</text></g>
@@ -424,7 +424,7 @@ footer { padding-block: 40px 56px; color: var(--muted); font-size: 0.82rem; }
           <div class="unit built"><b>Business analyst<span class="st on">hazır</span></b><span class="s">teknik spec</span></div>
           <div class="unit built"><b>Spec critic<span class="st on">hazır</span></b><span class="s">boşluk arar, yazma yok</span></div>
           <div class="unit built"><b>Scout<span class="st on">hazır</span></b><span class="s">repo, API, MCP tarar; kurmaz</span></div>
-          <div class="unit built"><b>Delivery<span class="st on">hazır</span></b><span class="s">plan, issue, PR; main: sen onaylarsın</span></div>
+          <div class="unit built"><b>Delivery<span class="st on">hazır</span></b><span class="s">plan, issue, PR; main: imzan onaylar</span></div>
           <div class="unit built"><b>Software architect<span class="st on">hazır</span></b><span class="s">çözüm ve göç tasarımı; onaylamaz</span></div></div>
         <div class="group"><span class="label">Üretim ve teslim</span>
           <div class="unit built"><b>.NET engineer<span class="st on">hazır</span></b><span class="s">imzalıysa yazar</span></div>
@@ -504,8 +504,8 @@ footer { padding-block: 40px 56px; color: var(--muted); font-size: 0.82rem; }
   <section aria-labelledby="h-env">
     <p class="label">Zarf</p>
     <h2 id="h-env">Bu yedisi her seferinde sana sorulur</h2>
-    <p class="cap">Bir onay bir sonrakine geçmez. Kural anayasada yazılı. main, deploy, yayın ve silme komutlarını guard hook'u çalışmadan önce durdurup sorar.</p>
-    <div class="env"><span>Canlıya deploy</span><span>main'e birleştirme</span><span>Mağaza gönderimi</span><span>Herkese açık yayın</span><span>Dışarıya mesaj</span><span>Para harcama</span><span>Kalıcı silme</span></div>
+    <p class="cap">Bir onay bir sonrakine geçmez. Tek istisna: imzaladığın spec'in teslim PR'ının main'e birleştirilmesi imzana dahildir (CI yeşil ve doğrulama zinciri temizse). Kural anayasada yazılı. main, deploy, yayın ve silme komutlarını guard hook'u çalışmadan önce durdurup sorar.</p>
+    <div class="env"><span>Canlıya deploy</span><span>main'e diğer birleştirmeler</span><span>Mağaza gönderimi</span><span>Herkese açık yayın</span><span>Dışarıya mesaj</span><span>Para harcama</span><span>Kalıcı silme</span></div>
   </section>
   <section aria-labelledby="h-cta">
     <div class="cta">
