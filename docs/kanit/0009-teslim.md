@@ -53,3 +53,30 @@ Not verified: açık/koyu tema ve 375 px genişlikte yatay kaydırma yok kontrol
 - 375 px: `scrollWidth` 375, yatay kaydırma yok; zarf bölümü 7 çip, sağ kenar 351 px; yeni açıklama metni tam görünüyor.
 - Açık tema ve koyu tema (`data-theme=dark`, gövde `rgb(12,19,29)`, çip `rgb(242,102,79)`): ikisinde de okunur, taşma yok. axe çalıştırılmadı.
 - Ruling: `site-data.js` rol metni eski kaldı — 0009 Unlocks'ta yok, üretilen veri elle düzenlenemez — yanlışsa tanıtım sayfasında bir rol satırı eski kalır; sonraki spec'te düzeltilir.
+
+## T-3 QA (qa-engineer, 2026-11-28)
+
+Okunan head: `3e3429328f59` (dal `spec/0009-approval-cadence`). Karar: PASS.
+
+Çalışma ağacı temiz (`git status --short` boş). Bu bölüm dışında dosya değişmedi.
+
+### AC → kanıt
+
+| AC | Komut / gözlem | Sonuç |
+|---|---|---|
+| AC-1 | `grep -n '^4\. ' CLAUDE.md`: 1 satır, §7.2 metniyle bayt bayt aynı (`diff` boş). `git diff -U0 main...HEAD -- CLAUDE.md`: hunk `-9 +9` (kural 4) ve `-20,3 +20,4` (Uncertainty gövdesi) | PASSED |
+| AC-2 | `awk '/^## Uncertainty$/{f=1;next} /^## /{f=0} f && NF' CLAUDE.md` çıktısı §7.2'nin dört satırıyla aynı (`diff` boş) | PASSED |
+| AC-3 | `grep -c '^\*\*Every lane:\*\*' .claude/rules/routing.md` = 1, §7.2 ile aynı; `git diff --numstat main...HEAD` = 1 ekleme, 1 silme | PASSED |
+| AC-4 | `grep -c '^9\. ' .claude/skills/delivery-management/SKILL.md` = 1, §7.2 ile aynı; numstat 1/1 | PASSED |
+| AC-5 | grep'in 31 vuruşunun hepsi yukarıdaki "Değişti" ya da "Değişmedi" tablosunda (README 13, 16, 42; GEREKSINIM 72, 74, 75, 232, 235, 302, 368, 370, 381, 384, 389, 482; site 261, 271, 284, 349, 369, 506, 507, 508, 572). Listelenmemiş vuruş yok. Hâlâ "main'e merge her zaman sorulur" ya da "Tip 1 CEO'yu bekler" diyen listeli cümle yok. Sayfa kontrolü: yukarıdaki "Sayfa kontrolü (ana oturum)" bölümü (375 px, açık/koyu tema), bu birim tarayıcıda yeniden bakmadı | PASSED (sayfa kontrolü ana oturum kaydına dayanır) |
+| AC-6 | `./harness/bin/check`: `CHECK GREEN (full)`, çıkış 0; lint bölümünde `FAIL` satırı 0, `ok texts-0004`. `git diff --stat main...HEAD -- harness/ templates/ .claude/agents/ .claude/settings.json .claude/settings.local.json approvals/`: boş. `git diff --name-only main...HEAD`: `.claude/rules/routing.md`, `.claude/skills/delivery-management/SKILL.md`, `CLAUDE.md`, `README.md`, `docs/GEREKSINIM-ANALIZI.md`, `docs/kanit/0009-teslim.md`, `site/index.html`, `specs/**` (active, draft, done; serbest sınıf) | PASSED |
+
+### Mutasyon probları (geçici kopyada, repoya yazılmadı)
+
+| Prob | Sonuç |
+|---|---|
+| Kural 4'te `every time` yerine `sometimes` | AC-1 karşılaştırması farklı çıktı (öldürüldü) |
+| Kopyada kural 1 metni değiştirildi (`COMPANY_LINT_ROOT` ile kopyada `lint.js`) | `FAIL  texts-0004 CLAUDE.md: rule 1 is not the exact text of spec 0004 §7.6`; değişmemiş kopyada FAIL 0 (öldürüldü) |
+
+### Not
+`site/index.html:572` rol metni (site-data.js üretimi) eski kaldı; yukarıda Ruling olarak kayıtlı, AC dışı.
