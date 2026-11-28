@@ -35,7 +35,7 @@ Hattın ağırlığı işin riskine göre seçilir (`.claude/rules/routing.md`).
 | İmzalı spec değişirse imza düşer | **Enforced** | İmza spec içeriğinin özetine bağlı |
 | Ağ çıkışı | **Enforced** | `--internal` Docker ağı + izinli listeli vekil: `api.anthropic.com`, varsayılan olarak `api.nuget.org`, `registry.npmjs.org`, `pypi.org` ve `files.pythonhosted.org` (`COMPANY_REGISTRIES=none` kapatır) |
 | Ajan kendi kılavuzunu değiştiremez | **Enforced** | `.claude/agents`, `.claude/skills` konteynerde salt-okunur bağlanır |
-| Yapan doğrulamaz | **Enforced** | `internal-auditor` ve `spec-critic` birimlerinin yazma aracı yok (`lint.js` denetler) |
+| Yapan doğrulamaz | **Validated** | `spec-critic` birimin yazma aracı yok; `internal-auditor` ve `appsec` yalnız okuma amaçlı Bash taşır, dosya yazma aracı yok (`lint.js` denetler) |
 | Kılavuz biçimi standart | **Validated** | `harness/bin/lint.js` |
 | "Bitti = taze kanıt" | **Enforced** (kısmen) | `harness/stop.js` `Stop` kancası: tur kod dosyası değiştirdiyse ve sonrasında derleme/test/check çalışmadıysa turu bir kez geri çevirir; ya doğrula ya "doğrulanmadı" de. Sınır: `sed -i` gibi Bash ile yapılan düzenlemeleri görmez; kanıtın *geçtiğini* değil çalıştığını arar. Denetçi kılavuzu ikinci katman |
 | Kırmızı CI birleştirilmez | **Enforced** (ana makinede) | `guard.js`: `gh pr merge` için PR'ın kontrolleri başarılı değilse (kırmızı, sürüyor ya da CI tanımlı olduğu halde henüz hiç sonuç yok) reddeder. Ek olarak depo herkese açık olduğundan GitHub dal koruması açık: `main` için PR ve `check` zorunlu, yöneticiler dahil, force push yok |
@@ -82,8 +82,11 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `quality-office` | sonnet | `docs/kalite/`, `docs/uyum/` (Bash salt-okuma) | `quality-compliance` |
 | `marketing` | sonnet | yalnız `docs/marka/` (Bash ve web yok; yayın CEO) | `marketing-brand` |
 | `tech-comms` | sonnet | yalnız `docs/dis/` (Bash ve web yok) | `technical-communication` |
+| `product-designer` | sonnet | yalnız `docs/design/` (Bash yok) | `product-design` |
+| `ux-writer` | sonnet | yalnız `docs/copy/` (Bash yok) | `ux-writing` |
+| `rn-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız debug, imzasız veya atılık anahtarlı derleme | `rn-engineering` (+ `mobile-common`) |
 
-Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `visual-standards` (görsel dil), `writing-standards` (Türkçe yazım, `humanize-check.js`). Her birim kılavuzunun `evals/` altında kendini sınayan değerlendirme seti vardır.
+Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `visual-standards` (görsel dil), `writing-standards` (Türkçe yazım, `humanize-check.js`). İsteğe bağlı kılavuzlar: `mobile-common` (mobil ortak kurallar), `store-release` (mağaza paketi hazırlığı; yükleme ve imza CEO'da). Her birim kılavuzunun `evals/` altında kendini sınayan değerlendirme seti vardır.
 
 ## Vitrin
 
@@ -94,6 +97,7 @@ Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `
 
 - Birim kılavuzlarının değerlendirme setleriyle canlı notlanması (`eval.js grade`).
 - `company-run.sh` uçtan uca bu depodaki haliyle henüz çalıştırılmadı (belirteç silindi); önceki denemedeki sürümü çalıştı, bu sürümün sözdizimi ve bağımlı bileşenleri `check` ile doğrulandı.
+- Mobil: Swift ve Flutter birimleri yok (STACK.md'de "değerlendir"); `store-release` gerçek bir mağaza denemesiyle doğrulanmadı.
 - Canlı testler: `company-run.sh` uçtan uca (B5), onay penceresinin gerçek oturumda denemesi (B12), kota bekle-devam (B8).
 
 ## Lisans
