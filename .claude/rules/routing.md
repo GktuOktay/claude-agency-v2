@@ -28,7 +28,7 @@ Design order: BA drafts → `product-designer` (only if the draft adds or redesi
 
 Escalate when a gate finds a trust-boundary, data or security issue; never de-escalate to skip a finding. Unsure: take the lower lane and note the risk under Assumptions. Run the delivery chain once, at the end.
 
-**Every lane:** spec signed by the CEO before code (lane 0 excepted) · the maker never verifies · done = fresh build/test output · envelope actions (prod deploy, push/merge to main, store, public release, external message, money, permanent deletion) need CEO approval each time.
+**Every lane:** spec signed by the CEO before code (lane 0 excepted); the signature also approves merging that spec's delivery PR into `main` (CI green, the lane's verification chain clean, signature still valid on the PR head's copy of the spec; not if the merge triggers a deploy, release or publication): the main session merges without asking and reports · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is a security hole · the maker never verifies · done = fresh build/test output · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty) · other envelope actions (prod deploy, any other push/merge to main, store, public release, external message, money, permanent deletion) need CEO approval each time.
 
 ## Models
 Smallest model that can do the job; override per call with the Agent `model` parameter.

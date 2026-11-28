@@ -13,7 +13,7 @@ Tartışma ve araştırma → Spec paketi + eleştiri + ön görüş → CEO İM
 → Otonom yürütme (Docker) → Bağımsız denetim → CEO ONAYI (deploy/yayın, tek tek) → Canlı ve işletim
 ```
 
-İki insan kapısı: **imza** ve **deploy/yayın onayı**. Arası otonom; belirsizlikte "park et", kota veya 3 başarısızlıkta "dur ve bildir".
+İki insan kapısı: **imza** ve **deploy/yayın onayı**. Arası otonom; Tip 1 belirsizlikte birim işi park edip öneriyle bildirir, ana oturum öneriyi uygular ve Varsayımlar'a yazar; kota veya 3 başarısızlıkta "dur ve bildir".
 
 ## Şeritler
 
