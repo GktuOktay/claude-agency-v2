@@ -272,7 +272,7 @@ t "REQ-36 HEAD:refs/heads/main asks"                  ask   "$(f 'git push origi
 t "REQ-36 +main asks"                                 ask   "$(f 'git push origin +main')"
 t "REQ-36 +HEAD:refs/heads/main asks"                 ask   "$(f 'git push origin +HEAD:refs/heads/main')"
 t "REQ-36 rm --recursive asks"                        ask   "$(f 'rm --recursive build')"
-t "REQ-36 +feat/0007-x: no opinion"                   allow "$(f 'git push origin +feat/0007-x')"
+t "REQ-36 +feat/0007-x asks (spec 0011 Q-2, REQ-2)"   ask   "$(f 'git push origin +feat/0007-x')"
 t "REQ-36 HEAD:refs/heads/feat/0007-x: no opinion"    allow "$(f 'git push origin HEAD:refs/heads/feat/0007-x')"
 # --- AC-9: command word, flag clusters, all-refs pushes (REQ-37) -----------------------------------
 t "REQ-37 push -uf asks"                              ask   "$(f 'git push -uf origin feat/x')"
@@ -808,6 +808,82 @@ t "appsec S-03 R: git -C <repo> show HEAD:release.jks from a temp cwd" deny "$(g
 t "appsec S-03 R: tar -C <dir> -cf - release.jks from a temp cwd" deny "$(gb "$WS" "$WS" "tar -C $WS -cf - release.jks" auto)"
 t "appsec S-03 R: env -C <dir> cat release.jks from a temp cwd" deny "$(gb "$WS" "$WS" "env -C $WS cat release.jks" auto)"
 t "appsec S-03 R: git show HEAD:release.jks from a temp cwd" deny "$(gb "$WS" "$WS" "git show HEAD:release.jks" auto)"
+# --- spec 0011 AC-1..AC-5: push destination gaps (B32). R = temp repository on feat/x, temp bare origin with main and feat/x ---
+NL='
+'
+R0="$TP/r0"; OR="$TP/origin.git"
+tgit init -q -b main "$R0"; tgit -C "$R0" -c user.name=t -c user.email=t@t commit -q --allow-empty -m i
+tgit init -q --bare -b main "$OR"; tgit -C "$R0" remote add origin "$OR"
+tgit -C "$R0" push -q origin main; tgit -C "$R0" checkout -q -b feat/x; tgit -C "$R0" push -q -u origin feat/x
+rcfg() { n=$1; shift; rm -rf "$TP/rc-$n"; cp -R "$R0" "$TP/rc-$n"; tgit -C "$TP/rc-$n" config "$@"; echo "$TP/rc-$n"; }   # rcfg <name> <git config args>
+q() { t "0011 $1" "$2" "$(gb - "$3" "$4")"; t "0011 $1 (auto)" "$2" "$(gb - "$3" "$4" auto)"; }                             # q <name> <expected> <cwd> <command>
+q "AC-1 quoted main asks"            ask   "$R0" 'git push origin "main"'
+q "AC-1 single-quoted main asks"     ask   "$R0" "git push origin 'main'"
+q "AC-1 ma\"in\" asks"               ask   "$R0" 'git push origin ma"in"'
+q "AC-1 ma\\in asks"                 ask   "$R0" 'git push origin ma\in'
+q "AC-1 quoted HEAD:main asks"       ask   "$R0" 'git push origin "HEAD:main"'
+q "AC-1 quoted --force asks"         ask   "$R0" 'git push "--force" origin feat/x'
+q "AC-1 a=b:main asks"               ask   "$R0" 'git push origin feat/x a=b:main'
+q "AC-1 heredoc line +w:main --force asks" ask "$R0" "git push origin feat/x <<E +w:main --force${NL}x${NL}E"
+q "AC-1 cat heredoc piped to push main asks" ask "$R0" "cat <<E | git push origin main${NL}x${NL}E"
+q "AC-1 plain feat/x: no opinion"    allow "$R0" 'git push origin feat/x'
+q "AC-1 quoted feat/x: no opinion"   allow "$R0" 'git push origin "feat/x"'
+q "AC-1 FOO=1 git push: no opinion"  allow "$R0" 'FOO=1 git push origin feat/x'
+q "AC-1 commit message: no opinion"  allow "$R0" 'git commit -m "push to main later"'
+q "AC-1 heredoc body words: no opinion" allow "$R0" "git push origin feat/x <<E${NL}main${NL}--force${NL}E"
+q "AC-2 +feat/x asks"                ask   "$R0" 'git push origin +feat/x'
+q "AC-2 quoted +feat/x asks"         ask   "$R0" 'git push origin "+feat/x"'
+q "AC-2 +HEAD asks"                  ask   "$R0" 'git push origin +HEAD'
+q "AC-2 HEAD:refs/heads/feat/0007-x: no opinion" allow "$R0" 'git push origin HEAD:refs/heads/feat/0007-x'
+q "AC-2 --no-verbose: no opinion"    allow "$R0" 'git push --no-verbose origin feat/x'
+q "AC-2 heredoc body --no-verify: no opinion" allow "$R0" "cat <<E${NL}git push --no-verify${NL}E"
+for md in - default plan acceptEdits auto bypassPermissions; do
+  t "0011 AC-2 --no-veri refused ($md)"  deny "$(gb - "$R0" 'git push --no-veri origin feat/x' "$md")"
+  t "0011 AC-2 --no-verif refused ($md)" deny "$(gb - "$R0" 'git push --no-verif origin feat/x' "$md")"
+  t "0011 AC-2 commit --no-veri refused ($md)" deny "$(gb - "$R0" 'git commit --no-veri -m x' "$md")"
+  t "0011 AC-2 heredoc line --no-verify refused ($md)" deny "$(gb - "$R0" "git push origin feat/x <<E --no-verify${NL}x${NL}E" "$md")"
+done
+q "AC-3 checkout main && push asks"  ask   "$R0" 'git checkout main && git push'
+q "AC-3 switch main && push HEAD asks" ask "$R0" 'git switch main && git push origin HEAD'
+q "AC-3 checkout - && push asks"     ask   "$R0" 'git checkout - && git push'
+q "AC-3 switch - && push asks"       ask   "$R0" 'git switch - && git push'
+q "AC-3 checkout @{-1} && push asks" ask   "$R0" 'git checkout @{-1} && git push'
+q "AC-3 checkout -t origin/main && push asks" ask "$R0" 'git checkout -t origin/main && git push'
+q "AC-3 checkout \$B && push asks"   ask   "$R0" 'git checkout "$B" && git push'
+q "AC-3 -C . switch main && push asks" ask "$R0" 'git -C . switch main && git push'
+q "AC-3 checkout -b feat/y && push -u: no opinion" allow "$R0" 'git checkout -b feat/y && git push -u origin feat/y'
+q "AC-3 checkout -b feat/y && push: no opinion" allow "$R0" 'git checkout -b feat/y && git push'
+q "AC-3 checkout main && push origin feat/x: no opinion" allow "$R0" 'git checkout main && git push origin feat/x'
+q "AC-3 checkout -- path && push: no opinion" allow "$R0" 'git checkout -- src/a.cs && git push'
+q "AC-3 checkout main -- (no path) && push asks" ask "$R0" 'git checkout main -- && git push'
+q "AC-3 switch main -- (no path) && push asks" ask "$R0" 'git switch main -- && git push'
+q "AC-4 upstream origin/main bare push asks" ask "$(rcfg ua push.default upstream >/dev/null; tgit -C "$TP/rc-ua" branch -q --set-upstream-to=origin/main >/dev/null 2>&1; echo "$TP/rc-ua")" 'git push'
+q "AC-4 push.default=matching asks"  ask   "$(rcfg mt push.default matching)" 'git push'
+q "AC-4 remote.origin.push to main, push origin feat/x asks" ask "$(rcfg rp remote.origin.push refs/heads/feat/x:refs/heads/main)" 'git push origin feat/x'
+q "AC-4 remote.origin.push to main, push origin HEAD asks" ask "$TP/rc-rp" 'git push origin HEAD'
+q "AC-4 remote.origin.push glob asks" ask  "$(rcfg gl remote.origin.push 'refs/heads/*:refs/heads/*')" 'git push'
+q "AC-4 remote.origin.push + asks"   ask   "$(rcfg pl remote.origin.push '+refs/heads/feat/x:refs/heads/feat/x')" 'git push'
+q "AC-4 new branch from origin/main with upstream asks" ask "$TP/rc-ua" 'git checkout -b feat/y origin/main && git push'
+q "AC-4 broken .git/config asks"     ask   "$(rcfg bk user.name x >/dev/null; printf '[broken\n' >> "$TP/rc-bk/.git/config"; echo "$TP/rc-bk")" 'git push'
+q "AC-4 bare push, default config: no opinion" allow "$R0" 'git push'
+q "AC-4 push.default=simple: no opinion" allow "$(rcfg sm push.default simple)" 'git push'
+q "AC-4 push.default=current: no opinion" allow "$(rcfg cu push.default current)" 'git push'
+q "AC-4 push origin feat/x, no remote.*.push: no opinion" allow "$R0" 'git push origin feat/x'
+printf '[push]\n\tdefault = matching\n' > "$TP/inc"
+printf '#!/bin/sh\ntouch "%s/canary"\n' "$TP" > "$TP/fsm.sh"; chmod +x "$TP/fsm.sh"
+q "AC-5 -c push.default=matching asks" ask "$R0" 'git -c push.default=matching push'
+q "AC-5 -c remote.origin.push asks"  ask   "$R0" 'git -c remote.origin.push=refs/heads/feat/x:refs/heads/main push origin feat/x'
+q "AC-5 -c branch.feat/x.merge asks" ask   "$R0" 'git -c branch.feat/x.merge=refs/heads/main push'
+q "AC-5 -c remote.pushDefault asks"  ask   "$R0" 'git -c remote.pushDefault=up push'
+q "AC-5 --config-env=push.default asks" ask "$R0" 'git --config-env=push.default=V push'
+q "AC-5 -c include.path push.default=matching asks" ask "$R0" "git -c include.path=$TP/inc push"
+q "AC-5 -c user.name=x push origin feat/x: no opinion" allow "$R0" 'git -c user.name=x push origin feat/x'
+q "AC-5 -c http.postBuffer=1 bare push: no opinion" allow "$R0" 'git -c http.postBuffer=1 push'
+FM=$(rcfg fm core.fsmonitor "$TP/fsm.sh")
+t "0011 AC-5 configured fsmonitor: bare push judged" allow "$(gb - "$FM" 'git push')"
+t "0011 AC-5 -c core.fsmonitor: bare push judged" allow "$(gb - "$R0" "git -c core.fsmonitor=$TP/fsm.sh push")"
+t "0011 AC-5 lookups ran no configured program (no canary)" yes "$([ ! -e "$TP/canary" ] && echo yes || echo no)"
+
 # REQ-11 (AC-8): every line of the ordinary-command corpus gets no opinion in a signed workspace in mode auto
 n=0; bad=0
 while IFS= read -r line; do
