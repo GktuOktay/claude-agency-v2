@@ -80,3 +80,10 @@ Okunan head: `3e3429328f59` (dal `spec/0009-approval-cadence`). Karar: PASS.
 
 ### Not
 `site/index.html:572` rol metni (site-data.js üretimi) eski kaldı; yukarıda Ruling olarak kayıtlı, AC dışı.
+
+## Zincir tablosu (ana oturum, PR 40)
+| Birim | Okunan sha12 | Karar |
+|---|---|---|
+| qa-engineer (T-3) | 3e3429328f59 | PASS |
+| internal-auditor (yeniden) | 04f68ceaa034 | CLEAN |
+Aradaki değişiklikler yalnız `docs/kanit/0009-teslim.md` (§7.1). İmza PR başında APPROVED; spec, approvals ve anahtarlar değişmedi. Merge REQ-1 kapsamında.
