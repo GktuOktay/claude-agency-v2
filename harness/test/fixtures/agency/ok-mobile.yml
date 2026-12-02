@@ -1,0 +1,18 @@
+# surface: mobile
+schema: 1
+project:
+  code: MOB
+  human_language: en
+desk:
+  backend: tabtab
+stacks: [rn, other-kotlin]
+profile: mobile-studio
+units:
+  enable: [rn-engineer]
+  disable: [marketing]
+gates:
+  add:
+    lane2: [architecture-board]
+models:
+  scout: haiku
+  qa-engineer: sonnet

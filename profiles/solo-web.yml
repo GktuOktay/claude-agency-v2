@@ -1,0 +1,6 @@
+schema: 1
+units:
+  enable: [appsec, architecture-board, business-analyst, devops-sre, dotnet-engineer, internal-auditor, ops-steward, polyglot-engineer, product-designer, product-manager, qa-engineer, react-engineer, scout, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
+  disable: [delivery-manager, flutter-engineer, marketing, quality-office, rn-engineer, swift-engineer]
+lanes:
+  max: 2

@@ -1,0 +1,59 @@
+# harness/agency/onboarding.yml: the onboarding questions (spec 0016, AC-38, section 7.7).
+# Nine questions of design v4 plus the Design tool question (spec 0019).
+# Each: prompt, options (closed list), default (used by "accept all"), multi, targets (config keys it writes).
+# Free text is never accepted: an answer "other:<text>" ends in needs_mapping <question>.
+schema: 1
+lang:
+  prompt: "Which language should the units use when they talk to you?"
+  options: [tr, en, de, fr, es]
+  default: en
+  multi: false
+  targets: [project.human_language]
+backend:
+  prompt: "Where should the work desk live?"
+  options: [local, tabtab]
+  default: local
+  multi: false
+  targets: [desk.backend]
+stacks:
+  prompt: "Which stacks does this project use?"
+  options: [dotnet, react, rn, flutter, swift]
+  default: [dotnet, react]
+  multi: true
+  targets: [stacks, units.enable]
+surface:
+  prompt: "Where do users meet the product?"
+  options: [web, mobile, both, none]
+  default: web
+  multi: false
+  targets: [units.disable]
+team:
+  prompt: "Do you work alone or with a team?"
+  options: [solo, team]
+  default: solo
+  multi: false
+  targets: [units.enable]
+profile:
+  prompt: "Which profile fits best?"
+  options: [solo-web, mobile-studio, audit-heavy]
+  default: solo-web
+  multi: false
+  targets: [profile]
+budget:
+  prompt: "How much should the pipeline spend on models?"
+  options: [low, balanced, high]
+  default: balanced
+  multi: false
+  targets: [models]
+strictness:
+  prompt: "How strict should the gates be?"
+  options: [standard, strict]
+  default: standard
+  multi: false
+  targets: [lanes.min, envelope.add, gates.add.lane2]
+design:
+  prompt: "Which design tool do you use?"
+  options: [penpot, none]
+  default: none
+  multi: false
+  targets: [design.tool, design.penpot.project_name]

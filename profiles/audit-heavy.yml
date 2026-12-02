@@ -1,0 +1,11 @@
+schema: 1
+units:
+  enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, internal-auditor, ops-steward, polyglot-engineer, product-designer, product-manager, qa-engineer, quality-office, react-engineer, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
+  disable: [flutter-engineer, marketing, rn-engineer, scout, swift-engineer]
+models:
+  appsec: opus
+  internal-auditor: opus
+  qa-engineer: opus
+  quality-office: opus
+lanes:
+  max: 3

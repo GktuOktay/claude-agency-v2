@@ -1,0 +1,25 @@
+schema: 1
+project:
+  code: AUD2
+  title: 'Audit ''heavy'' project'
+  human_language: de
+desk:
+  backend: local
+stacks:
+  - dotnet
+  - react
+profile: audit-heavy
+units:
+  disable: [tech-comms]
+lanes:
+  min: 2
+  max: 3
+models:
+  appsec: opus
+  ux-writer: haiku
+envelope:
+  add: [dependency_add, desk_push]
+design:
+  tool: penpot
+  penpot:
+    project_name: "Audit heavy"
