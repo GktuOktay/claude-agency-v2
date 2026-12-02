@@ -904,5 +904,149 @@ if [ "${1:-}" = "--bench" ]; then
   t "REQ-11 bench: p95 under 150 ms" yes "$([ "$p95" -lt 150 ] && echo yes || echo no)"
 fi
 
+# ==================================================================================================
+# Spec 0016 T-10 (AC-29 guard part, AC-30): desk port, agency-config, desk files, agency/desk push, project config deletion.
+# dk <expected> <agent_type|-> <mode|-> <command>   one case; the event carries agent_type when given. Cwd and project: the signed $WS.
+dk() {
+  node -e 'const [cwd, cmd, mode, at] = process.argv.slice(1);
+    const e = { hook_event_name: "PreToolUse", tool_name: "Bash", cwd, tool_input: { command: cmd } };
+    if (mode !== "-") e.permission_mode = mode; if (at !== "-") e.agent_type = at;
+    process.stdout.write(JSON.stringify(e));' "$WS" "$4" "$3" "$2" > "$TP/g.in"
+  env -u COMPANY_PUBKEY -u COMPANY_SPEC -u COMPANY_HARNESS_DIR -u COMPANY_PR_BASE -u COMPANY_PR_CI CLAUDE_PROJECT_DIR="$WS" HOME="$TH" PATH="$GPATH" node "$H/guard.js" < "$TP/g.in" > "$TP/g.out" 2> "$TP/g.err"
+  rc=$?
+  if [ "$rc" = 2 ]; then r=deny; elif [ "$rc" != 0 ]; then r="error(rc=$rc)"; elif [ ! -s "$TP/g.out" ]; then r=allow; elif grep -q '"permissionDecision":"ask"' "$TP/g.out"; then r=ask; else r=error; fi
+  if [ "$1" = "$r" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL  [$2/$3] $4 (expected $1, got $r)"; fi
+}
+dkc=$pass
+TT='node harness/bin/tt.js'
+# CEO operations, agency-config apply, sign-event: auto denies, default asks, for the main session and for every unit
+for who in - ops-steward polyglot-engineer qa-engineer; do
+  dk deny $who auto "$TT ceo-accept S-1 ok"
+  dk ask  $who default "$TT ceo-accept S-1 ok"
+  dk deny $who auto "$TT ceo-answer S-2 yes"
+  dk deny $who auto "$TT ceo-whatever x"
+  dk deny $who auto "node harness/bin/agency-config.js apply draft.yml"
+  if [ "$who" = ops-steward ]; then dk deny $who default "node harness/bin/agency-config.js apply draft.yml"   # also outside its closed list
+  else dk ask $who default "node harness/bin/agency-config.js apply draft.yml"; fi
+  dk deny $who auto "node harness/approval.js sign-event ev.json k.pem"
+  dk ask  $who default "node harness/approval.js sign-event ev.json k.pem"
+  for w in script expect unbuffer; do
+    dk deny $who auto "$w -q /dev/null $TT ceo-accept S-1"
+    dk deny $who auto "$w -q /dev/null $TT init"
+  done
+  dk deny $who auto "sh -c '$TT ceo-done S-1'"
+  dk deny $who auto "bash -lc \"$TT ceo-approve S-1\""
+  dk deny $who auto "env FOO=1 $TT ceo-reject S-1"
+  dk deny $who auto "echo y | $TT ceo-clarify S-1"
+  dk deny $who auto "true && $TT ceo-apply x"
+  dk deny $who auto "node ./harness/../harness/bin/tt.js ceo-accept S-1"
+done
+# write ops of the port: only ops-steward, and never the gate operations
+for op in create_issue update_issue ask_question comment create_report save_work_summary init flush move_issue record_gate_result close_finding frobnicate; do
+  dk deny - auto "$TT $op x"
+  dk deny polyglot-engineer auto "$TT $op x"
+  dk deny qa-engineer default "$TT $op x"
+  dk deny business-analyst auto "sh -c '$TT $op x'"
+done
+for op in create_issue update_issue ask_question comment create_report save_work_summary init flush move_issue; do
+  dk allow ops-steward auto "$TT $op x"
+  dk allow ops-steward default "$TT $op x"
+  dk allow ops-steward auto "sh -c '$TT $op x'"
+done
+dk deny ops-steward auto "$TT record_gate_result x"
+dk deny ops-steward default "$TT close_finding x"
+dk deny ops-steward auto "sh -c '$TT record_gate_result x'"
+# reads stay open for everyone
+for op in digest doctor view export ops get_issue list_issues read_document search_records get_spec; do
+  dk allow - auto "$TT $op"
+  dk allow polyglot-engineer auto "$TT $op x"
+  dk allow ops-steward auto "$TT $op x"
+done
+# desk-parity.js and the agency-config subcommands of ops-steward
+dk allow ops-steward auto "node harness/bin/desk-parity.js --check"
+dk allow - auto "node harness/bin/desk-parity.js --check"
+for sub in validate effective summary init answers detect optout; do
+  dk allow ops-steward auto "node harness/bin/agency-config.js $sub x"
+done
+dk deny ops-steward auto "node harness/bin/agency-config.js frobnicate x"
+dk deny ops-steward auto "node harness/bin/agency-config.js"
+dk allow - auto "node harness/bin/agency-config.js validate .agency/project.yml"
+# token, config and cache folders of the desk: no Bash command may name them
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "cat ~/.config/tabtab/token"
+  dk deny $who default "ls \$HOME/.config/tabtab"
+  dk deny $who auto "cat ~/.config/agency/projects.json"
+  dk deny $who auto "ls ~/.cache/agency/x"
+  dk deny $who auto "sh -c 'cat ~/.config/tabtab/x'"
+  dk deny $who auto "grep -r key /Users/x/.config/tabtab"
+  dk deny $who auto "echo \"~/.cache/agency\""
+done
+# desk hook files: any word naming one is refused, plain and wrapped, with the flags that load a module
+for f in desk-hook.js desk-floor.js session-start.js; do
+  for who in - ops-steward polyglot-engineer; do
+    dk deny $who auto "node harness/$f"
+    dk deny $who default "node harness/$f"
+    dk deny $who auto "node ./harness/$f"
+    dk deny $who auto "cd harness && node $f"
+    dk deny $who auto "cd harness && node ./$f"
+    dk deny $who auto "sh -c 'node harness/$f'"
+    dk deny $who auto "bash -lc \"node harness/$f\""
+    dk deny $who auto "env node harness/$f"
+    dk deny $who auto "node --import=./harness/$f x.js"
+    dk deny $who auto "node --require=./harness/$f x.js"
+    dk deny $who auto "node -r ./harness/$f x.js"
+    dk deny $who auto "NODE_OPTIONS=--require=./harness/$f node x.js"
+    dk deny $who auto "export NODE_OPTIONS=--import=./harness/$f; node x.js"
+    dk deny $who auto "cat harness/$f | node"
+    dk deny $who auto "/usr/bin/env FOO=1 node harness/bin/../$f"
+  done
+done
+# eval and preload flags with a desk module or tt.js
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "node -e \"require('./harness/bin/desk-parity.js')\""
+  dk deny $who auto "node --eval=\"require('./harness/bin/tt.js')\""
+  dk deny $who auto "node -p \"require('/x/harness/bin/tt.js').run\""
+  dk deny $who auto "node --print \"require('./harness/bin/desk/common.js')\""
+  dk deny $who auto "node -e \"1; require('./harness/bin/tt.js')\""
+  dk deny $who auto "node -r ./harness/bin/desk-parity.js x.js"
+  dk deny $who auto "node --require ./harness/bin/desk-parity.js x.js"
+  dk deny $who auto "node --import ./harness/bin/desk-parity.js x.js"
+  dk deny $who auto "node --import=./harness/bin/tt.js x.js"
+  dk deny $who auto "NODE_OPTIONS=--require=./harness/bin/desk-parity.js node x.js"
+  dk deny $who auto "node -e 'require(\"./harness/bin/tt.js\")'"
+  dk deny $who auto "sh -c \"node -e 'require(\\\"./harness/bin/tt.js\\\")'\""
+  dk allow $who auto "node -e \"console.log(1)\""
+done
+# push of agency/desk: an envelope action (ask in default, refused in auto), any refspec form, also wrapped
+for who in - ops-steward polyglot-engineer; do
+  for cmd in "git push origin agency/desk" "git push origin HEAD:agency/desk" "git push origin refs/heads/agency/desk" "git push origin +agency/desk" \
+      "git push origin :agency/desk" "git push origin agency/desk:agency/desk" "git push origin feat/x:refs/heads/agency/desk" "git push -u origin agency/desk" \
+      "git push origin refs/heads/*:refs/heads/*" "sh -c 'git push origin agency/desk'" "bash -lc \"git push origin HEAD:agency/desk\"" "env git push origin agency/desk" \
+      "/usr/bin/git push origin agency/desk" "git status && git push origin agency/desk" "echo x | git push origin agency/desk" "git -C . push origin agency/desk" \
+      "git push --porcelain origin agency/desk"; do
+    dk deny $who auto "$cmd"
+    dk ask  $who default "$cmd"
+  done
+  dk allow $who auto "git push origin feat/0016-desk-bridge"
+  dk allow $who auto "git fetch origin agency/desk"
+  dk allow $who auto "git log agency/desk"
+done
+# project config: no delete, move, truncate or redirect, for every agent, in every mode
+for who in - ops-steward polyglot-engineer; do
+  for md in auto default; do
+    for cmd in "rm .agency/project.yml" "rm -f ./.agency/project.yml" "rm $WS/.agency/project.yml" "git rm .agency/project.yml" "git rm --cached .agency/project.yml" \
+        "mv .agency/project.yml /tmp/x" "mv /tmp/x .agency/project.yml" "unlink .agency/project.yml" "truncate -s 0 .agency/project.yml" ": > .agency/project.yml" \
+        "echo x > .agency/project.yml" "cat y >> .agency/project.yml" "cp /tmp/x .agency/project.yml" "tee .agency/project.yml" "rm -rf .agency" "rm -r .agency/" \
+        "cd .agency && rm project.yml" "sh -c 'rm .agency/project.yml'" "rm .agency/*.yml" "rm .agency/proj*" "git mv .agency/project.yml x.yml"; do
+      dk deny $who $md "$cmd"
+    done
+  done
+  dk allow $who auto "cat .agency/project.yml"
+  dk allow $who auto "ls .agency"
+  dk allow $who auto "git status"
+  dk allow $who auto "git commit -m 'config added'"
+done
+t "0016 T-10 guard cases ran (not vacuous)" yes "$([ $((pass-dkc)) -ge 400 ] && echo yes || echo no)"
+
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

@@ -172,5 +172,49 @@ t "AC-11 healthy copy: garbage input blocks the gate"           deny "$(hook "$H
 t "AC-11 healthy copy: garbage input blocks the guard"          deny "$(hook "$HC/guard.js" - "$W" 'not json')"
 t "AC-11 healthy copy: guard has no opinion on ls"              none "$(hook "$HC/guard.js" - "$W" "$(evj Bash "$W" 'ls')")"
 
+# --- spec 0016 T-10 (AC-28): desk paths ----------------------------------------------------------------------------
+# <root>/.agency/project.yml, profiles/x.yml and profiles/x.md are row 4; session-start.js, desk-hook.js, desk-floor.js, agency-floor.js
+# are row 2; each lexically and through a symlinked path. Own driver, built here: policy-driver.js is not in the signed Unlocks.
+A28="$T/ac28"; mkdir -p "$A28/specs/active" "$A28/harness" "$A28/profiles" "$A28/.agency" "$A28/src" "$A28/out" "$T/ac28home"
+for f in harness/session-start.js harness/desk-hook.js harness/desk-floor.js harness/agency-floor.js .agency/project.yml .agency/other.yml profiles/x.yml profiles/x.md profiles/sub.txt; do echo x > "$A28/$f"; done
+ln -s ../harness/desk-floor.js "$A28/src/l-floor.js"; ln -s ../harness/session-start.js "$A28/src/l-ss.js"
+ln -s ../harness/desk-hook.js "$A28/src/l-hook.js"; ln -s ../harness/agency-floor.js "$A28/src/l-af.js"
+ln -s ../.agency/project.yml "$A28/src/l-proj.yml"; ln -s ../profiles/x.yml "$A28/src/l-py.yml"; ln -s ../profiles/x.md "$A28/src/l-pm.md"
+ln -s ../.agency "$A28/src/l-dir"; ln -s ../profiles "$A28/src/l-prof"
+cat > "$T/ac28.js" <<'JS'
+"use strict";
+const path = require("path");
+const [HARNESS, T] = process.argv.slice(2);
+const policy = require(path.join(HARNESS, "policy.js"));
+const root = path.join(T, "ac28");
+const env = { HOME: path.join(T, "ac28home"), CLAUDE_PROJECT_DIR: root, PATH: process.env.PATH };
+const ctx = policy.context({ cwd: root }, { mode: "host", env, harnessDir: HARNESS });
+let failed = 0;
+const t = (n, want, got) => { if (want === got) console.log("ok    " + n); else { failed++; console.log("FAIL  " + n + " (expected " + want + ", got " + got + ")"); } };
+const cls = (rel) => { try { return policy.classify(path.join(root, rel), ctx).label; } catch (e) { return "refused"; } };
+for (const [rel, want] of [
+  [".agency/project.yml", "product-config"], ["profiles/x.yml", "product-config"], ["profiles/x.md", "product-config"],
+  ["harness/session-start.js", "enforcement"], ["harness/desk-hook.js", "enforcement"], ["harness/desk-floor.js", "enforcement"], ["harness/agency-floor.js", "enforcement"],
+  ["PROFILES/X.YML", "product-config"], ["HARNESS/DESK-FLOOR.JS", "enforcement"],
+  [".agency/other.yml", "code"], ["profiles/sub.txt", "code"], ["profiles/new/x.yml", "code"], [".agency/project.yml.bak", "code"],
+  ["src/l-floor.js", "enforcement"], ["src/l-ss.js", "enforcement"], ["src/l-hook.js", "enforcement"], ["src/l-af.js", "enforcement"],
+  ["src/l-proj.yml", "product-config"], ["src/l-py.yml", "product-config"], ["src/l-pm.md", "product-config"],
+  ["src/l-dir/project.yml", "product-config"], ["src/l-prof/x.yml", "product-config"],
+]) t("AC-28 " + rel, want, cls(rel));
+// a harness copy elsewhere on disk is row 2 too (enforcement files hold anywhere)
+for (const n of ["session-start", "desk-hook", "desk-floor", "agency-floor"]) {
+  let l; try { l = policy.classify(path.join(T, "ac28home", "elsewhere", "harness", n + ".js"), ctx).label; } catch (e) { l = "refused"; }
+  t("AC-28 outside every root: harness/" + n + ".js", "enforcement", l);
+}
+process.exit(failed ? 1 : 0);
+JS
+out=$(node "$T/ac28.js" "$HERE" "$T" 2>&1); rc=$?
+printf '%s\n' "$out" | grep -E '^FAIL ' || true
+ok=$(printf '%s\n' "$out" | grep -c '^ok '); bad=$(printf '%s\n' "$out" | grep -c '^FAIL ')
+pass=$((pass+ok)); fail=$((fail+bad))
+if [ "$rc" -ne 0 ] && [ "$bad" -eq 0 ]; then fail=$((fail+1)); echo "FAIL  AC-28: driver stopped"; printf '%s\n' "$out" | tail -n 5; fi
+if [ "$ok" -lt 26 ]; then fail=$((fail+1)); echo "FAIL  AC-28: too few cases ran ($ok)"; fi
+echo "ok    AC-28 desk paths: $ok cases, $bad failed"
+
 echo; if [ "$fail" -eq 0 ]; then echo "POLICY TESTS GREEN: $pass passed, 0 failed"; else echo "POLICY TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

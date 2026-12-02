@@ -66,6 +66,19 @@ const REMOTE_BIN = new Set(["ssh", "scp", "sftp", "rsync", "sendmail", "mail", "
 const PUBLISH = [["npm", "publish"], ["pnpm", "publish"], ["yarn", "publish"], ["dotnet", "nuget", "push"], ["nuget", "push"], ["twine", "upload"], ["cargo", "publish"],
   ["docker", "push"], ["docker", "login"], ["xcrun", "altool"], ["xcrun", "notarytool"]];
 const LOCAL_HOST = /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])([:\/]|$)/i;
+// Spec 0016 T-10 (AC-29, AC-30). The port's operations that only read; every other `tt.js` operation is a write (fail closed:
+// an unknown name is a write). Names are the read-only tools of harness/desk/tabtab-tools.snapshot.json plus the local read commands.
+const DESK_READ_OPS = new Set(["ops", "doctor", "digest", "view", "export", "ack_answers", "get_agent_guide", "get_answers_since", "get_approval", "get_approval_policy",
+  "get_context", "get_decision", "get_goal", "get_issue", "get_my_audit", "get_project", "get_question", "get_spec", "list_available_work", "list_commits",
+  "list_cycles_modules", "list_decisions", "list_deliveries", "list_diagrams", "list_documents", "list_expectations", "list_glossary", "list_issues",
+  "list_notifications", "list_penpot_links", "list_phases", "list_projects", "list_reports", "list_requirements", "list_risks", "list_work_packages",
+  "read_diagram", "read_document", "read_report", "search_records"]);
+const DESK_GATE_OPS = ["record_gate_result", "close_finding"];                                   // the gate units' hook writes these, never ops-steward
+const AGENCY_STEWARD_SUBS = ["validate", "effective", "summary", "init", "answers", "detect", "optout"];
+const DESK_HOOK_FILES = /(desk-hook|desk-floor|session-start)\.js/i;
+const DESK_STATE_DIRS = /\.config\/(tabtab|agency)|\.cache\/agency/i;
+// A push refspec that names the desk branch (any form): `agency/desk`, `refs/heads/agency/desk`, `+x:agency/desk`, `:agency/desk`, a glob.
+const deskRefspec = (r) => r.replace(/^\+/, "").split(":").some((p) => /^(refs\/heads\/)?agency\/desk$/.test(p) || p.includes("*"));
 
 const ask = (why) => {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "CEO onayı gerekir: " + why } }));
@@ -462,7 +475,7 @@ function bashBranch(ev) {
 
   // --- envelope rules -----------------------------------------------------------------------------
   // Commands that run other commands hide intent: scan the raw text too.
-  const opaque = /\b(?:bash|sh|zsh)\s+-c\b|\beval\b|\bxargs\b|\$\(|`/.test(cleaned);
+  const opaque = /\b(?:bash|sh|zsh)\s+(?:-\w+\s+)*-\w*c\b|\beval\b|\bxargs\b|\$\(|`/.test(cleaned);
   // First view: strip() with a memory, so the value of a git directory option can be read back from its quotes.
   // The raw view drops quote and substitution characters so a command wrapped in quotes still splits into tokens.
   const map = stripMap(full, HEREDOC_LINE, true);                                 // spec 0011 R-1: the heredoc's own line stays
@@ -535,6 +548,8 @@ function bashBranch(ev) {
       const toProtected = specs.some((r) => PROTECTED.includes(refDst(r)));
       const bare = specs.length === 0;
       const pbr = dirUnknown ? null : look.length ? (st.touched ? null : currentBranch(cwd, look)) : st.b;   // REQ-4: branch after an earlier switch
+      // spec 0016 AC-30: the desk branch is the CEO's to publish; ask in default, refused in auto
+      if (specs.some(deskRefspec) || ((bare || byHead) && pbr === "agency/desk")) { hit = true; pathless("masa dalı agency/desk push'u (dış mesaj)."); }
       if (force || emptySource) pe("force/silme push'u geri alınamaz.");
       if (toProtected) pe("korumalı dala (main) push.");
       if (keys.some((key) => PUSH_DEST_KEY.test(key))) pe("korumalı dala (main) push.");          // REQ-6
@@ -595,6 +610,75 @@ function bashBranch(ev) {
     if (a[0] === "secret" || a[0] === "auth" || a[0] === "ssh-key" || a[0] === "gpg-key") envelope("kimlik/sır yönetimi.");
     if (a[0] === "api" && a.some((x, i) => /^(-X|--method)$/.test(x) && /^(POST|PUT|PATCH|DELETE)$/i.test(a[i + 1] || ""))) envelope("GitHub API yazma/silme çağrısı.");
   };
+
+  // --- spec 0016 T-10 (AC-29 guard part, AC-30): desk port, desk hook files, project config ---------------------------
+  // Quote-aware segments: a `;` or `&&` inside a quoted string does not split a command; the text of a quoted string stays in its segment.
+  {
+    const dsegs = segments(map.s).map((x) => map.back(x));
+    const agent = typeof ev.agent_type === "string" ? ev.agent_type : null;
+    const wordsOf = (x) => x.replace(/["'`]/g, " ").split(/\s+/).filter(Boolean);
+    const envText0 = full.replace(HEREDOC_LINE, (_, w, rest) => " " + rest + " ");
+    // desk hook entry points, whole port state: no Bash command names them (any word, any wrapper, any flag, any agent)
+    if (DESK_HOOK_FILES.test(envText0)) refuse("masaüstü kanca dosyaları (desk-hook, desk-floor, session-start) bir Bash komutuyla çalıştırılamaz, yüklenemez veya adlandırılamaz.");
+    if (DESK_STATE_DIRS.test(envText0)) refuse("masa belirteç, yapılandırma ve önbellek klasörleri (.config/tabtab, .config/agency, .cache/agency) bir Bash komutunda geçemez.");
+    for (const seg of dsegs) {
+      const words = wordsOf(seg);
+      // node with an eval or preload flag (or NODE_OPTIONS) and a desk module or tt.js in the same command
+      const flat = " " + words.join(" ") + " ";
+      if (/\sNODE_OPTIONS=|[\s\/]node(js)?\s/.test(flat) && /\s(-[a-zA-Z]*[epr]|--eval|--print|--require|--import)(=|\s)|\sNODE_OPTIONS=/.test(flat)
+          && (/desk[-\/][a-z]/.test(flat) || /[\/\s=]tt\.js\b/.test(flat))) refuse("node -e/-p/-r/--import ile masa modülü veya tt.js yüklenemez.");
+      const wrapper = words.some((x) => ["script", "expect", "unbuffer"].includes(path.basename(x)));
+      // the port: tt.js <op>
+      const k = words.findIndex((x) => path.basename(x) === "tt.js");
+      if (k >= 0) {
+        const after = words.slice(k + 1);
+        const op = after.find((x) => !x.startsWith("-")) || "";
+        const ceo = after.some((x) => /^ceo-/.test(x));
+        if (ceo) pathless("ceo-* işlemleri yalnız CEO'nun kendi terminalinde çalışır (tt.js " + quote(op) + ").");
+        else if (wrapper && op === "init") refuse("script/expect/unbuffer ile sarılmış tt.js init reddedildi.");
+        else if (op && !DESK_READ_OPS.has(op)) {
+          if (agent !== "ops-steward") refuse("tt.js yazma işlemi (" + quote(op) + ") yalnız ops-steward birimi içindir.");
+          else if (DESK_GATE_OPS.includes(op)) refuse("kapı işlemi (" + quote(op) + ") ops-steward'a kapalıdır; kapı sonuçlarını kanca yazar.");
+        }
+      }
+      // agency-config.js: `apply` is the CEO's; ops-steward gets a closed list of subcommands
+      const ac = words.findIndex((x) => path.basename(x) === "agency-config.js");
+      if (ac >= 0) {
+        const sub = words.slice(ac + 1).find((x) => !x.startsWith("-")) || "";
+        if (sub === "apply") pathless("agency-config.js apply yalnız CEO'nun kendi terminalinde çalışır.");
+        if (agent === "ops-steward" && !AGENCY_STEWARD_SUBS.includes(sub)) refuse("ops-steward agency-config.js için yalnız " + AGENCY_STEWARD_SUBS.join(", ") + " alt komutlarını çalıştırabilir.");
+      }
+    }
+    // the project config file: no agent deletes, moves, truncates, overwrites or redirects into it (AC-29)
+    const isProj = (o) => {
+      const text = o.text;
+      if (text === "") return false;
+      if (/\.agency(\/|$)/i.test(text) && !o.literal) return true;                                   // a glob or substitution naming the folder
+      if (!o.literal) return false;
+      const abs = path.resolve(cwd, expand(o));
+      const hit = (p) => /(^|\/)\.agency\/project\.yml$/i.test(p) || path.basename(p).toLowerCase() === ".agency";
+      if (hit(abs)) return true;
+      try { const real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); if (hit(real)) return true; } catch { /* the path does not exist yet */ }
+      return false;
+    };
+    const projHit = (segList, text, depth) => {
+      for (const sg of segList) {
+        const wr = writerOperands(sg.cmd, sg.ops);
+        if (sg.redirects.some(isProj)) return true;
+        if (wr && wr.operands.some(isProj)) return true;
+        if (sg.cmd === "git") { const gi = sg.ops.findIndex((o) => o.text === "rm" || o.text === "mv"); if (gi >= 0 && sg.ops.slice(gi + 1).some(isProj)) return true; }
+        // `cd .agency && rm project.yml`: a writer naming project.yml with a bare name after a cd into .agency
+        if (wr && /(^|[;&|\s])cd\s+\S*\.agency\b/.test(text) && wr.operands.some((o) => /^(\.\/)?project\.yml$/i.test(o.text))) return true;
+        // a shell wrapper (`sh -c '...'`, `bash -lc "..."`): the payload is judged as a command line of its own
+        if (depth < 3 && SHELLS.has(sg.cmd)) {
+          const ci = sg.ops.findIndex((o) => /^-\w*c$/.test(o.text));
+          if (ci >= 0 && sg.ops[ci + 1] && projHit(parseSegments(sg.ops[ci + 1].text), sg.ops[ci + 1].text, depth + 1)) return true;
+        }
+      }
+      return false;
+    };
+    if (projHit(segs, full, 0)) refuse("proje yapılandırması .agency/project.yml bir Bash komutuyla silinemez, taşınamaz, kırpılamaz veya yönlendirmeyle yazılamaz.");
+  }
 
   for (const view of views) {
     st = { b: branch, touched: false };

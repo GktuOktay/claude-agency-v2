@@ -23,7 +23,7 @@ const ASK_MODES = Object.freeze(["default", "plan", "acceptEdits"]);
 // full case fold (`foldCase`). policy.sh asserts the two sources are equal.
 const ENFORCEMENT = /(^|\/)(harness\/(guard|gate|stop|approval|loop)\.js|harness\/keys\/|harness\/container-settings\.json|\.claude\/settings(\.local)?\.json|approvals\/|\.github\/workflows\/|CLAUDE\.md$)/i;
 // Row 2 members that hold anywhere on disk, tested on the case-folded (`foldCase`) absolute POSIX path.
-const ANYWHERE = /(^|\/)(claude\.md|approvals(\/.*)?|harness\/keys(\/.*)?|\.github\/workflows(\/.*)?|harness\/(approval|gate|guard|loop|notify|policy|stop)\.js|harness\/container-settings\.json|harness\/bin\/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude\/settings\.json|\.claude\/settings\.local\.json)$/;
+const ANYWHERE = /(^|\/)(claude\.md|approvals(\/.*)?|harness\/keys(\/.*)?|\.github\/workflows(\/.*)?|harness\/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness\/container-settings\.json|harness\/bin\/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude\/settings\.json|\.claude\/settings\.local\.json)$/;
 const CFG_TREES = new Set(["agents", "skills", "rules", "commands", "hooks", "plugins"]);
 
 const LABELS = { 1: "hard-deny", 2: "enforcement", 4: "product-config", 5: "free", 6: "code", 7: "outside" };
@@ -213,6 +213,8 @@ function classifyOne(abs, R, M, env) {
   }
   // row 4, product-config
   if (at("harness", lrel) || at("evals", lrel) || at("templates", lrel)) return out(4);
+  // spec 0016 AC-28: the project config and the profiles are product configuration (one level under profiles/)
+  if (lrel === ".agency/project.yml" || /^profiles\/[^/]+\.(yml|md)$/.test(lrel)) return out(4);
   // row 5, free: folded on darwin and win32 only
   const frel = fold ? lrel : rel;
   if (at("specs", frel) || at("docs", frel) || at("plans", frel) || frel === (fold ? "state.md" : "STATE.md")) return out(5);
@@ -475,10 +477,15 @@ function decide(req, ctx) {
   if (c.row === 7) return container ? res("deny", "path is outside the workspace", c) : res("none", "", c);
   if (c.row === 5) return res(kind === "bash" && !container ? "none" : "allow", "", c);
 
+  // spec 0016 AC-29, create-only bootstrap (Q-10): one Write of a new, valid, small `.agency/project.yml` in mode auto, no signature needed.
+  const isProjectYml = c.row === 4 && c.rel === ".agency/project.yml";
+  if (!container && isProjectYml && bootstrapAllowed(req, ctx, c, target, isRoot)) return res("allow", "", c);
+
   // rows 4 and 6: the signed single active spec of the class root decides
   let approvalsDir = ctx.approvalsDir;
   if (!container) {
-    if (!isDir(path.join(c.root, "specs"))) return res("none", "", c);                    // Ruling R-3, before any git lookup (REQ-11)
+    // A project config under a root other than the workspace root never takes the "no specs/" shortcut: it is judged below (AC-29).
+    if (!isDir(path.join(c.root, "specs")) && !(isProjectYml && !isRoot)) return res("none", "", c);   // Ruling R-3, before any git lookup (REQ-11)
     const isMain = rootForms(ctx.mainRoot, ctx).includes(c.root);
     if (isRoot || isMain) {
       if (ctx.rootLookupFailed) return res("deny", "git lookup failed (fail closed): the main worktree of the workspace is unknown, so the signature of " + q + " cannot be checked", c);
@@ -498,6 +505,36 @@ function decide(req, ctx) {
   const fold = foldGlobs(ctx.platform);
   if (a.unlocks && a.unlocks.some((g) => matchGlob(g, c.rel, fold))) return res("allow", "", c);
   return ask(q + " (product-config)" + where + ": imzalı spec'in Unlocks: listesinde yok.", q + " is product configuration and the signed spec's Unlocks: does not name it");
+}
+
+// ---- spec 0016 AC-29: create-only bootstrap of `<root>/.agency/project.yml` ------------------------------------------------
+// True only when every condition holds; any doubt (a failed lookup, an unloadable validator) is false, so the normal flow decides.
+//   mode auto, tool Write, the workspace root itself, exact spelling, no symlink in the path, file absent in the working tree
+//   and in HEAD, content a string of 1..4096 bytes that the config validator (which applies agency-floor.js) accepts.
+const BOOTSTRAP_MAX = 4096;
+function bootstrapAllowed(req, ctx, c, target, isRoot) {
+  try {
+    const ev = req.event || {};
+    if (req.kind !== "file" || ctx.permissionMode !== "auto" || ev.tool_name !== "Write" || !isRoot) return false;
+    if (c.lexical.rel !== ".agency/project.yml" || c.resolved.rel !== ".agency/project.yml" || c.resolved.root !== safeReal(c.lexical.root, ctx)) return false;
+    const content = ev.tool_input && ev.tool_input.content;
+    if (typeof content !== "string" || content === "" || Buffer.byteLength(content, "utf8") > BOOTSTRAP_MAX) return false;
+    const dir = path.dirname(target);
+    try { if (fs.lstatSync(dir).isSymbolicLink()) return false; } catch (e) { if (!e || e.code !== "ENOENT") return false; }
+    try { fs.lstatSync(target); return false; } catch (e) { if (!e || e.code !== "ENOENT") return false; }          // exists (or unknowable): no
+    const genv = {}; for (const k of Object.keys(process.env)) if (!k.startsWith("GIT_")) genv[k] = process.env[k];
+    const g = require("child_process").spawnSync("git", ["-C", c.root, "cat-file", "-e", "HEAD:./.agency/project.yml"], { env: genv, stdio: "ignore", timeout: 5000 });
+    if (g.error || g.status === 0 || g.status === null) return false;                                                // present in HEAD, or the lookup failed
+    const harness = ctx.harnessDir;
+    const AC = require(path.join(harness, "bin", "agency-config.js"));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agency-gate-"));
+    try {
+      const file = path.join(tmp, "project.yml");
+      fs.writeFileSync(file, content, { mode: 0o600 });
+      AC.validateFile(file, path.dirname(harness));
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    return true;
+  } catch { return false; }
 }
 
 function safeReal(p, ctx) { try { return resolvePath(path.resolve(p), ctx.fs || fs); } catch { return nfc(path.resolve(p)); } }
