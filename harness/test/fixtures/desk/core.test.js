@@ -137,7 +137,7 @@ const snap = JSON.parse(fs.readFileSync(path.join(REPO, 'harness/desk/tabtab-too
   t('AC-3 not_found with key', nf.out === 'ERR not_found DEM-999' && nf.code === 1, nf.out);
   const gate = tt(['record_gate_result', 'spec-0001']);
   t('AC-3 agent_not_allowed (gate op from the CLI), exit 4', gate.out === 'ERR agent_not_allowed -' && gate.code === 4, gate.out);
-  t('AC-3 not_supported (revise_spec)', tt(['revise_spec', 'spec-0001']).out === 'ERR not_supported -');
+  t('AC-3 not_supported (revise_spec)', tt(['revise_spec', 'spec-0001']).out === 'ERR not_supported revise_spec');
   const P3 = path.join(T, 'proj3'); fs.mkdirSync(P3); git(P3, ['init', '-q']);
   const cfg = sh('node', [path.join(CLONE, 'harness/bin/tt.js'), 'list_issues'], { cwd: P3, env: env() });
   t('AC-3 config_invalid (no project config), exit 1', cfg.stdout.trim() === 'ERR config_invalid -' && cfg.status === 1, cfg.stdout);

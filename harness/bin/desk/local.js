@@ -261,7 +261,7 @@ function notifyQuestion(ctx, key, title) {
 
 // ---- writes -----------------------------------------------------------------------------------------------------
 function write(ctx, op, req) {
-  if (!supports(op)) throw new C.DeskError('not_supported');
+  if (!supports(op)) throw new C.DeskError('not_supported', op);
   const a = req.args || { _: [] }; const pos = a._ || [];
   let created = null;
   const res = C.withLock(ctx.cache, () => {
@@ -367,7 +367,7 @@ function read(ctx, op, req) {
     if (!q) throw new C.DeskError('validation_failed');
     return recs.filter((r) => (r.title + ' ' + r.body).toLowerCase().includes(q)).slice(0, limit).map((r) => line(r, fl)).join('\n');
   }
-  throw new C.DeskError('not_supported');
+  throw new C.DeskError('not_supported', op);
 }
 
 // Decision state needs the fold (accepted set); computed on demand for the read above.

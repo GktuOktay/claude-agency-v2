@@ -8,3 +8,5 @@ node "$HERE/fixtures/desk/core.test.js"
 node "$HERE/fixtures/desk/tabtab.test.js"
 # T-6: parity matrix and check (AC-18, REQ-21)
 node "$HERE/fixtures/desk/parity.test.js"
+# T-7: DESK hook (AC-20..24)
+node "$HERE/fixtures/desk/hook.test.js"

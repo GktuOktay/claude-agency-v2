@@ -61,8 +61,7 @@ const row = (p, tool) => p.rows.find((r) => r.tool === tool);
   let e1 = null; let e2 = null;
   try { local.write({}, 'create_project', { args: { _: [] } }); } catch (e) { e1 = e; }
   try { local.read({}, 'read_document', { args: { _: [] } }); } catch (e) { e2 = e; }
-  // write path keeps key "-" (core.test.js AC-3 pins `ERR not_supported -` for revise_spec); see the T-6 report
-  t('local write of an unsupported op: not_supported', e1 && e1.code === 'not_supported', e1 && e1.code);
+  t('local write of an unsupported op: not_supported <op>', e1 && e1.code === 'not_supported' && e1.key === 'create_project', e1 && e1.key);
   t('local read of an unsupported op: not_supported <op>', e2 && e2.code === 'not_supported' && e2.key === 'read_document', e2 && e2.key);
   const reg = local.registry();
   const unsupported = PAR0.rows.filter((r) => r.local === 'unsupported').map((r) => r.tool);
