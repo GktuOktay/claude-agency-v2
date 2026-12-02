@@ -26,3 +26,4 @@ Spec sha12 `db70c3cd36ee`. Taban: main `ed7e660`. Dal: `feat/0015-graph-refresh`
 
 ## CEO'ya kalan (Beklenen)
 1. Kendi terminalinde: `sh harness/bin/graph-refresh.sh --install-hooks` (`INSTALL` yaz). 2. `sh harness/bin/graph-refresh.sh --status`. Betik ya da `graph-paths.txt` değişirse komutu yeniden çalıştır.
+Delta 1: site/index.html Unlocks'a eklendi, site-data.js --write ile üretildi; check yeşil.
