@@ -12,5 +12,5 @@ Rules every profile follows:
 - It names every unit file in `.claude/agents/` exactly once, enabled or disabled.
 - It never disables `business-analyst`, `qa-engineer` or `internal-auditor`.
 - A gate is never bypassed. Disabling a unit that `.claude/rules/routing.md` requires for a lane closes that lane; the profile says which lane and sets `lanes.max` below it.
-- Each profile opens with a block of the keys `units.enable`, `units.disable`, `models` and `lanes.max`, the key names of the planned machine form (`profiles/*.yml` under `.agency/project.yml`), so a later spec can convert it mechanically. This folder holds markdown only.
+- Each profile opens with a block of the keys `units.enable`, `units.disable`, `models` and `lanes.max`, the key names of the planned machine form (`profiles/*.yml` under `.agency/project.yml`), so a later spec can convert it mechanically. This folder holds the markdown profiles and, beside each, its `profiles/*.yml` config fragment (added by T-3).
 - Every profile is `Status: Draft`. How community users receive profiles is not decided yet.
