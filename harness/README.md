@@ -179,6 +179,15 @@ Canlı hook kaynağı (`guard.js`, `policy.js`) doğrudan düzenlenmez; bir otur
 
 Mağaza yükleme, sürüm imzası, anahtar ve profil okuma/dışa aktarma ve kanca kaynağını geri alma komutlarını yalnız CEO kendi terminalinde çalıştırır (orada hook çalışmaz); hiçbir spec bunları açmaz. `auto` kipinde guard bunları reddeder. Örnekler: `fastlane deliver`, `security export`, `keytool -list`, `git rm --cached release.jks` (izlenen bir anahtar dosyasını dizinden çıkarmak CEO terminalinin işidir; `.gitignore` düzenlemeleri dosya araçlarıyla yapılır). Adları listelemek için `ls`, `stat` ya da Glob aracı kullanılır. Dosya adı taraması: `node harness/bin/secret-names.js <kök>` (lint onu kendi kökünde çalıştırır).
 
+### Graf yenileme kancaları (spec 0015)
+
+Kod grafiği (`graphify`) `harness/bin/graph-refresh.sh` ile güncel tutulur: yalnız AST güncellemesi, LLM yok, ağ yok (Darwin `sandbox-exec`), kapsam `harness/graph-paths.txt` içindeki tek dizin. Yalnız CEO, kendi terminalinde:
+
+- Ön koşul: graphify 0.9.54 kurulu olmalı (`uv tool install graphifyy==0.9.54`); yoksa betik tek satır uyarı verir ve çıkar.
+- `sh harness/bin/graph-refresh.sh --install-hooks`: `post-commit` ve `post-merge` kancalarını kurar (`INSTALL` yaz). Kanca, betiğin ve yol dosyasının kurulumdaki SHA-256 değerleriyle aynı olduğunu doğrular; betik ya da `graph-paths.txt` değişirse yenileme durur ve `graphify-out/refresh.log` içine "refused" satırı düşer. Yeniden onay: komutu yeniden çalıştır.
+- `sh harness/bin/graph-refresh.sh --uninstall-hooks`: yalnız kendi bloğunu kaldırır (`UNINSTALL` yaz).
+- `sh harness/bin/graph-refresh.sh --status`: graphify yolu ve sürümü, kapsam, dosya sayıları, kanca durumu, son günlük satırı ve `graph: current` / `stale` / `never built`.
+
 ## Bilinen sınırlar
 
 - Hook yalnızca `Write`, `Edit`, `MultiEdit`, `NotebookEdit` üstündedir. `Bash` ile yazma yolunu kapatan şey Docker bağlama modudur (imzasızken çalışma alanı salt-okunur). İkisi birlikte gerekir.

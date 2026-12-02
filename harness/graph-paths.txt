@@ -1,0 +1,2 @@
+# One repo-relative directory graphify may read (spec 0015). Re-run --install-hooks after changing this file.
+harness

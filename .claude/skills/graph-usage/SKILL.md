@@ -17,8 +17,9 @@ Query the codebase from a persistent graph (graphify) instead of rescanning it: 
 3. **Edge confidence.** `EXTRACTED` comes from code. `INFERRED`/`AMBIGUOUS` are guesses: verify in the source before using. Audit evidence is always `file:line`.
 4. **Terms.** `query` matches substrings; take words from real labels, do not invent synonyms.
 5. **Current.** After code changes `graphify update <path>` (code only, free). If the graph disagrees with the source, trust the source.
+   `harness/bin/graph-refresh.sh` is the script-only, code-only refresh (no LLM, no network, one path from `harness/graph-paths.txt`); the CEO installs its git `post-commit`/`post-merge` hooks once; `--status` shows whether the graph is current.
 6. **Quota.** Default code only. Semantic extraction or `--mode deep` only with CEO approval (it spends tokens).
-7. **Safety.** Build on source dirs (`src/`, `docs/`), never the project root (secrets). Graph output with a secret: delete, tell the CEO. `graphify-out/` stays out of git. Hook or `CLAUDE.md` installs: Chief of Staff, host, CEO approval.
+7. **Safety.** Build on source dirs (`src/`, `docs/`), never the project root (secrets). Graph output with a secret: delete, tell the CEO. `graphify-out/` stays out of git. Hook or `CLAUDE.md` installs: Chief of Staff, host, CEO approval; the one pre-approved hook is the git `post-commit`/`post-merge` refresh of spec 0015, installed only by the CEO.
 
 ## Output template
 Cite graph facts: `(graph: EXTRACTED, <file>)`, `(graph: INFERRED, verified: <file:line>)` or `(graph: INFERRED, not verified)`.
@@ -31,7 +32,7 @@ Cite graph facts: `(graph: EXTRACTED, <file>)`, `(graph: INFERRED, verified: <fi
 - [ ] No secret in graph scope; `graphify-out/` outside git.
 
 ## Prohibitions
-Treating the graph as evidence · building at the project root · semantic extraction without quota · committing graph output · installing hooks without CEO approval.
+Treating the graph as evidence · building at the project root · semantic extraction without quota · committing graph output · installing hooks without CEO approval (spec 0015's git refresh hooks are approved, CEO-installed).
 
 ## Tools and permissions
 `graphify` (`query`, `explain`, `path`, `affected`, `god-nodes`, `update`) via `Bash` on the host; `Read` for the report. Not in the container image (ENV-10): there, read `graph.json` read-only or ask the Chief of Staff for a query.
