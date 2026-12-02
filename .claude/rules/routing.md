@@ -18,6 +18,7 @@ When the CEO describes a job, start the matching unit without asking. The main s
 | Swift/SwiftUI app or Swift package | `swift-engineer` |
 | App Store / Play release, signing, store package | `devops-sre` (loads `store-release`; prepares, CEO signs and submits) |
 | staffing, idle units, model fit, rules audit | `talent-capacity` (reports; the CEO decides) |
+| desk setup, desk state, parity, onboarding | `ops-steward` |
 
 Flutter or Swift job on a host without its toolchain (Flutter SDK; Xcode for a Swift app build): stop, report 'toolchain not installed'; never `polyglot-engineer`.
 Design order: BA drafts → `product-designer` (only if the draft adds or redesigns screens) → `ux-writer` (copy deck with keys; straight after the draft if no screen changes) → BA fixes §4 → gates.

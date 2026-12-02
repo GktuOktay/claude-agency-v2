@@ -188,6 +188,19 @@ Kod grafiği (`graphify`) `harness/bin/graph-refresh.sh` ile güncel tutulur: ya
 - `sh harness/bin/graph-refresh.sh --uninstall-hooks`: yalnız kendi bloğunu kaldırır (`UNINSTALL` yaz).
 - `sh harness/bin/graph-refresh.sh --status`: graphify yolu ve sürümü, kapsam, dosya sayıları, kanca durumu, son günlük satırı ve `graph: current` / `stale` / `never built`.
 
+## Masa köprüsü (spec 0016)
+
+Masa (desk), CEO sorularının, cevapların ve iş kayıtlarının tutulduğu yerdir; arka uç `local` (`agency/desk` dalı) ya da `tabtab` olur. Kurulum, `local` CEO komutları, yeniden yapılandırma ve kaldırma: `docs/desk/README.md`. Parçalar: `harness/bin/tt.js` (port CLI), `harness/desk-hook.js` (SubagentStop, birimin `DESK` bloğunu gönderir), `harness/desk-floor.js` ve `harness/agency-floor.js` (taban kuralları), `harness/session-start.js` (özet satırı), `harness/desk-policy.json` (birim başına izinli işlemler), `harness/desk/parity.json` (TabTab ile `local` eşlemesi). Birim: `ops-steward` (yalnız taslak yazar).
+
+Bilinen boşluklar (spec 0016 §8):
+- Aynı OS kullanıcısıyla rastgele kod çalıştırabilen bir ajan, metin tabanlı guard kurallarını yine aşabilir (gizlenmiş komut, önce betik yazıp çalıştırma); hook'lar kazayı durdurur, kararlı ajanı durdurmaz.
+- Tüm hook'lar ajanın OS kullanıcısıyla çalışır: kararlı bir ajan hazırlanmış bir `node -e` ile token, kuyruk anahtarı ya da CEO anahtar yolunu okuyabilir, olay ya da kuyruk girdisi yazabilir (`~/.company` boşluğuyla aynı sınıf; önlemler: kapsamlar, bağlama, kısa TTL, imzalı CEO olayları, ayrı kullanıcılı sertleştirilmiş TabTab kurulumu).
+- `tt ceo-*` ya da `tt init` komutunu `script`, `expect`, `unbuffer` ile sarıp terminal taklidi yapmayı guard kuralı durdurur, TTY denetimi durdurmaz; guard'ın listelemediği başka bir sahte terminal aracı TTY denetimini geçer.
+- `~/.claude/projects/**` altındaki dökümler yalnız dosya araçlarının `Edit`/`Write` işlemine kapalıdır; aynı kullanıcının `Bash` ile döküme yazması engellenmez.
+- `harness/bin/tt.js` dosyasını açan imzalı bir spec, taban dışı port davranışını değiştirebilir.
+- `local` kapı sonuçlarının kriptografik kimliği yoktur (yalnız izin listesi ve karar eşleşmesi).
+- Proje kapsamlı algılayıcı satırı yalnız `install-project.sh` çalıştırılmış depolarda görünür.
+
 ## Bilinen sınırlar
 
 - Hook yalnızca `Write`, `Edit`, `MultiEdit`, `NotebookEdit` üstündedir. `Bash` ile yazma yolunu kapatan şey Docker bağlama modudur (imzasızken çalışma alanı salt-okunur). İkisi birlikte gerekir.
