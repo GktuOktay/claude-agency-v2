@@ -10,3 +10,5 @@ node "$HERE/fixtures/desk/tabtab.test.js"
 node "$HERE/fixtures/desk/parity.test.js"
 # T-7: DESK hook (AC-20..24)
 node "$HERE/fixtures/desk/hook.test.js"
+# T-8: session-start detector (AC-39, 40)
+node "$HERE/fixtures/desk/detector.test.js"

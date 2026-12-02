@@ -671,6 +671,7 @@ function main(argv) {
     if (x === '--root') opt.root = path.resolve(val());
     else if (x === '--json') opt.json = true;
     else if (x === '--accept-all') opt.accept = true;
+    else if (x === '--undo') opt.undo = true;
     else if (x === '--answers') opt.answers = val();
     else if (x === '--repo-name') opt.repo = val();
     else if (x === '--taken') opt.taken = val().split(',').filter(Boolean);
@@ -710,6 +711,21 @@ function main(argv) {
     if (cmd === 'answers') {
       if (opt.files.length !== 1) return usage();
       console.log(JSON.stringify(answersOf(opt.files[0], opt.root)));
+      return 0;
+    }
+    if (cmd === 'optout') { // spec 0016 AC-39: marker ~/.cache/agency/optout/<repo-sha>, empty, 600; silences the session-start line
+      if (opt.files.length) return usage();
+      const D = require('./desk/common.js');
+      const top = D.repoTop(process.cwd());
+      if (!top) { console.log('not_a_repo -:0'); return 1; }
+      const id = D.sha12(D.mainWorktree(top));
+      const dir = path.join(D.cacheRoot(), 'optout');
+      const marker = path.join(dir, id);
+      if (opt.undo) { try { fs.unlinkSync(marker); } catch (e) { if (e.code !== 'ENOENT') throw e; } console.log('optout off ' + id); return 0; }
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.closeSync(fs.openSync(marker, 'a', 0o600));
+      fs.chmodSync(marker, 0o600);
+      console.log('optout on ' + id);
       return 0;
     }
     if (cmd === 'apply') {
