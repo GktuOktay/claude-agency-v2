@@ -6,3 +6,5 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 node "$HERE/fixtures/desk/core.test.js"
 # T-5: TabTab adapter against the in-process fake (AC-7, 14..17). Live probes P-4/P-7 are OPEN (need a real token).
 node "$HERE/fixtures/desk/tabtab.test.js"
+# T-6: parity matrix and check (AC-18, REQ-21)
+node "$HERE/fixtures/desk/parity.test.js"

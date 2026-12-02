@@ -34,6 +34,7 @@ const keyParts = (k) => { const m = /^(.*?)-?(\d+)$/.exec(k); return m ? [m[1], 
 const byKey = (a, b) => { const x = keyParts(a.key); const y = keyParts(b.key); return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]; };
 const isCeoOp = (ev) => ev.actor === 'ceo' || /^ceo-/.test(ev.op || '');
 
+const READ_OPS = ['get_spec', 'list_decisions', 'get_decision', 'list_available_work', 'search_records'].concat(Object.keys(LIST_TYPES), Object.keys(GET_TYPES));
 const supports = (op) => Boolean(CREATE_TYPES[op] || UPDATE_TYPES[op] || OTHER_WRITES.includes(op));
 
 // ---- branch, nonce, worktree -----------------------------------------------------------------------------
@@ -334,6 +335,7 @@ const val = (f, v) => {
 const line = (rec, fields) => rec.key + ' ' + fields.map((f) => f + '=' + val(f, rec[f])).join(' ');
 
 function read(ctx, op, req) {
+  if (!READ_OPS.includes(op)) throw new C.DeskError('not_supported', op);
   const fields = req.fields || ['state', 'title'];
   const limit = req.limit || 20;
   const pos = (req.args && req.args._) || [];
@@ -426,4 +428,4 @@ function exportAll(ctx) {
   return load(ctx).events.map((e) => JSON.stringify(e)).join('\n');
 }
 
-module.exports = { name: 'local', init, write, ceo, read: (ctx, op, req) => { if (op === 'list_decisions' || op === 'get_decision') decisionsWithState(ctx); return read(ctx, op, req); }, view, summary, doctor, exportAll, supports };
+module.exports = { name: 'local', init, write, ceo, read: (ctx, op, req) => { if (op === 'list_decisions' || op === 'get_decision') decisionsWithState(ctx); return read(ctx, op, req); }, view, summary, doctor, exportAll, supports, registry: () => ({ writes: Object.keys(CREATE_TYPES).concat(Object.keys(UPDATE_TYPES), OTHER_WRITES), reads: READ_OPS.slice() }) };

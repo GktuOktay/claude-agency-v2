@@ -30,6 +30,14 @@ function start(opts) {
       const role = m ? tokens[m[1]] : null;
       let rpc;
       try { rpc = JSON.parse(body); } catch (e) { raw.push({ status: 400, tool: null }); return send(400, { error: 'bad json' }); }
+      // tools/list (T-6, desk-parity --live): the test gives opts.tools [{name, readOnly}] and optionally opts.schemaSha
+      if (req.method === 'POST' && req.url === '/mcp' && rpc && rpc.jsonrpc === '2.0' && rpc.method === 'tools/list') {
+        if (!role) { raw.push({ status: 401, tool: null }); return send(401, { error: 'unauthorized' }); }
+        raw.push({ status: 200, tool: null });
+        const result = { tools: opts.tools || [] };
+        if (opts.schemaSha !== undefined) result.schemaSha = opts.schemaSha;
+        return send(200, { jsonrpc: '2.0', id: rpc.id, result });
+      }
       if (req.method !== 'POST' || req.url !== '/mcp' || !rpc || rpc.jsonrpc !== '2.0' || rpc.method !== 'tools/call' || !rpc.params) { raw.push({ status: 400, tool: null }); return send(400, { error: 'bad request' }); }
       const tool = rpc.params.name;
       const args = rpc.params.arguments || {};
