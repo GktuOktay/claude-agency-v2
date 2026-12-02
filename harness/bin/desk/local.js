@@ -38,7 +38,23 @@ const READ_OPS = ['get_spec', 'list_decisions', 'get_decision', 'list_available_
 const supports = (op) => Boolean(CREATE_TYPES[op] || UPDATE_TYPES[op] || OTHER_WRITES.includes(op));
 
 // ---- branch, nonce, worktree -----------------------------------------------------------------------------
-const branchExists = (ctx) => git(ctx.root, ['rev-parse', '--verify', '-q', 'refs/heads/' + BRANCH]).status === 0;
+// ref reads come from files first (no git spawn, AC-40 warm path); git decides when the files cannot
+const branchHead = (ctx) => { const g = C.gitDirOf(ctx.root); return g ? C.resolveRef(g.common, 'refs/heads/' + BRANCH) : null; };
+const branchExists = (ctx) => Boolean(branchHead(ctx)) || git(ctx.root, ['rev-parse', '--verify', '-q', 'refs/heads/' + BRANCH]).status === 0;
+// desk.json of the branch root commit, cached per branch head (the root of a given head cannot change)
+function deskJsonCached(ctx) {
+  const bh = branchHead(ctx);
+  const f = bh ? path.join(ctx.cache, 'desk-dj-' + bh + '.json') : null;
+  if (f) { try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (deskJsonOk(j, ctx)) return j; } catch (e) { /* recompute */ } }
+  const dj = deskJson(ctx);
+  if (f && deskJsonOk(dj, ctx)) {
+    try {
+      for (const o of fs.readdirSync(ctx.cache)) if (o.startsWith('desk-dj-')) fs.rmSync(path.join(ctx.cache, o), { force: true });
+      C.writeAtomic(f, JSON.stringify(dj), 0o600);
+    } catch (e) { /* cache is best effort */ }
+  }
+  return dj;
+}
 function deskJson(ctx) {
   const r = git(ctx.root, ['rev-list', '--max-parents=0', BRANCH]);
   const root = r.stdout.split('\n')[0].trim();
@@ -92,7 +108,7 @@ function ensureDesk(ctx, create) {
     if (!create) throw new C.DeskError('config_invalid', 'desk-missing');
     init(ctx);
   }
-  const dj = deskJson(ctx);
+  const dj = deskJsonCached(ctx);
   if (!deskJsonOk(dj, ctx)) throw new C.DeskError('config_invalid', 'foreign-desk-branch');
   const e = C.readRegistry()[ctx.code];
   if (!e || e.nonce !== dj.nonce || e.repoId !== ctx.repoId) throw new C.DeskError('config_invalid', 'desk-nonce');
@@ -102,7 +118,7 @@ function ensureDesk(ctx, create) {
 // ---- events and fold ----------------------------------------------------------------------------------------
 function loadEvents(ctx) {
   const wt = wtOf(ctx);
-  const head = git(wt, ['rev-parse', 'HEAD']).stdout.trim();
+  const head = C.headSha(wt) || git(wt, ['rev-parse', 'HEAD']).stdout.trim();
   const cdir = path.join(ctx.cache, 'desk-cache');
   const cfile = path.join(cdir, head + '.json');
   try {

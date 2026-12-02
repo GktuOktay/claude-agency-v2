@@ -155,12 +155,69 @@ function git(cwd, args, o) {
   const r = cp.spawnSync('git', ['-C', cwd].concat(args), { encoding: 'utf8', env, input: o.input, maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 }
+// Spawn-free fast path (AC-40 warm path): a plain checkout whose `.git` is a directory. Anything else (linked worktree,
+// submodule, GIT_DIR in the env, cwd inside .git, no repo found) returns null and the caller asks git.
+function fastTop(cwd) {
+  if (process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_COMMON_DIR) return null;
+  try {
+    let d = fs.realpathSync(cwd);
+    if (d.split(path.sep).includes('.git')) return null;
+    for (;;) {
+      try { if (fs.lstatSync(path.join(d, '.git')).isDirectory()) return d; return null; } catch (e) { /* none here */ }
+      const up = path.dirname(d);
+      if (up === d) return null;
+      d = up;
+    }
+  } catch (e) { return null; }
+}
+// git dir and common dir of a worktree root, read from files; null = ask git
+function gitDirOf(dir) {
+  try {
+    const g = path.join(dir, '.git');
+    if (fs.lstatSync(g).isDirectory()) return { gitDir: g, common: g };
+    const m = /^gitdir: (.+)\n?$/.exec(fs.readFileSync(g, 'utf8'));
+    if (!m) return null;
+    const gd = path.resolve(dir, m[1]);
+    let common = gd;
+    try { common = path.resolve(gd, fs.readFileSync(path.join(gd, 'commondir'), 'utf8').trim()); } catch (e) { /* not a linked dir */ }
+    return { gitDir: gd, common };
+  } catch (e) { return null; }
+}
+// a ref's commit from a loose file or packed-refs; null = unknown (reftable, missing, odd), ask git
+function resolveRef(common, ref) {
+  if (!/^refs\/[A-Za-z0-9._\/-]+$/.test(ref) || ref.includes('..')) return null;
+  try {
+    const s = fs.readFileSync(path.join(common, ref), 'utf8').trim();
+    return /^[0-9a-f]{40}$/.test(s) ? s : null;
+  } catch (e) { /* maybe packed */ }
+  try {
+    for (const l of fs.readFileSync(path.join(common, 'packed-refs'), 'utf8').split('\n')) {
+      const m = /^([0-9a-f]{40}) (\S+)$/.exec(l);
+      if (m && m[2] === ref) return m[1];
+    }
+  } catch (e) { /* none */ }
+  return null;
+}
+// HEAD commit of a worktree directory; null = ask git
+function headSha(dir) {
+  const g = gitDirOf(dir);
+  if (!g) return null;
+  try {
+    const h = fs.readFileSync(path.join(g.gitDir, 'HEAD'), 'utf8').trim();
+    if (/^[0-9a-f]{40}$/.test(h)) return h;
+    const m = /^ref: (refs\/\S+)$/.exec(h);
+    return m ? resolveRef(g.common, m[1]) : null;
+  } catch (e) { return null; }
+}
 function repoTop(cwd) {
+  const f = fastTop(cwd);
+  if (f) return f;
   const r = git(cwd, ['rev-parse', '--show-toplevel']);
   if (r.status !== 0) return null;
   try { return fs.realpathSync(r.stdout.trim()); } catch (e) { return null; }
 }
 function mainWorktree(top) {
+  try { if (!process.env.GIT_DIR && !process.env.GIT_COMMON_DIR && fs.lstatSync(path.join(top, '.git')).isDirectory()) return fs.realpathSync(top); } catch (e) { /* ask git */ }
   const r = git(top, ['rev-parse', '--git-common-dir']);
   if (r.status !== 0) return top;
   const common = path.resolve(top, r.stdout.trim());
@@ -256,6 +313,6 @@ function signViaApproval(harnessDir, ev, keyPath) {
 
 module.exports = {
   DeskError, Unreachable, exitOf, canonicalJson, sha256, sha12, ulid, idemKey, parseArgv, anyAtRef, readAtFile, expandArgs, strings,
-  ensureDir, configDir, cacheRoot, writeAtomic, readRegistry, writeRegistry, git, repoTop, mainWorktree, withLock, sleepSync,
+  ensureDir, configDir, cacheRoot, writeAtomic, readRegistry, writeRegistry, git, repoTop, mainWorktree, gitDirOf, resolveRef, headSha, withLock, sleepSync,
   queueKey, macOf, macValid, queueList, queueAdd, signViaApproval, untrusted, formatRead,
 };

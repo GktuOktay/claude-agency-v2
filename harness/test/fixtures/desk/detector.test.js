@@ -171,7 +171,7 @@ const p95of = (ms) => { const s = ms.slice().sort((a, b) => a - b); return s[Mat
     warm.push(run(d).ms);
   }
   t('AC-40 2,000 events, cold fold cache: p95 over 50 runs <= 300 ms', p95of(cold) <= 300, 'p95=' + p95of(cold) + ' max=' + Math.max(...cold));
-  console.log('info  AC-40 2,000 events: cold p95=' + p95of(cold) + ' ms, warm p95=' + p95of(warm) + ' ms (warm limit 150 ms not asserted here: fix round 0016 scope is the cold fold; reported OPEN to the CEO when above)');
+  t('AC-40 2,000 events, warm fold cache: p95 over 50 runs <= 150 ms', p95of(warm) <= 150, 'p95=' + p95of(warm) + ' max=' + Math.max(...warm));
 }
 (async () => {
   // fake TabTab: the detector runs as a child (async) so the fake in this process answers. The tabtab summary() is
