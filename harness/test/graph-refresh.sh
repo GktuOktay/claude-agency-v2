@@ -214,6 +214,7 @@ echo "// h" >> "$R/harness/a.js"; echo "$T/go" > "$SB/wait"
 s0=$(now); OUTH=$( cd "$R" && env HOME="$HOMEX" sh harness/bin/graph-refresh.sh --hook 2>&1 ); e0=$(now)
 BOUND=10; [ "${GRAPH_REFRESH_STRICT:-0}" = 1 ] && BOUND=1
 t "CB-8 hook returns fast, silent" "" "$OUTH"; t "CB-8 hook return within bound" 1 "$([ $((e0-s0)) -le $BOUND ] && echo 1 || echo 0)"
+if [ "$IS_DARWIN" = 1 ]; then
 poll '[ "$(cat "$HS/count" 2>/dev/null || echo 0)" = 1 ]'; touch "$T/go"
 poll 'grep -q "updated" "$R/graphify-out/refresh.log"'
 tm "CB-8 log line format" "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z graph-refresh: updated [0-9]+ files in [0-9]+s \(graphify 0\.9\.54\)$" "$(tail -1 "$R/graphify-out/refresh.log")"
@@ -222,6 +223,13 @@ rm -f "$HS/wait"; i=0; while [ $i -lt 250 ]; do ( cd "$R" && env HOME="$HOMEX" s
 t "CB-8 250 runs keep log at 200 lines" 200 "$(wc -l < "$R/graphify-out/refresh.log" | tr -d ' ')"
 echo 3 > "$HS/exit"; echo "// i" >> "$R/harness/a.js"; ( cd "$R" && env HOME="$HOMEX" sh harness/bin/graph-refresh.sh --hook ) >/dev/null 2>&1; t "CB-8 failing stub: hook exit 0" 0 $?
 poll 'grep -q "graphify failed" "$R/graphify-out/refresh.log"'; t "CB-8 failure logged" 1 "$(grep -c 'graphify failed' "$R/graphify-out/refresh.log")"
+else
+  echo "SKIP (linux): CB-8 hook log lines, 200-line cap, failure line: hook mode needs sandbox-exec (macOS-only) and refuses to run graphify unconfined"
+  touch "$T/go"; sleep 2
+  t "CB-8 linux: hook refuses unconfined, graphify not called" 0 "$(cat "$HS/count" 2>/dev/null || echo 0)"
+  rm -f "$HS/wait"; echo 3 > "$HS/exit"; echo "// i" >> "$R/harness/a.js"; ( cd "$R" && env HOME="$HOMEX" sh harness/bin/graph-refresh.sh --hook ) >/dev/null 2>&1; t "CB-8 failing stub: hook exit 0" 0 $?
+  sleep 2; t "CB-8 linux: graphify still not called" 0 "$(cat "$HS/count" 2>/dev/null || echo 0)"
+fi
 rm -f "$HS/exit"
 SB="$SBK"; STUB="$STUBK"
 
@@ -264,6 +272,7 @@ t "CB-10 one block each" 2 "$(cat "$GH/post-commit" "$GH/post-merge" | grep -c '
 t "CB-10 shebang" '#!/bin/sh' "$(head -1 "$GH/post-commit")"
 cp "$GH/post-commit" "$T/pc1"; inst --install-hooks; t "CB-10 idempotent" 0 "$(cmp -s "$GH/post-commit" "$T/pc1" && echo 0 || echo 1)"
 t "CB-10 still one block" 1 "$(grep -c '^# >>> graph-refresh' "$GH/post-merge")"
+if [ "$IS_DARWIN" = 1 ]; then
 # real commit and merge each add one log line
 echo "// c1" >> "$R/harness/a.js"; ( cd "$R" && git add -A && env HOME="$HOMEX" git commit -qm c1 ) >/dev/null 2>&1
 poll '[ -s "$R/graphify-out/refresh.log" ]'; sleep 1
@@ -271,6 +280,12 @@ l1=$(wc -l < "$R/graphify-out/refresh.log" | tr -d ' ')
 t "CB-10 commit added a log line" 1 "$([ "$l1" -ge 1 ] && echo 1 || echo 0)"
 ( cd "$R" && git switch -qc side && echo "// m1" >> harness/b.sh && git commit -qam side && git switch -q - && git merge -q --no-ff side -m merge ) >/dev/null 2>&1
 poll '[ "$(wc -l < "$R/graphify-out/refresh.log" | tr -d " ")" -gt "'"$l1"'" ]'; t "CB-10 merge added a log line" 1 "$([ "$(wc -l < "$R/graphify-out/refresh.log" | tr -d ' ')" -gt "$l1" ] && echo 1 || echo 0)"
+else
+  echo "SKIP (linux): CB-10 commit/merge log lines: hook-run needs sandbox-exec (macOS-only)"
+  echo "// c1" >> "$R/harness/a.js"; ( cd "$R" && git add -A && env HOME="$HOMEX" git commit -qm c1 ); t "CB-10 linux: commit succeeds with hook installed" 0 $?
+  ( cd "$R" && git switch -qc side && echo "// m1" >> harness/b.sh && git commit -qam side && git switch -q - && git merge -q --no-ff side -m merge ); t "CB-10 linux: merge succeeds with hook installed" 0 $?
+  sleep 2; t "CB-10 linux: graphify not called by hooks" 0 "$(cat "$SB/count" 2>/dev/null || echo 0)"
+fi
 # status
 gr --status; for k in "graphify:" "scope: harness" "included:" "excluded:" "post-commit: installed" "post-merge: installed" "hashes match" "graph: "; do tm "CB-10 status has '$k'" "$k" "$OUT"; done
 ( cd "$R" && env HOME="$HOMEX" GRAPHIFY_BIN="$STUB" $NOSB sh harness/bin/graph-refresh.sh --status ) >"$T/out" 2>&1; echo "// s" >> "$R/harness/a.js"
