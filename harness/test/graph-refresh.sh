@@ -294,7 +294,12 @@ fi
 # status
 gr --status; for k in "graphify:" "scope: harness" "included:" "excluded:" "post-commit: installed" "post-merge: installed" "hashes match" "graph: "; do tm "CB-10 status has '$k'" "$k" "$OUT"; done
 ( cd "$R" && env HOME="$HOMEX" GRAPHIFY_BIN="$STUB" $NOSB sh harness/bin/graph-refresh.sh --status ) >"$T/out" 2>&1; echo "// s" >> "$R/harness/a.js"
+if [ "$IS_DARWIN" = 1 ]; then
 gr --status; tm "CB-10 status stale after edit" "graph: stale \(included files changed since the last successful run\)" "$OUT"
+else
+echo "SKIP (linux): CB-10 status stale after edit: needs a prior successful run (stamp), which needs sandbox-exec"
+gr --status; tm "CB-10 linux: status says never built (no stamp, no run)" "^graph: never built$" "$OUT"
+fi
 # uninstall
 inst --uninstall-hooks; t "CB-10 uninstall ok" 0 "$RC"; t "CB-10 own-only files deleted" 0 "$(ls "$GH" | grep -vc sample)"
 # guarded installs
