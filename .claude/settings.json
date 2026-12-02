@@ -3,7 +3,24 @@
     "deny": [
       "Read(~/.company/**)",
       "Edit(~/.company/**)",
-      "Write(~/.company/**)"
+      "Write(~/.company/**)",
+      "Read(~/.config/tabtab/**)",
+      "Edit(~/.config/tabtab/**)",
+      "Write(~/.config/tabtab/**)",
+      "Grep(~/.config/tabtab/**)",
+      "Glob(~/.config/tabtab/**)",
+      "Read(~/.config/agency/**)",
+      "Edit(~/.config/agency/**)",
+      "Write(~/.config/agency/**)",
+      "Grep(~/.config/agency/**)",
+      "Glob(~/.config/agency/**)",
+      "Read(~/.cache/agency/**)",
+      "Edit(~/.cache/agency/**)",
+      "Write(~/.cache/agency/**)",
+      "Grep(~/.cache/agency/**)",
+      "Glob(~/.cache/agency/**)",
+      "Edit(~/.claude/projects/**)",
+      "Write(~/.claude/projects/**)"
     ]
   },
   "hooks": {
@@ -41,6 +58,26 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/harness/notify.js\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/harness/desk-hook.js\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/harness/session-start.js\""
           }
         ]
       }

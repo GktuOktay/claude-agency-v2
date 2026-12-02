@@ -10,5 +10,7 @@ node "$HERE/fixtures/desk/tabtab.test.js"
 node "$HERE/fixtures/desk/parity.test.js"
 # T-7: DESK hook (AC-20..24)
 node "$HERE/fixtures/desk/hook.test.js"
-# T-8: session-start detector (AC-39, 40)
+# T-8: session-start detector (AC-39, 40, 27)
 node "$HERE/fixtures/desk/detector.test.js"
+# T-11: settings entries and installer (AC-31, 32)
+node "$HERE/fixtures/desk/settings.test.js"

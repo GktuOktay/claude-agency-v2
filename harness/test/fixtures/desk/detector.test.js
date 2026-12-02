@@ -133,5 +133,15 @@ for (const [label, files, want] of defaults) {
   r = run(d);
   t('AC-39 tabtab config: config line plus one bounded desk line', /^agency: SOL tabtab /.test(lines(r.out)[0] || '') && /^desk: /.test(lines(r.out)[1] || '') && r.ms <= 2100, r.out + ' ' + r.ms);
 }
+// ---- AC-27: blocked-lanes line (T-11). solo-web has lanes.max 2: lane 3 is blocked; audit-heavy has max 3: nothing blocked.
+{
+  const solo = lines(run(mkrepo({ '.agency/project.yml': SOLO })).out);
+  t('AC-27 lanes.max 2 prints "lanes blocked: 3 (lanes.max 2)"', solo.includes('lanes blocked: 3 (lanes.max 2)'), solo.join('|'));
+  t('AC-27 the blocked line comes after the head line', solo[0].startsWith('agency: SOL ') && solo.indexOf('lanes blocked: 3 (lanes.max 2)') > 0, solo.join('|'));
+  const strict = lines(run(mkrepo({ '.agency/project.yml': fs.readFileSync(path.join(REPO, 'harness/test/fixtures/agency/ok-strict.yml'), 'utf8') })).out);
+  t('AC-27 lanes.max 3 prints no blocked line', !strict.some((l) => /^lanes blocked/.test(l)), strict.join('|'));
+  const all = solo.join('\n') + '\n';
+  t('AC-27 output stays within 6 lines and 1,600 bytes', solo.length <= 6 && Buffer.byteLength(all) <= 1600, solo.length);
+}
 console.log('detector: ' + pass + ' passed, ' + fail + ' failed');
 process.exitCode = fail ? 1 : 0;
