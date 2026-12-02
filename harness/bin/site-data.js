@@ -123,6 +123,8 @@ const HOOK_META = {
   "stop.js": { role: "Kod değişti ve sonrasında derleme/test/check çalışmadıysa turu bir kez geri çevirir.", decision: "decision: block (bir kez)", fail: "fail-open", tests: ["test/stop.sh", /^t "/] },
   "loop.js": { role: "Aynı çağrıyı 5 kez veya kısa bir döngüyü 3 tur tekrarlayan ajanı durdurur.", decision: "çıkış kodu 2", fail: "fail-open", tests: ["test/loop.sh", /^t "/] },
   "notify.js": { role: "Approver'ın dikkati gerekince masaüstü bildirimi gönderir.", decision: "yalnızca bildirim", fail: "fail-open", tests: ["test/tools.sh", /^t "notify:/] },
+  "desk-hook.js": { role: "Alt agent bitince DESK satırlarını masa portuna uygular (soru, rapor, kapı sonucu); zemin kodda, tablo yalnızca daraltır.", decision: "yalnızca yazma; çıkış her zaman 0", fail: "fail-open", tests: ["test/fixtures/desk/hook.test.js", /^\s*t\(/] },
+  "session-start.js": { role: "Oturum açılırken proje yapılandırması, masa özeti ve engelli hat satırını (en çok 6 satır) basar.", decision: "yalnızca çıktı; hata durumunda sessiz", fail: "fail-open", tests: ["test/fixtures/desk/detector.test.js", /^\s*t\(/] },
 };
 
 // level: Enforced (a tool blocks) | Validated (a script/CI detects) | Documented (instruction only). evidence: files that must exist.
