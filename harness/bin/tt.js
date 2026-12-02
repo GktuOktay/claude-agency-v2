@@ -68,7 +68,7 @@ function flush(ctx, adapter) {
     const e = row.entry;
     if (!e || !key || !C.macValid(key, e) || !FL.roleAllowed(e.role, e.op) || FL.scanSecrets(C.strings(e.args).join('\n')).length) { rejected++; continue; }
     try {
-      adapter.write(ctx, e.op, { args: e.args, idem: e.idem, role: e.role, session: ctx.session, agentType: null });
+      adapter.write(ctx, e.op, { args: e.args, idem: e.idem, role: e.role, tokenRole: e.tokenRole, session: ctx.session, agentType: null });
       fs.unlinkSync(row.file);
       sent++;
     } catch (x) { if (x instanceof C.Unreachable) break; throw x; }
@@ -152,8 +152,8 @@ function exec(argv, opts) {
     return { code: 0, out: r.key + ' ' + r.state };
   } catch (e) {
     if (!(e instanceof C.Unreachable)) throw e;
-    const q = C.queueAdd(ctx.cache, { op, args, idem, role: id.role, at: new Date().toISOString() });
-    return { code: 3, out: op + ' queued q=' + q };
+    const q = C.queueAdd(ctx.cache, { op, args, idem, role: id.role, tokenRole: id.tokenRole, at: new Date().toISOString() });
+    return { code: 3, out: op + ' queued q=' + q + (e.reason ? ' reason=' + e.reason : '') };
   }
 }
 
