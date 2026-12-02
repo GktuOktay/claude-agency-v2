@@ -89,10 +89,45 @@ async function main() {
     const [ok, why] = verify(a, b, c, process.cwd());
     console.log(ok ? "APPROVED" : "NOT APPROVED: " + why);
     process.exit(ok ? 0 : 1);
+  } else if (cmd === "sign-event") {
+    // sign-event <eventFile> <key>: signs a desk event (spec 0016 AC-11); prints the base64 signature. Same key and passphrase rules as sign.
+    let ev;
+    try { ev = JSON.parse(fs.readFileSync(a, "utf8")); } catch { console.error("REFUSED: event not readable"); process.exit(2); }
+    const pem = fs.readFileSync(b, "utf8");
+    const encrypted = /ENCRYPTED/.test(pem);
+    const pass = encrypted ? await askPassphrase() : undefined;
+    try { process.stdout.write(signEvent(ev, pem, pass) + "\n"); } catch { console.error("REFUSED: wrong passphrase"); process.exit(4); }
+  } else if (cmd === "verify-event") {
+    // verify-event <eventFile> <pub>: prints VALID / INVALID, exit 0 / 1.
+    let ev; try { ev = JSON.parse(fs.readFileSync(a, "utf8")); } catch { ev = null; }
+    const ok = ev !== null && verifyEvent(ev, b);
+    console.log(ok ? "VALID" : "INVALID");
+    process.exit(ok ? 0 : 1);
   } else {
     console.error("usage: keygen|sign|verify");
     process.exit(2);
   }
 }
 if (require.main === module) main();
+
 module.exports = { verify, verifyBuffer };
+// ---- desk events (spec 0016 AC-11): own domain prefix, so an event signature is never a spec approval and the reverse ----
+function eventPrefix() { return "company-desk-event-v1\n"; } // a function: main() runs before the consts below are initialised
+const EVENT_PREFIX = eventPrefix();
+function canonicalJson(o) {
+  if (Array.isArray(o)) return "[" + o.map(canonicalJson).join(",") + "]";
+  if (o !== null && typeof o === "object") return "{" + Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canonicalJson(o[k])).join(",") + "}";
+  return JSON.stringify(o);
+}
+function eventMessage(ev) { const c = Object.assign({}, ev); delete c.sig; return Buffer.from(eventPrefix() + canonicalJson(c)); }
+function signEvent(ev, pem, passphrase) {
+  const key = crypto.createPrivateKey(/ENCRYPTED/.test(pem) ? { key: pem, passphrase } : { key: pem });
+  return crypto.sign(null, eventMessage(ev), key).toString("base64");
+}
+function verifyEvent(ev, pubPath) {
+  try {
+    if (!ev || typeof ev.sig !== "string") return false;
+    return crypto.verify(null, eventMessage(ev), crypto.createPublicKey(fs.readFileSync(pubPath)), Buffer.from(ev.sig, "base64"));
+  } catch { return false; }
+}
+Object.assign(module.exports, { canonicalJson, signEvent, verifyEvent, EVENT_PREFIX });

@@ -1,0 +1,347 @@
+{
+ "v": 1,
+ "source": "TabTab apps/server/src/mcp/tools",
+ "snapshotSha": "689c7ee93112",
+ "tools": [
+  {
+   "name": "ack_answers",
+   "write": false,
+   "input": "AckAnswersInput"
+  },
+  {
+   "name": "answer_pin",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "ask_question",
+   "write": true,
+   "input": "AskQuestionInput"
+  },
+  {
+   "name": "attach_penpot_link",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "claim_issue",
+   "write": true,
+   "input": "ClaimInput"
+  },
+  {
+   "name": "close_finding",
+   "write": true,
+   "input": "CloseFindingToolInput"
+  },
+  {
+   "name": "comment",
+   "write": true,
+   "input": "CommentToolInput"
+  },
+  {
+   "name": "create_delivery",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_document",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_expectation",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_issue",
+   "write": true,
+   "input": "CreateIssueToolInput"
+  },
+  {
+   "name": "create_project",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_report",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_requirement",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_risk",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "create_spec_from_decision",
+   "write": true,
+   "input": "CreateSpecFromDecisionToolInput"
+  },
+  {
+   "name": "get_agent_guide",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "get_answers_since",
+   "write": false,
+   "input": "GetAnswersSinceInput"
+  },
+  {
+   "name": "get_approval",
+   "write": false,
+   "input": "GetApprovalInput"
+  },
+  {
+   "name": "get_approval_policy",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "get_context",
+   "write": false,
+   "input": "GetContextInput"
+  },
+  {
+   "name": "get_decision",
+   "write": false,
+   "input": "GetDecisionInput"
+  },
+  {
+   "name": "get_goal",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "get_issue",
+   "write": false,
+   "input": "GetIssueInput"
+  },
+  {
+   "name": "get_my_audit",
+   "write": false,
+   "input": "GetMyAuditInput"
+  },
+  {
+   "name": "get_project",
+   "write": false,
+   "input": "GetProjectInput"
+  },
+  {
+   "name": "get_question",
+   "write": false,
+   "input": "GetQuestionInput"
+  },
+  {
+   "name": "get_spec",
+   "write": false,
+   "input": "GetSpecInput"
+  },
+  {
+   "name": "list_available_work",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_commits",
+   "write": false,
+   "input": "ListCommitsInput"
+  },
+  {
+   "name": "list_cycles_modules",
+   "write": false,
+   "input": "ListCyclesModulesInput"
+  },
+  {
+   "name": "list_decisions",
+   "write": false,
+   "input": "ListDecisionsInput"
+  },
+  {
+   "name": "list_deliveries",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_diagrams",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_documents",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_expectations",
+   "write": false,
+   "input": "ListExpectationsInput"
+  },
+  {
+   "name": "list_glossary",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_issues",
+   "write": false,
+   "input": "ListIssuesInput"
+  },
+  {
+   "name": "list_notifications",
+   "write": false,
+   "input": "ListNotificationsInput"
+  },
+  {
+   "name": "list_penpot_links",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_phases",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_projects",
+   "write": false,
+   "input": "ListProjectsInput"
+  },
+  {
+   "name": "list_reports",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_requirements",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_risks",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "list_work_packages",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "move_issue",
+   "write": true,
+   "input": "MoveIssueToolInput"
+  },
+  {
+   "name": "propose_diagram_change",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "propose_document_change",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "read_diagram",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "read_document",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "read_report",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "record_gate_result",
+   "write": true,
+   "input": "RecordGateResultInput"
+  },
+  {
+   "name": "release_claim",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "renew_claim",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "reply_to_question",
+   "write": true,
+   "input": "ReplyToQuestionToolInput"
+  },
+  {
+   "name": "report_change_from_answer",
+   "write": true,
+   "input": "ReportChangeToolInput"
+  },
+  {
+   "name": "request_approval",
+   "write": true,
+   "input": "RequestApprovalToolInput"
+  },
+  {
+   "name": "request_git_action",
+   "write": true,
+   "input": "RequestGitActionToolInput"
+  },
+  {
+   "name": "revise_spec",
+   "write": true,
+   "input": "ReviseSpecToolInput"
+  },
+  {
+   "name": "save_work_summary",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "search_records",
+   "write": false,
+   "input": "z"
+  },
+  {
+   "name": "submit_spec",
+   "write": true,
+   "input": "SubmitSpecInput"
+  },
+  {
+   "name": "update_delivery",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "update_issue",
+   "write": true,
+   "input": "UpdateIssueInput"
+  },
+  {
+   "name": "update_requirement",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "update_risk",
+   "write": true,
+   "input": "z"
+  },
+  {
+   "name": "withdraw_question",
+   "write": true,
+   "input": "WithdrawQuestionToolInput"
+  }
+ ]
+}
