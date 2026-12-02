@@ -229,6 +229,9 @@ else
   t "CB-8 linux: hook refuses unconfined, graphify not called" 0 "$(cat "$HS/count" 2>/dev/null || echo 0)"
   rm -f "$HS/wait"; echo 3 > "$HS/exit"; echo "// i" >> "$R/harness/a.js"; ( cd "$R" && env HOME="$HOMEX" sh harness/bin/graph-refresh.sh --hook ) >/dev/null 2>&1; t "CB-8 failing stub: hook exit 0" 0 $?
   sleep 2; t "CB-8 linux: graphify still not called" 0 "$(cat "$HS/count" 2>/dev/null || echo 0)"
+  mkdir -p "$R/graphify-out"; rm -f "$R/graphify-out/refresh.log"; ( cd "$R" && env HOME="$HOMEX" sh harness/bin/graph-refresh.sh --hook-run ) >/dev/null 2>&1
+  tm "CB-8 linux: hook-run logged the sandbox refusal" "graph-refresh: sandbox-exec unavailable; refusing to run graphify unconfined" "$(cat "$R/graphify-out/refresh.log" 2>/dev/null)"
+  t "CB-8 linux: refusal run did not call graphify" 0 "$(cat "$HS/count" 2>/dev/null || echo 0)"
 fi
 rm -f "$HS/exit"
 SB="$SBK"; STUB="$STUBK"
@@ -284,7 +287,9 @@ else
   echo "SKIP (linux): CB-10 commit/merge log lines: hook-run needs sandbox-exec (macOS-only)"
   echo "// c1" >> "$R/harness/a.js"; ( cd "$R" && git add -A && env HOME="$HOMEX" git commit -qm c1 ); t "CB-10 linux: commit succeeds with hook installed" 0 $?
   ( cd "$R" && git switch -qc side && echo "// m1" >> harness/b.sh && git commit -qam side && git switch -q - && git merge -q --no-ff side -m merge ); t "CB-10 linux: merge succeeds with hook installed" 0 $?
-  sleep 2; t "CB-10 linux: graphify not called by hooks" 0 "$(cat "$SB/count" 2>/dev/null || echo 0)"
+  sleep 2; t "CB-10 linux: graphify not called by hooks" 0 "$(cat "$HS/count" 2>/dev/null || echo 0)"
+  mkdir -p "$R/graphify-out"; rm -f "$R/graphify-out/refresh.log"; ( cd "$R" && env HOME="$HOMEX" sh harness/bin/graph-refresh.sh --hook-run ) >/dev/null 2>&1
+  tm "CB-10 linux: hook-run logged the sandbox refusal" "graph-refresh: sandbox-exec unavailable; refusing to run graphify unconfined" "$(cat "$R/graphify-out/refresh.log" 2>/dev/null)"
 fi
 # status
 gr --status; for k in "graphify:" "scope: harness" "included:" "excluded:" "post-commit: installed" "post-merge: installed" "hashes match" "graph: "; do tm "CB-10 status has '$k'" "$k" "$OUT"; done
