@@ -82,6 +82,11 @@ tm "CB-1 version line" "graph-refresh: updated [0-9]+ files in [0-9]+s \(graphif
 # hook mode ignores GRAPHIFY_BIN: only the fixed PATH and HOME/.local/bin count
 stub_reset; rm -f "$R/graphify-out/refresh.log"
 ( cd "$R" && env HOME="$T/emptyhome" GRAPHIFY_BIN="$STUB" sh harness/bin/graph-refresh.sh --hook-run ) >/dev/null 2>&1; t "CB-1 hook mode ignores GRAPHIFY_BIN (counter 0)" 0 "$(scount)"
+# hook mode never runs a graphify planted first in the caller's PATH (appsec M2)
+stub_reset; rm -f "$R/graphify-out/refresh.log"; mkdir -p "$T/fakebin" "$T/emptyhome2"; rm -f "$T/fakebin/count"
+printf '#!/bin/sh\necho x >> "%s/fakebin/count"\nexit 0\n' "$T" > "$T/fakebin/graphify"; chmod +x "$T/fakebin/graphify"
+( cd "$R" && env HOME="$T/emptyhome2" PATH="$T/fakebin:/usr/bin:/bin" sh harness/bin/graph-refresh.sh --hook-run ) >/dev/null 2>&1
+t "CB-1 hook mode ignores graphify first in PATH (fake counter 0)" 0 "$(cat "$T/fakebin/count" 2>/dev/null | wc -l | tr -d ' ')"
 
 # ---- CB-2 AST only, source scan ----
 SRC="$SCRIPT_SRC"
@@ -165,6 +170,16 @@ gr --status; tm "CB-5 status excluded count" "excluded: 1[0-9]" "$OUT"
 tm "CB-5 status included count (a.js b.sh -x.sh a b c.sh, script)" "included: 5" "$OUT"
 t "CB-5 published at scope" 1 "$([ -f "$R/harness/graphify-out/graph.json" ] && echo 1 || echo 0)"
 t "CB-5 state files in repo-root graphify-out" 1 "$([ -f "$R/graphify-out/.stamp" ] && echo 1 || echo 0)"
+
+# symlinked directory inside scope pointing outside the repo (appsec M5)
+stub_reset; mkrepo; H="$R/harness"; mkdir -p "$T/outdir/sub"
+echo 'SECRET_SENTINEL' > "$T/outdir/leak.js"; echo 'SECRET_SENTINEL' > "$T/outdir/sub/leak2.js"
+ln -s "$T/outdir" "$H/linkdir"
+gr; t "CB-5 dir symlink: run ok" 0 "$RC"
+ST="$R/graphify-out/stage/harness"
+t "CB-5 dir symlink: nothing staged from it" 0 "$(find "$ST" -name 'leak*' -o -name linkdir 2>/dev/null | wc -l | tr -d ' ')"
+t "CB-5 dir symlink: sentinel not in stage" 0 "$(grep -rl SECRET_SENTINEL "$ST" 2>/dev/null | wc -l | tr -d ' ')"
+t "CB-5 dir symlink: not in published graph" 0 "$(grep -rl 'SECRET_SENTINEL\|leak' "$R/harness/graphify-out" 2>/dev/null | wc -l | tr -d ' ')"
 
 # ---- CB-6 skip when unchanged ----
 stub_reset; mkrepo
