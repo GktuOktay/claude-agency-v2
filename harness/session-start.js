@@ -43,6 +43,12 @@ function main(cwd) {
 
   const out = [head];
   out.push.apply(out, deskLines(top));
+  // AC-27: lanes above lanes.max cannot be signed (lint lane-block); say so once per session
+  if (Number.isInteger(lanes.max) && lanes.max >= 0 && lanes.max < 3) {
+    const blocked = [];
+    for (let l = lanes.max + 1; l <= 3; l++) blocked.push(l);
+    out.push('lanes blocked: ' + blocked.join(',') + ' (lanes.max ' + lanes.max + ')');
+  }
   out.push.apply(out, specLines(top, C));
   const mo = modelsLine(eff);
   if (mo) out.push(mo);
