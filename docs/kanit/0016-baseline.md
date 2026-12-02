@@ -40,3 +40,4 @@ M-0 = 4779 x S + 1407 tokens, S = number of sessions job 0012 ran.
 
 - S for M-0 (above).
 - M-1..M-5, M-7..M-10 are Pilot B measurements, not part of T-2.
+Ruling: S=1 (lower bound) for M-0 — session count not recoverable from git; stricter bar — if wrong, AC-45(d) may fail a pilot that would pass.
