@@ -8,7 +8,7 @@ When the CEO describes a job, start the matching unit without asking. The main s
 | new system, large change, migration | `software-architect` → `business-analyst` |
 | small job, bug | `business-analyst` (quick spec) |
 | other stack (Django, Vue, PHP, Java, Go) | `polyglot-engineer`; design: `software-architect` |
-| "ready?", "done?" | `qa-engineer` → `appsec` → `internal-auditor` → `quality-office` (as the lane requires) |
+| "ready?", "done?" | [`qa-engineer` ‖ `appsec`] → `internal-auditor` → `quality-office` (as the lane requires) |
 | release, server, Docker, CI | `devops-sre` (prepares; CEO releases) |
 | store copy, brand, manual | `marketing`, `tech-comms` |
 | new screens, flows, design system, icons/assets | `product-designer` |
@@ -23,15 +23,18 @@ Flutter or Swift job on a host without its toolchain (Flutter SDK; Xcode for a S
 Design order: BA drafts → `product-designer` (only if the draft adds or redesigns screens) → `ux-writer` (copy deck with keys; straight after the draft if no screen changes) → BA fixes §4 → gates.
 
 ## Lanes (pick the lightest that fits; name it in one line)
+Legend: [a ‖ b] = parallel, one message, fresh contexts, same input; → = ordered, the next step needs the previous result.
 - **0** chat, trivial fix, rename, config tweak: the main session answers chat and decides, a `haiku` or `sonnet` subagent does the trivial fix, rename or config tweak, fresh test/build output shown. No spec, no units. Where the hook set of spec 0004 is installed, an unsigned code edit on the host is refused in `auto` mode, in which sessions run, until a signed active spec opens it (in a mode proven to show the permission dialog it needs a CEO click).
 - **1** small job/bug; no new data model, auth, external call, dependency or visible redesign: quick spec → CEO signs in chat → one engineer → one review by `qa-engineer` (QA + audit). No gates, no delivery-manager, no quality-office.
-- **2** medium feature, visible behavior, no new trust boundary: spec → `spec-critic` (+ `appsec` if auth, input, secrets, files or external calls; + `architecture-board` if a new dependency) → CEO signs → engineer → `qa-engineer` → `internal-auditor`. `delivery-manager` only if work spans sessions.
-- **3** new system, migration, data-loss or security-sensitive, public or paid: `software-architect` → spec → `spec-critic`, `appsec`, `architecture-board` in parallel → CEO signs → `delivery-manager` → engineer → `qa-engineer` → `appsec` → `internal-auditor` → `quality-office`.
+- **2** medium feature, visible behavior, no new trust boundary: spec → [spec-critic ‖ appsec if auth, input, secrets, files or external calls ‖ architecture-board if a new dependency] → CEO signs → engineer → qa-engineer → internal-auditor. `delivery-manager` only if work spans sessions.
+- **3** new system, migration, data-loss or security-sensitive, public or paid: software-architect → spec → [spec-critic ‖ appsec ‖ architecture-board] → CEO signs → delivery-manager → engineer → [qa-engineer ‖ appsec] → internal-auditor → quality-office
   Store release, first app of a stack, secure storage, push, permissions, LLM call: lane 3.
+Order reasons: sign before code; plan before engineers; `quality-office` reads the QA and AppSec reports; gates review the same head commit (`CLAUDE.md` rule 4).
+Fix rounds: any fix commit re-runs the gates whose input it changed, and a report on an older head commit is void.
 
 Escalate when a gate finds a trust-boundary, data or security issue; never de-escalate to skip a finding. Unsure: take the lower lane and note the risk under Assumptions. Run the delivery chain once, at the end.
 
-**Every lane:** spec signed by the CEO before code (lane 0 excepted); the signature also approves merging that spec's delivery PR into `main` (CI green, the lane's verification chain clean, signature still valid on the PR head's copy of the spec; not if the merge triggers a deploy, release or publication): the main session merges without asking and reports · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is a security hole · the maker never verifies · done = fresh build/test output · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty) · other envelope actions (prod deploy, any other push/merge to main, store, public release, external message, money, permanent deletion) need CEO approval each time.
+**Every lane:** spec signed by the CEO before code (rule 1; lane 0 excepted) · merge of the delivery PR and other envelope actions: `CLAUDE.md` rule 4 · constitution rules 2-4 hold in every lane · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is a security hole · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty).
 
 ## Models
 Smallest model that can do the job; override per call with the Agent `model` parameter.
