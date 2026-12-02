@@ -113,9 +113,11 @@ function envelopeFloor(op, args, envelope) {
 }
 
 // ---- terminal confirmation for ceo-* ---------------------------------------------------------------------
-function openTerminal() {
+// No environment variable changes where the answer is read (appsec S-01). Tests inject `opener` as a module
+// argument (tt.js run option ttyOpen); a command line never can.
+function openTerminal(opener) {
   try {
-    if (process.env.COMPANY_TEST_MODE === '1' && process.env.AGENCY_TEST_TTY) return { r: fs.openSync(process.env.AGENCY_TEST_TTY, 'r'), w: 2 };
+    if (typeof opener === 'function') return opener();
     const fd = fs.openSync('/dev/tty', 'r+');
     return { r: fd, w: fd };
   } catch (e) { return null; }
@@ -131,8 +133,8 @@ function readLine(fd) {
   return s;
 }
 // 'yes' | 'no' | 'noterm'
-function confirmTty(prompt) {
-  const t = openTerminal();
+function confirmTty(prompt, opener) {
+  const t = openTerminal(opener);
   if (!t) return 'noterm';
   try {
     try { fs.writeSync(t.w, String(prompt) + ' [y/N] '); } catch (e) { /* prompt is best effort */ }

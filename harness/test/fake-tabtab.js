@@ -44,7 +44,11 @@ function start(opts) {
       if (!role) { raw.push({ status: 401, tool }); return send(401, { error: 'unauthorized' }); }
       requests.push({ tool, args, idem: args.idempotencyKey || null, role, at: Date.now(), n: ++n });
       const q = scripts[tool];
-      const step = q && q.length ? q.shift() : null;
+      const first = q && q.length ? q.shift() : null;
+      // { delayMs } holds the answer back (a stalled backend, appsec S-06); the rest of the step then applies
+      if (first && first.delayMs) return setTimeout(() => { try { finish(first); } catch (e) { /* client gone */ } }, first.delayMs);
+      return finish(first);
+      function finish(step) {
       const ok = (payload) => ({ jsonrpc: '2.0', id: rpc.id, result: { content: [{ type: 'text', text: typeof payload === 'string' ? payload : JSON.stringify(payload) }] } });
       if (step && step.status === 429) { raw.push({ status: 429, tool }); return send(429, { error: 'rate limited' }, { 'Retry-After': String(step.retryAfter === undefined ? 1 : step.retryAfter) }); }
       if (step && step.status === 409) { raw.push({ status: 409, tool }); return send(409, { error: 'version conflict', version: step.version || 2 }); }
@@ -59,6 +63,7 @@ function start(opts) {
         return send(200, ok({ key: 'AP-' + n, state: auto ? 'approved' : 'pending' }));
       }
       return send(200, ok({ key, state: 'open' }));
+      }
     });
   });
   return new Promise((resolve) => {

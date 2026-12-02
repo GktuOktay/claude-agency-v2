@@ -940,6 +940,25 @@ for who in - ops-steward polyglot-engineer qa-engineer; do
   dk deny $who auto "echo y | $TT ceo-clarify S-1"
   dk deny $who auto "true && $TT ceo-apply x"
   dk deny $who auto "node ./harness/../harness/bin/tt.js ceo-accept S-1"
+  # appsec S-01: the shell joins adjacent quoted parts and drops backslashes; the guard sees the joined word too
+  dk deny $who auto "node harness/bin/t\"t\".js ceo-answer S-1 y"
+  dk deny $who auto "node harness/bin/tt.js ce\"o-answer\" S-1 y"
+  dk deny $who auto "node harness/bin/'tt'.js ceo-accept S-1"
+  dk deny $who auto "node harness/bin/tt\".\"js 'ceo'-done S-1"
+  dk deny $who auto "node harness/bin/t\\t.js ceo\\-answer S-1"
+  dk deny $who auto "node harness/bin/\"\"tt.js \"\"ceo-approve S-1"
+  dk deny $who auto "node harness/bin/tt''.js c''eo-reject S-1"
+  dk deny $who auto "sh -c 'node harness/bin/t\"t\".js ceo-clarify S-1'"
+  dk deny $who auto "node harness/bin/agency-config\".js\" ap'ply' draft.yml"
+  dk deny $who auto "node harness/desk-\"hook\".js"
+  dk deny $who auto "node harness/desk-flo\\or.js"
+  dk deny $who auto "cat ~/.con\"fig\"/tabtab/x"
+done
+# appsec S-01: the same splits for a port write by a unit other than ops-steward
+for who in - polyglot-engineer qa-engineer; do
+  dk deny $who auto "node harness/bin/t\"t\".js create_issue x"
+  dk deny $who auto "node harness/bin/tt.js cr'eate_issue' x"
+  dk deny $who auto "node harness/bin/t\\t.js comment x"
 done
 # write ops of the port: only ops-steward, and never the gate operations
 for op in create_issue update_issue ask_question comment create_report save_work_summary init flush move_issue record_gate_result close_finding frobnicate; do
@@ -957,7 +976,11 @@ dk deny ops-steward auto "$TT record_gate_result x"
 dk deny ops-steward default "$TT close_finding x"
 dk deny ops-steward auto "sh -c '$TT record_gate_result x'"
 # reads stay open for everyone
-for op in digest doctor view export ops get_issue list_issues read_document search_records get_spec; do
+# appsec I-1: view commits on the desk branch, so it is a write (ops-steward only)
+dk deny - auto "$TT view"
+dk deny polyglot-engineer auto "$TT view"
+dk allow ops-steward auto "$TT view"
+for op in digest doctor export ops get_issue list_issues read_document search_records get_spec; do
   dk allow - auto "$TT $op"
   dk allow polyglot-engineer auto "$TT $op x"
   dk allow ops-steward auto "$TT $op x"

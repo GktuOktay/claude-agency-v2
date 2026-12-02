@@ -74,7 +74,7 @@ H.handle(base('business-analyst', 'DESK\ncomment S-1 body=@big.txt'), O());
 t('AC-20 @path over 16 KB rejected', calls.length === 0 && rejCodes().length === 1);
 
 // AC-20 transcript fallback
-const tdir = path.join(PR, 'projdir', 's1', 'subagents'); fs.mkdirSync(tdir, { recursive: true });
+const tdir = path.join(PR, PROJ.replace(/[^A-Za-z0-9]/g, '-'), 's1', 'subagents'); fs.mkdirSync(tdir, { recursive: true });
 const tf = path.join(tdir, 'agent-a1.jsonl');
 const rep = 'summary\n\nDESK\ncomment S-1 fromtranscript';
 fs.writeFileSync(tf, [
@@ -91,6 +91,72 @@ const outT = path.join(T, 'agent-a1.jsonl'); fs.copyFileSync(tf, outT);
 reset();
 H.handle(base('qa-engineer', null, { last_assistant_message: undefined, agent_transcript_path: outT }), O());
 t('AC-20 transcript outside ~/.claude/projects: transcript_rejected', calls.length === 0 && rejCodes().join() === 'transcript_rejected', rejCodes());
+// appsec S-07: under ~/.claude/projects but in another project's folder
+const odir = path.join(PR, 'other-project', 's1', 'subagents'); fs.mkdirSync(odir, { recursive: true });
+fs.copyFileSync(tf, path.join(odir, 'agent-a1.jsonl'));
+reset();
+H.handle(base('qa-engineer', null, { last_assistant_message: undefined, agent_transcript_path: path.join(odir, 'agent-a1.jsonl') }), O());
+t('S-07 transcript in another project folder: transcript_rejected', calls.length === 0 && rejCodes().join() === 'transcript_rejected', rejCodes());
+
+// appsec S-02: reserved port options never pass, and the named file is never opened
+const JF = path.join(SP, 'args.json'); fs.writeFileSync(JF, '{"title":"from file"}');
+for (const nv of ['json-args=' + JF, 'fields=title', 'limit=5', '_=x', 'JSON-ARGS=' + JF]) {
+  reset();
+  H.handle(base('business-analyst', 'DESK\ncomment S-1 hi ' + nv), O());
+  t('S-02 ' + nv.split('=')[0] + '= rejected as bad_line, port not called', calls.length === 0 && rejCodes().join() === 'bad_line', rejCodes() + ' ' + JSON.stringify(calls));
+}
+{
+  const seen = []; const orig = { r: fs.readFileSync, o: fs.openSync };
+  fs.readFileSync = function (p) { seen.push(String(p)); return orig.r.apply(fs, arguments); };
+  fs.openSync = function (p) { seen.push(String(p)); return orig.o.apply(fs, arguments); };
+  reset();
+  let sr;
+  try { sr = H.handle(base('business-analyst', 'DESK\ncomment X json-args=' + JF), { scratchRoots: [SCR], projectsRoot: PR }); } finally { fs.readFileSync = orig.r; fs.openSync = orig.o; }
+  t('S-02 real port: comment X json-args=/abs/file rejected and the file is never read', sr.applied.length === 0 && !seen.some((p) => p === JF || p.endsWith('args.json')), seen.filter((p) => /args/.test(p)).join());
+}
+
+// appsec S-04: backslash-split secrets are caught; logs carry known op names only
+{
+  const P = (...a) => a.join('');
+  const hidden = P('sk', '-\\', 'ant-api03-', 'Q'.repeat(24));
+  reset();
+  const s4 = H.handle(base('qa-engineer', 'DESK\ncomment S-1 ' + hidden), O());
+  const st4 = rejFiles().map((f) => fs.readFileSync(path.join(CACHE, 'rejected', f), 'utf8')).join();
+  t('S-04 backslash-split secret: secret_in_payload, port not called, nothing of it stored', calls.length === 0 && rejCodes().join() === 'secret_in_payload' && !st4.includes('QQQQQQQQ') && s4.rejected.length === 1, st4);
+  const word = P('sk-', 'ant-api03-', 'W'.repeat(24));
+  fs.rmSync(path.join(CACHE, 'hook.log'), { force: true });
+  reset();
+  H.handle(base('qa-engineer', 'DESK\n' + word + ' S-1\nmy_private_op_name S-1\ncomment $(whoami) hi'), O());
+  const lg = fs.readFileSync(path.join(CACHE, 'hook.log'), 'utf8');
+  const st = rejFiles().map((f) => fs.readFileSync(path.join(CACHE, 'rejected', f), 'utf8')).join();
+  t('S-04 unknown first word logged as ?, never raw', !lg.includes('WWWW') && !lg.includes('my_private_op_name') && /^\? - secret_in_payload$/m.test(lg) && /^\? - op_not_allowed$/m.test(lg), lg);
+  t('S-04 rejected store: unknown op as ?, never the secret', !st.includes('WWWW') && st.includes('"op":"?"'), st);
+  t('S-04 non key-shaped key logged as ?', !lg.includes('whoami'), lg);
+}
+
+// appsec S-05: one verdict
+{
+  reset();
+  H.handle(base('qa-engineer', 'Verdict: pass\n\nDESK\nrecord_gate_result S-1 pass verdict=fail'), O());
+  t('S-05 positional pass + named fail: verdict_mismatch', calls.length === 0 && rejCodes().join() === 'verdict_mismatch', rejCodes());
+  reset();
+  H.handle(base('qa-engineer', 'Verdict: pass\n\nDESK\nrecord_gate_result S-1 fail verdict=pass'), O());
+  t('S-05 positional fail + named pass: verdict_mismatch', calls.length === 0 && rejCodes().join() === 'verdict_mismatch', rejCodes());
+  reset();
+  H.handle(base('qa-engineer', 'Verdict: pass\n\nDESK\nrecord_gate_result S-1 PASS "ok"'), O());
+  t('S-05 one verdict field sent, positional verdict dropped', calls.length === 1 && calls[0].argv.join('|') === 'record_gate_result|S-1|ok|--verdict|pass', calls[0] && calls[0].argv.join('|'));
+  reset();
+  H.handle(base('qa-engineer', 'Verdict: pass\n\nDESK\nrecord_gate_result S-1 verdict=pass'), O());
+  t('S-05 named verdict alone: one field', calls.length === 1 && calls[0].argv.join('|') === 'record_gate_result|S-1|--verdict|pass', calls[0] && calls[0].argv.join('|'));
+  reset();
+  H.handle(base('qa-engineer', 'Verdict: pass\n\nDESK\nrecord_gate_result S-1 verdict=pass Verdict=pass'), O());
+  t('S-05 two named verdicts: verdict_mismatch', calls.length === 0 && rejCodes().join() === 'verdict_mismatch', rejCodes());
+}
+{
+  const seenOpts = []; reset();
+  H.handle(base('qa-engineer', 'DESK\ncomment S-1 hi'), O({ run: (argv, o) => { seenOpts.push(o); return { code: 0, out: 'S-1 ok' }; } }));
+  t('S-06 each send gets the remaining deadline (<= 2000 ms)', seenOpts.length === 1 && seenOpts[0].deadlineMs > 0 && seenOpts[0].deadlineMs <= 2000, JSON.stringify(seenOpts));
+}
 
 // AC-21 verdict match
 reset();

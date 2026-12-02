@@ -83,21 +83,35 @@ process.stdin.on('end', () => {
 `;
 
 let rpcId = 0;
-function post(url, token, tool, args) {
+// deadline: {at: epoch ms} when the caller (the hook, 2 s) bounds the whole send; the request is cut there and queued.
+function post(url, token, tool, args, deadline) {
   const body = JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: tool, arguments: args } });
-  const r = cp.spawnSync(process.execPath, ['-e', HELPER], { input: JSON.stringify({ url, token, body }), encoding: 'utf8', timeout: 20000, maxBuffer: 16 * 1024 * 1024 });
+  let limit = 20000;
+  if (deadline) {
+    limit = deadline.at - Date.now();
+    if (limit <= 0) { const u = new C.Unreachable(); u.reason = 'timeout'; throw u; }
+  }
+  const r = cp.spawnSync(process.execPath, ['-e', HELPER.replace('timeout: 10000', 'timeout: ' + Math.min(10000, Math.max(1, limit)))], { input: JSON.stringify({ url, token, body }), encoding: 'utf8', timeout: limit, maxBuffer: 16 * 1024 * 1024 });
   let o = null;
   try { o = JSON.parse(r.stdout); } catch (e) { /* below */ }
-  if (!o || !o.status) throw new C.Unreachable();
+  if (!o || !o.status) { const u = new C.Unreachable(); if (deadline && Date.now() >= deadline.at - 5) u.reason = 'timeout'; throw u; }
   return o;
 }
 
+function deadlineOf(ctx) {
+  const ms = ctx && ctx.opts && Number(ctx.opts.deadlineMs);
+  return Number.isFinite(ms) && ms > 0 ? { at: (ctx.opts.startedAt || Date.now()) + ms } : null;
+}
+
 // One exchange; a 429 is waited once (REQ-20) and sent again; a second 429 is "unreachable" so the caller queues.
-function exchange(url, token, tool, args) {
-  let o = post(url, token, tool, args);
+// Under a deadline a wait past it is not taken: the write is queued instead.
+function exchange(url, token, tool, args, deadline) {
+  let o = post(url, token, tool, args, deadline);
   if (o.status === 429) {
-    C.sleepSync(retryWaitMs(o.retryAfter));
-    o = post(url, token, tool, args);
+    const wait = retryWaitMs(o.retryAfter);
+    if (deadline && Date.now() + wait >= deadline.at) { const u = new C.Unreachable(); u.reason = 'timeout'; throw u; }
+    C.sleepSync(wait);
+    o = post(url, token, tool, args, deadline);
     if (o.status === 429) throw new C.Unreachable();
   }
   return o;
@@ -155,14 +169,15 @@ function write(ctx, op, req) {
   const cn = connection(req);
   const base = Object.assign(toArguments(ctx, req.args), { idempotencyKey: req.idem });
   const key = keyOf(req.args);
-  let o = exchange(cn.url, cn.token, op, base);
+  const dl = deadlineOf(ctx);
+  let o = exchange(cn.url, cn.token, op, base, dl);
   if (o.status === 409) {
     // one re-read, one retry (REQ-20); a second conflict is reported, never looped
-    const rr = exchange(cn.url, cn.token, REREAD[op] || DEFAULT_REREAD, toArguments(ctx, { _: (req.args && req.args._) || [] }));
+    const rr = exchange(cn.url, cn.token, REREAD[op] || DEFAULT_REREAD, toArguments(ctx, { _: (req.args && req.args._) || [] }), dl);
     const seen = rr.status === 200 ? jsonOf(textOf(rr)) : null;
     const again = Object.assign({}, base);
     if (seen && seen.version !== undefined) again.expectedVersion = seen.version;
-    o = exchange(cn.url, cn.token, op, again);
+    o = exchange(cn.url, cn.token, op, again, dl);
     if (o.status === 409) throw new C.DeskError('version_conflict', key);
   }
   if (o.status !== 200) failFor(o, key);
@@ -178,11 +193,10 @@ function read(ctx, op, req) {
   const args = toArguments(ctx, req.args);
   if (req.fields) args.fields = req.fields;
   if (req.limit) args.limit = req.limit;
-  const o = exchange(cn.url, cn.token, op, args);
+  const o = exchange(cn.url, cn.token, op, args, deadlineOf(ctx));
   if (o.status !== 200) failFor(o, keyOf(req.args));
-  const text = textOf(o);
-  const j = jsonOf(text);
-  return j && typeof j.text === 'string' ? j.text : text;
+  // server text is untrusted: one line per record, every free-text value cut to 120 and prefixed (REQ-4, appsec S-03)
+  return C.formatRead(textOf(o), req.fields, req.limit);
 }
 
 // Binds the project code to this repository. A code the server already lists needs a "y" read from the terminal.
@@ -198,7 +212,7 @@ function init(ctx) {
     if (o.status !== 200) failFor(o, '-');
     const j = jsonOf(textOf(o));
     const list = (j && Array.isArray(j.projects) ? j.projects : Array.isArray(j) ? j : []).map((p) => (p && typeof p === 'object' ? p.code : p));
-    if (list.includes(ctx.code) && FL.confirmTty('Bind project code ' + ctx.code + ' (already on the server) to ' + ctx.root + '? [y/N] ') !== 'yes') throw new C.DeskError('config_invalid', 'project-binding');
+    if (list.includes(ctx.code) && FL.confirmTty('Bind project code ' + ctx.code + ' (already on the server) to ' + ctx.root + '? [y/N] ', ctx.opts && ctx.opts.ttyOpen) !== 'yes') throw new C.DeskError('config_invalid', 'project-binding');
     reg[ctx.code] = { repoId: ctx.repoId, backend: 'tabtab' };
     C.writeRegistry(reg);
   });
@@ -220,4 +234,4 @@ function doctor(ctx) {
 // OPEN: the server-side digest (answers, open questions) needs the real read tools (probe P-4).
 function summary() { throw new C.DeskError('not_supported'); }
 
-module.exports = { name: 'tabtab', init, write, read, doctor, summary, addressOk, retryWaitMs, DEFAULT_URL };
+module.exports = { name: 'tabtab', formatsReads: true, init, write, read, doctor, summary, addressOk, retryWaitMs, DEFAULT_URL };

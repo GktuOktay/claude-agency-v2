@@ -16,7 +16,7 @@ const HOME = path.join(T, 'home');
 const CLONE = path.join(T, 'clone');
 const PROJ = path.join(T, 'proj');
 fs.mkdirSync(HOME, { recursive: true });
-process.env.HOME = HOME;
+process.env.HOME = HOME; process.env.COMPANY_NOTIFY = 'off';
 
 let pass = 0; let fail = 0;
 function t(name, cond, extra) {
@@ -52,6 +52,10 @@ function tt(args, o) {
   const r = sh('node', [path.join(CLONE, 'harness/bin/tt.js')].concat(args), { cwd: o.cwd || PROJ, env: env(o.env), input: o.input });
   return { code: r.status, out: (r.stdout || '').replace(/\n$/, ''), err: r.stderr || '' };
 }
+// ceo-* runs in-process with the terminal reader injected as a module option (appsec S-01: no env override exists).
+let TTM = null;
+const ttyOf = (file) => () => ({ r: fs.openSync(file, 'r'), w: fs.openSync('/dev/null', 'w') });
+function ceoRun(args, file) { TTM = TTM || require(path.join(CLONE, 'harness/bin/tt.js')); return TTM.run(args, { cwd: PROJ, ttyOpen: ttyOf(file) }); }
 const ttAsync = (args) => new Promise((res) => {
   const c = cp.spawn('node', [path.join(CLONE, 'harness/bin/tt.js')].concat(args), { cwd: PROJ, env: env() });
   let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => res({ code, out: out.trim() }));
@@ -152,6 +156,8 @@ const snap = JSON.parse(fs.readFileSync(path.join(REPO, 'harness/desk/tabtab-too
     AIza: P('AI', 'za', 'I'.repeat(30)), pem: P('-----BEGIN ', 'RSA PRIVATE KEY-----'), agent: P('tt', '_', 'agent', '_', 'J'.repeat(30)),
     jwt: P('eyJ', 'hbGciOiJIUzI1NiJ9', '.', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', '.', 'abcdefghijklmnop'), bearer: P('Bear', 'er ', 'K'.repeat(24)),
     password: P('pass', 'word=', 'hunter22'), secret: P('sec', 'ret=', 'abcd1234'),
+    token: P('tok', 'en=', 'abcdef123456'), api_key: P('api', '_key=', 'abcdef123456'), apikey: P('api', 'key = ', 'abcdef123456'),
+    json_password: P('{"pass', 'word": "', 'hunter2222"}'), json_token: P('{"tok', 'en":"', 'zyxwvu987654"}'), json_api_key: P('{"api', '_key": "', 'qwerty123456"}'),
     b64: Buffer.from(P('sk-', 'ant-api03-', 'L'.repeat(30))).toString('base64'), b64shift: Buffer.from(P('xx', 'sk-', 'ant-api03-', 'M'.repeat(30))).toString('base64'),
   };
   const before = { ev: events().length, c: commits() };
@@ -255,13 +261,15 @@ function ceoTests() {
   const v1 = view();
   t('AC-12 view/DESK.md lists the open question, key order', v1.indexOf(S) > 0 && v1.indexOf(S) < v1.indexOf(q2.out.split(' ')[0]), v1.slice(0, 200));
   tt(['view']); t('AC-12 regeneration is byte-identical', view() === v1);
+  const ex = tt(['export']).out.split('\n').filter(Boolean);
+  t('I-1 export: every event line prefixed untrusted:', ex.length > 0 && ex.every((l) => l.startsWith('untrusted:{')), ex[0]);
 
-  const refused = tt(['ceo-answer', S, 'SQLite'], { env: { AGENCY_TEST_TTY: path.join(T, 'nonexistent') } });
+  const refused = ceoRun(['ceo-answer', S, 'SQLite'], path.join(T, 'nonexistent'));
   t('AC-11 ceo-answer without a terminal: exit 4', refused.code === 4, refused.out);
-  const no = tt(['ceo-answer', S, 'SQLite'], { env: { AGENCY_TEST_TTY: TTYN } });
+  const no = ceoRun(['ceo-answer', S, 'SQLite'], TTYN);
   t('AC-11 ceo-answer declined (n): exit 4, no event', no.code === 4 && !events().map(readEvent).some((e) => e.actor === 'ceo'), no.out);
-  t('AC-11 ceo-* refuses --json-args and @file (exit 2)', tt(['ceo-answer', S, '--json-args', 'x.json'], { env: { AGENCY_TEST_TTY: TTYF } }).code === 2 && tt(['ceo-answer', S, '@/etc/hosts'], { env: { AGENCY_TEST_TTY: TTYF } }).code === 2);
-  const ok = tt(['ceo-answer', S, 'SQLite'], { env: { AGENCY_TEST_TTY: TTYF } });
+  t('AC-11 ceo-* refuses --json-args and @file (exit 2)', ceoRun(['ceo-answer', S, '--json-args', 'x.json'], TTYF).code === 2 && ceoRun(['ceo-answer', S, '@/etc/hosts'], TTYF).code === 2);
+  const ok = ceoRun(['ceo-answer', S, 'SQLite'], TTYF);
   t('AC-11 signed ceo-answer accepted: key + state line', ok.code === 0 && ok.out === S + ' answered', ok.out + ok.err);
   const ev = events().map(readEvent).filter((e) => e.actor === 'ceo');
   t('AC-11 event carries bind and sig', ev.length === 1 && ev[0].sig && ev[0].bind && ev[0].bind.code === 'DEM' && ev[0].bind.repoId === REPOID && ev[0].bind.target === S && ev[0].bind.targetId && ev[0].bind.targetSha, JSON.stringify(ev[0]));
@@ -286,7 +294,7 @@ function ceoTests() {
   t('AC-11 mis-bound (project, repo, target ULID, target sha) all counted', warnCount() === before + 6, warnCount());
   put(mkEv(++n, (e) => { e.sig = crypto.sign(null, Buffer.from('company-approval-v1\nx\n' + 'a'.repeat(64) + '\n'), crypto.createPrivateKey(fs.readFileSync(path.join(T, 'k1/ceo.key.pem')))).toString('base64'); }));
   t('AC-11 spec-approval signature does not verify as a desk event', warnCount() === before + 7);
-  tt(['ceo-answer', S, 'Postgres'], { env: { AGENCY_TEST_TTY: TTYF } });
+  ceoRun(['ceo-answer', S, 'Postgres'], TTYF);
   const ans = tt(['get_question', S, '--fields', 'state,answer']).out;
   t('AC-11 duplicate ceo-answer on the same target: counted, first answer stays', /state=answered/.test(ans) && /SQLite/.test(ans) && !/Postgres/.test(ans) && warnCount() === before + 8, ans);
 
@@ -317,6 +325,19 @@ function ceoTests() {
   t('AC-11 verifyEvent true for a good event, false for altered', AP.verifyEvent(good, path.join(T, 'k1/ceo.pub.pem')) === true && AP.verifyEvent(Object.assign({}, good, { key: 'S-999' }), path.join(T, 'k1/ceo.pub.pem')) === false);
 }
 
+// ---- appsec S-01: the old test override variables do nothing on the command line --------------------------------
+// The child runs detached (own session, no controlling terminal), so only an env override could answer "y".
+async function envProof() {
+  const S = tt(['ask_question', 'Env override question']).out.split(' ')[0];
+  const r = await new Promise((res) => {
+    const c = cp.spawn('node', [path.join(CLONE, 'harness/bin/tt.js'), 'ceo-answer', S, 'viaenv'], { cwd: PROJ, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: env({ COMPANY_TEST_MODE: '1', AGENCY_TEST_TTY: TTYF }) });
+    let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => res({ code, out: out.trim() }));
+  });
+  t('S-01 COMPANY_TEST_MODE=1 + AGENCY_TEST_TTY=<y file>: ceo-answer still refused (exit 4), no CEO event', r.code === 4 && !events().map(readEvent).some((e) => e.actor === 'ceo' && e.key === S), r.code + ' ' + r.out);
+  const src = ['harness/desk-floor.js', 'harness/bin/agency-config.js', 'harness/bin/tt.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8')).join('\n');
+  t('S-01 no AGENCY_TEST_TTY read in host code', !/AGENCY_TEST_TTY/.test(src));
+}
+
 // ---- AC-13 decisions ----------------------------------------------------------------------------------------
 function decisionTests() {
   fs.mkdirSync(path.join(PROJ, 'docs'), { recursive: true });
@@ -328,7 +349,7 @@ function decisionTests() {
   t('AC-13 reads the default branch ref, not the working tree', /^D-1 /m.test(r.out) && /^D-2 /m.test(r.out) && !/D-3/.test(r.out), r.out);
   t('AC-13 recorded by default, Supersedes sets superseded_by', /^D-1 state=recorded superseded_by=D-2/m.test(r.out) && /^D-2 state=recorded/m.test(r.out), r.out);
   t('AC-13 older entries listed as legacy', /^legacy/m.test(r.out), r.out);
-  const acc = tt(['ceo-accept', 'D-2'], { env: { AGENCY_TEST_TTY: TTYF } });
+  const acc = ceoRun(['ceo-accept', 'D-2'], TTYF);
   t('AC-13 ceo-accept D-2 signed', acc.code === 0 && acc.out === 'D-2 accepted', acc.out + acc.err);
   const r2 = tt(['list_decisions', '--fields', 'state']);
   t('AC-13 accepted iff a valid signed ceo-accept exists', /^D-2 state=accepted/m.test(r2.out) && /^D-1 state=recorded/m.test(r2.out), r2.out);
@@ -340,6 +361,18 @@ function floorTests() {
   const FL = require(path.join(REPO, 'harness/desk-floor.js'));
   for (const k of ['scanSecrets', 'envelopeFloor', 'confirmTty', 'verifyCeoEvent', 'chooseIdentity', 'roleAllowed']) t('AC-19 desk-floor exports ' + k, typeof FL[k] === 'function');
   t('AC-19 gate ops are not steward ops', !FL.STEWARD_OPS.includes('record_gate_result') && !FL.STEWARD_OPS.includes('close_finding') && FL.GATE_UNITS.includes('qa-engineer'));
+  // QA S-1: each keyword and the JSON form hit by name, so dropping one from desk-floor.js goes red
+  const P = (...a) => a.join('');
+  const by = (s, n) => FL.scanSecrets(s).includes(n);
+  t('QA S-1 assignment pattern names token, api_key, apikey, password, secret', by(P('tok', 'en=', 'abcdef123456'), 'assignment') && by(P('api', '_key=', 'abcdef123456'), 'assignment') && by(P('api', 'key=', 'abcdef123456'), 'assignment') && by(P('pass', 'word=', 'hunter22'), 'assignment') && by(P('sec', 'ret=', 'abcd1234'), 'assignment'));
+  t('QA S-1 json_assignment pattern names password, token, api_key, secret', ['pass' + 'word', 'tok' + 'en', 'api' + '_key', 'api' + 'key', 'sec' + 'ret'].every((k) => by('{"' + k + '": "' + 'abcdef123456"}', 'json_assignment')));
+  // QA S-2: the agency floor constants, pinned literally
+  const AF = require(path.join(REPO, 'harness/agency-floor.js'));
+  const J = JSON.stringify;
+  t('QA S-2 CORE_UNITS pinned', J(AF.CORE_UNITS) === J(['business-analyst', 'qa-engineer', 'internal-auditor', 'ops-steward']), J(AF.CORE_UNITS));
+  t('QA S-2 BASE_ENVELOPE pinned', J(AF.BASE_ENVELOPE) === J(['prod_deploy', 'push_main', 'merge_main', 'store_submit', 'public_release', 'external_message', 'spend_money', 'permanent_delete']), J(AF.BASE_ENVELOPE));
+  t('QA S-2 VERIFYING_UNITS and VERIFIER_MODEL_FLOOR pinned', J(AF.VERIFYING_UNITS) === J(['spec-critic', 'appsec', 'architecture-board', 'qa-engineer', 'internal-auditor', 'quality-office']) && AF.VERIFIER_MODEL_FLOOR === 'sonnet' && J(AF.MODEL_RANK) === J({ haiku: 0, sonnet: 1, opus: 2 }));
+  t('QA S-2 GATES and MAX_IF_GATE_DISABLED pinned', J(AF.GATES) === J({ lane1: ['qa-engineer'], lane2: ['spec-critic', 'qa-engineer', 'internal-auditor', 'appsec'], lane3: ['software-architect', 'spec-critic', 'appsec', 'architecture-board', 'delivery-manager', 'qa-engineer', 'internal-auditor', 'quality-office'] }) && J(AF.MAX_IF_GATE_DISABLED) === J({ lane2: 1, lane3: 2 }));
   t('AC-19 envelope floor forces CEO approval of a listed action', FL.envelopeFloor('request_approval', { action: 'prod_deploy', auto: true }, ['prod_deploy']).auto !== true);
   const files = ['harness/bin/tt.js', 'harness/bin/desk/common.js', 'harness/bin/desk/local.js'];
   const pat = sh('grep', ['-nE', 'sk-ant|AKIA|ghp_|BEGIN .*PRIVATE|xox\\[|github_pat|spec-critic|quality-office|hook:'].concat(files.map((f) => path.join(REPO, f))));
@@ -350,6 +383,7 @@ function floorTests() {
 
 (async () => {
   ceoTests();
+  await envProof();
   decisionTests();
   await lockTests();
   floorTests();

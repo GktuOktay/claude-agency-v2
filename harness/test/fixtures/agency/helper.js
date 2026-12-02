@@ -384,13 +384,20 @@ function reconfigure() {
   let r = run('none', ['apply', draft, '--target', tgt, '--root', root]);
   say(r.status === 3 && r.stdout.trim() === 'REFUSED: needs your terminal', 'AC-41 apply without /dev/tty exits 3 REFUSED', 'rc=' + r.status + ' ' + r.stdout.trim());
   say(fs.readFileSync(tgt, 'utf8') === r1.stdout, 'AC-41 refused apply wrote nothing');
-  // test override must not work without COMPANY_TEST_MODE=1
+  // appsec S-01: no environment variable answers for the terminal, test mode or not
   const yfile = write(root, 'y.txt', 'y\n');
   r = run('none', ['apply', draft, '--target', tgt, '--root', root], { AGENCY_TEST_TTY: yfile });
-  say(r.status === 3 && fs.readFileSync(tgt, 'utf8') === r1.stdout, 'AC-41 test tty override ignored without COMPANY_TEST_MODE=1');
-  // with the override and test mode
-  r = run('none', ['apply', draft, '--target', tgt, '--root', root], { AGENCY_TEST_TTY: write(root, 'n.txt', 'n\n'), COMPANY_TEST_MODE: '1' });
-  say(r.status === 1 && fs.readFileSync(tgt, 'utf8') === r1.stdout, 'AC-41 override with n writes nothing', r.stdout.trim());
+  say(r.status === 3 && fs.readFileSync(tgt, 'utf8') === r1.stdout, 'AC-41 AGENCY_TEST_TTY alone is ignored');
+  r = run('none', ['apply', draft, '--target', tgt, '--root', root], { AGENCY_TEST_TTY: yfile, COMPANY_TEST_MODE: '1' });
+  say(r.status === 3 && fs.readFileSync(tgt, 'utf8') === r1.stdout, 'S-01 AGENCY_TEST_TTY with COMPANY_TEST_MODE=1 is ignored: still REFUSED, nothing written', 'rc=' + r.status);
+  // the reader is a module argument: an injected "n" writes nothing
+  {
+    const nfile = write(root, 'n.txt', 'n\n');
+    const log = console.log; const said = []; console.log = (x) => said.push(String(x));
+    let rc;
+    try { rc = require(CLI).cmdApply(draft, tgt, root, () => ({ r: fs.openSync(nfile, 'r'), w: fs.openSync('/dev/null', 'w') })); } finally { console.log = log; }
+    say(rc === 1 && said.join() === 'not applied' && fs.readFileSync(tgt, 'utf8') === r1.stdout, 'AC-41 injected reader with n writes nothing', said.join());
+  }
   // real pty
   r = run('n', ['apply', draft, '--target', tgt, '--root', root]);
   say(r.status === 1 && fs.readFileSync(tgt, 'utf8') === r1.stdout && /\[y\/N\]/.test(r.stdout), 'AC-41 real tty, answer n: not written', 'rc=' + r.status);

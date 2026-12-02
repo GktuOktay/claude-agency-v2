@@ -20,6 +20,20 @@ const MAX_FILE = 16 * 1024;
 // REQ-23: never applied from a DESK block, whatever the policy says.
 const DENY = new Set(['init', 'doctor', 'digest', 'flush', 'export', 'view', 'create_project', 'create_spec_from_decision', 'revise_spec']);
 const NAME = /^[A-Za-z0-9_-]{1,80}$/;
+// Port options a DESK line may never set as name=value (appsec S-02): they would read files or change the read shape.
+const RESERVED = new Set(['json-args', 'fields', 'limit', '_', 'agent-type', 'role', 'as']);
+// Logs and the rejected store name only known operations and key-shaped keys (appsec S-04); anything else is `?`.
+const KNOWN_OPS = (() => {
+  const s = new Set([].concat(FL.STEWARD_OPS, FL.GATE_OPS, FL.CEO_OPS, Array.from(DENY)));
+  try { for (const t of JSON.parse(fs.readFileSync(path.join(HARNESS, 'desk', 'tabtab-tools.snapshot.json'), 'utf8')).tools) if (t && typeof t.name === 'string') s.add(t.name); } catch (e) { /* floor list only */ }
+  return s;
+})();
+const KEY_SHAPE = /^(?:[A-Za-z]{1,10}-[0-9]{1,6}|spec-[0-9]{4})$/;
+const opLabel = (op) => (op === '-' ? '-' : KNOWN_OPS.has(op) ? op : '?');
+const keyLabel = (k) => (k === undefined || k === null || k === '-' ? '-' : KEY_SHAPE.test(String(k)) ? String(k) : '?');
+const secretIn = (s) => FL.scanSecrets(s).length > 0 || FL.scanSecrets(String(s).replace(/\\/g, '')).length > 0;
+// The transcript directory of this project: ~/.claude/projects/<cwd with every non-alphanumeric character as '-'> (appsec S-07).
+const projDirName = (p) => String(p).replace(/[^A-Za-z0-9]/g, '-');
 
 function loadPolicy(file) {
   try {
@@ -31,12 +45,14 @@ function loadPolicy(file) {
 function under(child, parent) { return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep); }
 
 // ---- report source ---------------------------------------------------------------------------------------
-function reportFromTranscript(p, payload, projectsRoot) {
+function reportFromTranscript(p, payload, projectsRoot, projectPaths) {
   if (typeof p !== 'string' || !NAME.test(String(payload.session_id || '')) || !NAME.test(String(payload.agent_id || ''))) return { err: 'transcript_rejected' };
   let real; let rootReal;
   try { real = fs.realpathSync(p); rootReal = fs.realpathSync(projectsRoot); } catch (e) { return { err: 'transcript_rejected' }; }
   const tail = path.join(String(payload.session_id), 'subagents', 'agent-' + payload.agent_id + '.jsonl');
-  if (!under(real, rootReal) || !real.endsWith(path.sep + tail)) return { err: 'transcript_rejected' };
+  const names = new Set((projectPaths || []).filter((x) => typeof x === 'string' && x).map(projDirName));
+  const own = Array.from(names).some((n) => real === path.join(rootReal, n, tail));
+  if (!under(real, rootReal) || !real.endsWith(path.sep + tail) || !own) return { err: 'transcript_rejected' };
   let text;
   try { text = fs.readFileSync(real, 'utf8'); } catch (e) { return { err: 'transcript_rejected' }; }
   let handback = null; let lastText = null;
@@ -95,16 +111,17 @@ function storeRejected(cache, rec, rawLine) {
   try {
     const d = path.join(cache, 'rejected');
     dir700(cache); dir700(d);
-    const o = { op: rec.op, key: rec.key || '-', code: rec.code };
+    const o = { op: opLabel(rec.op), key: keyLabel(rec.key), code: rec.code };
+    // the line is kept only when neither it nor its backslash-stripped form carries a secret (appsec S-04)
     if (rawLine !== undefined && rec.code !== 'line_too_long') {
-      if (FL.scanSecrets(rawLine).length) o.code = 'secret_in_payload'; else o.line = rawLine;
+      if (secretIn(rawLine)) o.code = 'secret_in_payload'; else o.line = rawLine;
     }
     fs.writeFileSync(path.join(d, C.ulid() + '.json'), JSON.stringify(o), { mode: 0o600 });
   } catch (e) { /* storing never blocks */ }
 }
 
 function logLine(cache, op, key, status) {
-  try { dir700(cache); fs.appendFileSync(path.join(cache, 'hook.log'), [op, String(key || '-').replace(/\s+/g, '_').slice(0, 40), status].join(' ') + '\n', { mode: 0o600 }); } catch (e) { /* ignore */ }
+  try { dir700(cache); fs.appendFileSync(path.join(cache, 'hook.log'), [opLabel(op), keyLabel(key), String(status).replace(/[^a-z_]/g, '').slice(0, 40) || '?'].join(' ') + '\n', { mode: 0o600 }); } catch (e) { /* ignore */ }
 }
 
 function bumpCount(cache, name) {
@@ -175,7 +192,8 @@ function handle(payload, opts) {
 
     let report = typeof payload.last_assistant_message === 'string' ? payload.last_assistant_message : null;
     if (report === null) {
-      const r = reportFromTranscript(payload.agent_transcript_path, payload, projectsRoot);
+      let cwdReal = cwd; try { cwdReal = fs.realpathSync(cwd); } catch (e) { /* as given */ }
+      const r = reportFromTranscript(payload.agent_transcript_path, payload, projectsRoot, [cwd, cwdReal, top, C.mainWorktree(top)]);
       if (r.err) { logLine(cache, '-', '-', r.err); storeRejected(cache, { op: '-', code: r.err }); sum.rejected.push(r.err); return sum; }
       report = r.report;
     }
@@ -196,16 +214,24 @@ function handle(payload, opts) {
     block.lines.forEach((raw, idx) => {
       if (idx >= MAX_LINES) { reject('-', '-', 'too_many_lines'); return; }
       if (Buffer.byteLength(raw, 'utf8') > MAX_LINE) { reject('-', '-', 'line_too_long'); return; }
-      if (FL.scanSecrets(raw).length) { reject((raw.trim().split(/\s+/)[0] || '-').slice(0, 40), '-', 'secret_in_payload'); return; }
+      if (secretIn(raw)) { reject((raw.trim().split(/\s+/)[0] || '-'), '-', 'secret_in_payload'); return; }
       const toks = tokenize(raw);
       if (!toks || !toks.length || toks[0].n) { reject('-', '-', 'bad_line', raw); return; }
       const op = toks[0].v;
       if (!/^[a-z][a-z0-9_]*$/.test(op) || DENY.has(op) || /^ceo-/.test(op) || !allowed.has(op) || !FL.roleAllowed(id.role, op)) { reject(op, '-', 'op_not_allowed', raw); return; }
-      const pos = toks.slice(1).filter((x) => !x.n).map((x) => x.v);
-      const named = toks.slice(1).filter((x) => x.n);
+      let pos = toks.slice(1).filter((x) => !x.n).map((x) => x.v);
+      let named = toks.slice(1).filter((x) => x.n);
+      // reserved port options are refused before any file is opened (appsec S-02)
+      if (named.some((x) => RESERVED.has(x.n.toLowerCase()))) { reject(op, pos[0] || '-', 'bad_line', raw); return; }
       if (op === 'record_gate_result') {
-        const v = (named.find((x) => x.n === 'verdict') || {}).v || pos[1];
+        // one verdict: positional and named both present and different is refused; one `verdict` field is sent (appsec S-05)
+        const nvs = named.filter((x) => x.n.toLowerCase() === 'verdict');
+        const pv = pos[1];
+        if (nvs.length > 1 || (nvs.length === 1 && pv !== undefined && String(pv).toLowerCase() !== String(nvs[0].v).toLowerCase())) { reject(op, pos[0] || '-', 'verdict_mismatch', raw); return; }
+        const v = nvs.length ? nvs[0].v : pv;
         if (!verdict || String(v || '').toLowerCase() !== verdict.toLowerCase()) { reject(op, pos[0] || '-', 'verdict_mismatch', raw); return; }
+        pos = [pos[0]].concat(pos.slice(2)).filter((x) => x !== undefined);
+        named = named.filter((x) => x.n.toLowerCase() !== 'verdict').concat([{ n: 'verdict', v: verdict.toLowerCase() }]);
       }
       const argv = [op];
       for (const p of pos) { if (/^-/.test(p) || /^@/.test(p)) { reject(op, '-', 'bad_line', raw); return; } argv.push(p); }
@@ -227,9 +253,11 @@ function handle(payload, opts) {
     const t0 = (opts.now || Date.now)();
     process.env.CLAUDE_SESSION_ID = String(payload.session_id || 'hook');
     for (const j of jobs) {
-      if ((opts.now || Date.now)() - t0 > deadline) { storeRejected(cache, { op: j.op, key: j.key, code: 'unsent' }, j.raw); logLine(cache, j.op, j.key, 'unsent'); sum.unsent.push(j.op); continue; }
+      const left = deadline - ((opts.now || Date.now)() - t0);
+      if (left <= 0) { storeRejected(cache, { op: j.op, key: j.key, code: 'unsent' }, j.raw); logLine(cache, j.op, j.key, 'unsent'); sum.unsent.push(j.op); continue; }
       let r;
-      try { r = run(j.argv, { hookUnit: unit, cwd }); } catch (e) { r = { code: 1, out: 'ERR maintenance -' }; }
+      // the deadline holds per send: the backend request is cut at the remaining time and the write queued (appsec S-06)
+      try { r = run(j.argv, { hookUnit: unit, cwd, deadlineMs: left, startedAt: Date.now() }); } catch (e) { r = { code: 1, out: 'ERR maintenance -' }; }
       const status = r.code === 0 ? 'ok' : (r.code === 3 ? 'queued' : String((/^ERR (\S+)/.exec(r.out || '') || [])[1] || 'error'));
       logLine(cache, j.op, j.key, status);
       if (r.code === 0 || r.code === 3) sum.applied.push(j.op); else { storeRejected(cache, { op: j.op, key: j.key, code: status }, j.raw); sum.rejected.push(status); }

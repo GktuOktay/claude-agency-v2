@@ -96,6 +96,32 @@ function strings(o, acc) {
   return acc;
 }
 
+// ---- read formatting (REQ-4) ---------------------------------------------------------------------------------
+// Every free-text value read from a backend is one line, cut to 120 characters and prefixed `untrusted:`.
+const oneLine = (s, n) => String(s).replace(/\r?\n/g, '⏎').slice(0, n);
+const untrusted = (v) => 'untrusted:' + oneLine(v, 120);
+const SAFE_VALUE = /^[A-Za-z0-9_.:-]{1,40}$/;
+// A backend answer (JSON records or raw text) as port output. Record fields that are not a short plain token are free text.
+function formatRead(text, fields, limit) {
+  const max = limit || 20;
+  let j = null; try { j = JSON.parse(text); } catch (e) { j = null; }
+  const recs = Array.isArray(j) ? j : (j && Array.isArray(j.records) ? j.records : null);
+  if (recs) {
+    return recs.filter((r) => r && typeof r === 'object').slice(0, max).map((r) => {
+      const key = SAFE_VALUE.test(String(r.key || '')) ? String(r.key) : '-';
+      const fl = (fields || ['state', 'title']).filter((f) => f !== 'key');
+      return key + ' ' + fl.map((f) => {
+        const v = r[f];
+        if (v === undefined || v === null || v === '') return f + '=-';
+        const s = typeof v === 'string' ? v : JSON.stringify(v);
+        return f + '=' + (SAFE_VALUE.test(s) ? s : '"' + untrusted(s).replace(/"/g, "'") + '"');
+      }).join(' ');
+    }).join('\n');
+  }
+  if (j && typeof j.text === 'string') text = j.text;
+  return String(text).split(/\r?\n/).filter((l) => l.trim() !== '').slice(0, max).map(untrusted).join('\n');
+}
+
 // ---- files and directories ---------------------------------------------------------------------------------
 function ensureDir(p, mode) {
   mode = mode || 0o700;
@@ -231,5 +257,5 @@ function signViaApproval(harnessDir, ev, keyPath) {
 module.exports = {
   DeskError, Unreachable, exitOf, canonicalJson, sha256, sha12, ulid, idemKey, parseArgv, anyAtRef, readAtFile, expandArgs, strings,
   ensureDir, configDir, cacheRoot, writeAtomic, readRegistry, writeRegistry, git, repoTop, mainWorktree, withLock, sleepSync,
-  queueKey, macOf, macValid, queueList, queueAdd, signViaApproval,
+  queueKey, macOf, macValid, queueList, queueAdd, signViaApproval, untrusted, formatRead,
 };

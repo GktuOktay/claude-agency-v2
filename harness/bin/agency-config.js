@@ -602,10 +602,10 @@ function lineDiff(a, b) {
   return out;
 }
 
-function openTerminal() {
-  // Test-only override (AC-41): honored only when COMPANY_TEST_MODE=1; the real path is /dev/tty.
+function openTerminal(opener) {
+  // The real path is /dev/tty. No environment variable overrides it (appsec S-01); tests pass `opener` to cmdApply as a module call.
   try {
-    if (process.env.COMPANY_TEST_MODE === '1' && process.env.AGENCY_TEST_TTY) return { r: fs.openSync(process.env.AGENCY_TEST_TTY, 'r'), w: 2 };
+    if (typeof opener === 'function') return opener();
     const fd = fs.openSync('/dev/tty', 'r+');
     return { r: fd, w: fd };
   } catch (e) { return null; }
@@ -629,9 +629,9 @@ function deskHoldsRecords(repoRoot, currentBackend) {
   } catch (e) { return false; }
 }
 
-function cmdApply(draft, target, root) {
+function cmdApply(draft, target, root, opener) {
   validateFile(draft, root);
-  const tty = openTerminal();
+  const tty = openTerminal(opener);
   if (!tty) { console.log('REFUSED: needs your terminal'); return 3; }
   const oldText = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
   const newText = fs.readFileSync(draft, 'utf8');
@@ -743,5 +743,5 @@ function main(argv) {
   }
 }
 
-module.exports = { parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main };
+module.exports = { parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

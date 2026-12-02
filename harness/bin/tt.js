@@ -121,7 +121,8 @@ function exec(argv, opts) {
   if (op === 'digest') return { code: 0, out: digest(ctx, adapter) };
   if (op === 'flush') return { code: 0, out: flush(ctx, adapter) };
   if (op === 'view') { if (!adapter.view) throw new C.DeskError('not_supported'); return { code: 0, out: adapter.view(ctx) }; }
-  if (op === 'export') { if (!adapter.exportAll) throw new C.DeskError('not_supported'); return { code: 0, out: adapter.exportAll(ctx) }; }
+  // export: raw event text is untrusted data (appsec I-1): every line carries the prefix
+  if (op === 'export') { if (!adapter.exportAll) throw new C.DeskError('not_supported'); return { code: 0, out: String(adapter.exportAll(ctx)).split('\n').filter((l) => l !== '').map((l) => 'untrusted:' + l).join('\n') }; }
 
   let args = p.args;
   if (p.jsonArgs) args = loadJsonArgs(p.jsonArgs, args);
@@ -133,7 +134,7 @@ function exec(argv, opts) {
     const keyPath = path.join(os.homedir(), '.company', 'keys', 'ceo.key.pem');
     const hooks = {
       session: ctx.session,
-      confirm: (prompt) => FL.confirmTty(prompt) === 'yes',
+      confirm: (prompt) => FL.confirmTty(prompt, opts.ttyOpen) === 'yes',
       sign: (ev) => C.signViaApproval(HARNESS, ev, keyPath),
     };
     const r = adapter.ceo(ctx, op, args, hooks);
@@ -141,7 +142,11 @@ function exec(argv, opts) {
   }
 
   if (!isWrite) {
-    try { return { code: 0, out: adapter.read(ctx, op, { args, fields: p.fields, limit: p.limit }) }; } catch (e) { if (e instanceof C.Unreachable) return err('unreachable'); throw e; }
+    try {
+      const out = adapter.read(ctx, op, { args, fields: p.fields, limit: p.limit });
+      // an adapter that does not format its own reads gets the port formatter (REQ-4, appsec S-03)
+      return { code: 0, out: adapter.formatsReads === true ? out : C.formatRead(out, p.fields, p.limit) };
+    } catch (e) { if (e instanceof C.Unreachable) return err('unreachable'); throw e; }
   }
 
   args = FL.envelopeFloor(op, args, ctx.envelope);

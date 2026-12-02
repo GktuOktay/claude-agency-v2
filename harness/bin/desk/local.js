@@ -428,4 +428,4 @@ function exportAll(ctx) {
   return load(ctx).events.map((e) => JSON.stringify(e)).join('\n');
 }
 
-module.exports = { name: 'local', init, write, ceo, read: (ctx, op, req) => { if (op === 'list_decisions' || op === 'get_decision') decisionsWithState(ctx); return read(ctx, op, req); }, view, summary, doctor, exportAll, supports, registry: () => ({ writes: Object.keys(CREATE_TYPES).concat(Object.keys(UPDATE_TYPES), OTHER_WRITES), reads: READ_OPS.slice() }) };
+module.exports = { name: 'local', formatsReads: true, init, write, ceo, read: (ctx, op, req) => { if (op === 'list_decisions' || op === 'get_decision') decisionsWithState(ctx); return read(ctx, op, req); }, view, summary, doctor, exportAll, supports, registry: () => ({ writes: Object.keys(CREATE_TYPES).concat(Object.keys(UPDATE_TYPES), OTHER_WRITES), reads: READ_OPS.slice() }) };

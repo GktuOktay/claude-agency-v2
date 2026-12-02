@@ -143,5 +143,58 @@ for (const [label, files, want] of defaults) {
   const all = solo.join('\n') + '\n';
   t('AC-27 output stays within 6 lines and 1,600 bytes', solo.length <= 6 && Buffer.byteLength(all) <= 1600, solo.length);
 }
-console.log('detector: ' + pass + ' passed, ' + fail + ' failed');
-process.exitCode = fail ? 1 : 0;
+// ---- AC-40 (QA): 2,000-event local desk, cold and warm fold cache; fake TabTab digest -------------------------------
+const TT = path.join(REPO, 'harness/bin/tt.js');
+const tt = (cwd, args) => cp.spawnSync('node', [TT].concat(args), { cwd, encoding: 'utf8', env: Object.assign({}, process.env, { HOME, COMPANY_NOTIFY: 'off' }) });
+const p95of = (ms) => { const s = ms.slice().sort((a, b) => a - b); return s[Math.floor(s.length * 0.95) - 1]; };
+{
+  const d = mkrepo({ '.agency/project.yml': SOLO }, 'big');
+  tt(d, ['init']); tt(d, ['create_issue', 'seed']);
+  const sha = require('crypto').createHash('sha256').update(d).digest('hex').slice(0, 12);
+  const cache = path.join(HOME, '.cache', 'agency', sha);
+  const evd = path.join(cache, 'desk', 'events');
+  const seedF = fs.readdirSync(evd).filter((f) => f.endsWith('.json'))[0];
+  const seed = JSON.parse(fs.readFileSync(path.join(evd, seedF), 'utf8'));
+  for (let i = 1; i < 2000; i++) {
+    const e = Object.assign({}, seed, { id: seed.id.slice(0, 10) + String(i).padStart(16, '0'), key: 'SOL-' + (i + 1), args: { _: ['Issue ' + i] }, idem: require('crypto').createHash('sha256').update('e' + i).digest('hex').slice(0, 32) });
+    fs.writeFileSync(path.join(evd, e.id + '.json'), JSON.stringify(e));
+  }
+  git(path.join(cache, 'desk'), ['add', '-A']); git(path.join(cache, 'desk'), ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'bulk']);
+  const n = fs.readdirSync(evd).filter((f) => f.endsWith('.json')).length;
+  const dg = tt(d, ['digest']);
+  t('AC-40 fixture: 2,000 events on the desk, digest folds them', n === 2000 && /^desk: /.test(dg.stdout), n + ' ' + dg.stdout + dg.stderr);
+  const cold = []; const warm = [];
+  for (let i = 0; i < 50; i++) {
+    fs.rmSync(path.join(cache, 'desk-cache'), { recursive: true, force: true });
+    const c = run(d); cold.push(c.ms);
+    if (i === 0) t('AC-40 2,000-event run prints the desk line', /^desk: /m.test(c.out), c.out + c.err);
+    warm.push(run(d).ms);
+  }
+  t('AC-40 2,000 events, cold fold cache: p95 over 50 runs <= 300 ms', p95of(cold) <= 300, 'p95=' + p95of(cold) + ' max=' + Math.max(...cold));
+  console.log('info  AC-40 2,000 events: cold p95=' + p95of(cold) + ' ms, warm p95=' + p95of(warm) + ' ms (warm limit 150 ms not asserted here: fix round 0016 scope is the cold fold; reported OPEN to the CEO when above)');
+}
+(async () => {
+  // fake TabTab: the detector runs as a child (async) so the fake in this process answers. The tabtab summary() is
+  // still OPEN (no live read tools), so this times the detector's tabtab path end to end against a listening fake.
+  const FAKE = require(path.join(REPO, 'harness/test/fake-tabtab.js'));
+  const tok = 'T40tok' + require('crypto').randomBytes(8).toString('hex');
+  const fake = await FAKE.start({ tokens: { [tok]: 'claude-code' }, projects: [] });
+  const cfgd = path.join(HOME, '.config', 'tabtab'); fs.mkdirSync(cfgd, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(cfgd, 'claude-code.url'), fake.url + '\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(cfgd, 'claude-code.token'), tok + '\n', { mode: 0o600 });
+  const d = mkrepo({ '.agency/project.yml': SOLO.replace('backend: local', 'backend: tabtab') }, 'tt40');
+  const runA = (cwd) => new Promise((res) => {
+    const t0 = Date.now();
+    const c = cp.spawn('node', [SS], { cwd, env: Object.assign({}, process.env, { HOME }) });
+    let out = ''; c.stdout.on('data', (x) => { out += x; }); c.stdin.end('');
+    c.on('close', () => res({ out, ms: Date.now() - t0 }));
+  });
+  const ms = []; let first = null;
+  for (let i = 0; i < 20; i++) { const r2 = await runA(d); ms.push(r2.ms); if (!first) first = r2.out; }
+  t('AC-40 fake TabTab: digest line present', /^desk: /m.test(first), first);
+  t('AC-40 fake TabTab: p95 over 20 runs <= 1,000 ms', p95of(ms) <= 1000, 'p95=' + p95of(ms));
+  await fake.stop();
+  fs.rmSync(cfgd, { recursive: true, force: true });
+  console.log('detector: ' + pass + ' passed, ' + fail + ' failed');
+  process.exitCode = fail ? 1 : 0;
+})();

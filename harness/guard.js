@@ -68,7 +68,7 @@ const PUBLISH = [["npm", "publish"], ["pnpm", "publish"], ["yarn", "publish"], [
 const LOCAL_HOST = /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])([:\/]|$)/i;
 // Spec 0016 T-10 (AC-29, AC-30). The port's operations that only read; every other `tt.js` operation is a write (fail closed:
 // an unknown name is a write). Names are the read-only tools of harness/desk/tabtab-tools.snapshot.json plus the local read commands.
-const DESK_READ_OPS = new Set(["ops", "doctor", "digest", "view", "export", "ack_answers", "get_agent_guide", "get_answers_since", "get_approval", "get_approval_policy",
+const DESK_READ_OPS = new Set(["ops", "doctor", "digest", "export", "ack_answers", "get_agent_guide", "get_answers_since", "get_approval", "get_approval_policy",
   "get_context", "get_decision", "get_goal", "get_issue", "get_my_audit", "get_project", "get_question", "get_spec", "list_available_work", "list_commits",
   "list_cycles_modules", "list_decisions", "list_deliveries", "list_diagrams", "list_documents", "list_expectations", "list_glossary", "list_issues",
   "list_notifications", "list_penpot_links", "list_phases", "list_projects", "list_reports", "list_requirements", "list_risks", "list_work_packages",
@@ -616,13 +616,16 @@ function bashBranch(ev) {
   {
     const dsegs = segments(map.s).map((x) => map.back(x));
     const agent = typeof ev.agent_type === "string" ? ev.agent_type : null;
-    const wordsOf = (x) => x.replace(/["'`]/g, " ").split(/\s+/).filter(Boolean);
+    // Two readings of every segment, both checked (appsec S-01): quotes as separators (a quoted command inside sh -c stays
+    // visible word by word), and the shell's own join (adjacent quoted parts glued, backslashes unescaped: t"t".js is tt.js).
+    const wordsSplit = (x) => x.replace(/["'`]/g, " ").split(/\s+/).filter(Boolean);
+    const joined = (x) => x.replace(/\\([\s\S])/g, "$1").replace(/["'`]/g, "");
+    const wordsJoined = (x) => joined(x).split(/\s+/).filter(Boolean);
     const envText0 = full.replace(HEREDOC_LINE, (_, w, rest) => " " + rest + " ");
     // desk hook entry points, whole port state: no Bash command names them (any word, any wrapper, any flag, any agent)
-    if (DESK_HOOK_FILES.test(envText0)) refuse("masaüstü kanca dosyaları (desk-hook, desk-floor, session-start) bir Bash komutuyla çalıştırılamaz, yüklenemez veya adlandırılamaz.");
-    if (DESK_STATE_DIRS.test(envText0)) refuse("masa belirteç, yapılandırma ve önbellek klasörleri (.config/tabtab, .config/agency, .cache/agency) bir Bash komutunda geçemez.");
-    for (const seg of dsegs) {
-      const words = wordsOf(seg);
+    if (DESK_HOOK_FILES.test(envText0) || DESK_HOOK_FILES.test(joined(envText0))) refuse("masaüstü kanca dosyaları (desk-hook, desk-floor, session-start) bir Bash komutuyla çalıştırılamaz, yüklenemez veya adlandırılamaz.");
+    if (DESK_STATE_DIRS.test(envText0) || DESK_STATE_DIRS.test(joined(envText0))) refuse("masa belirteç, yapılandırma ve önbellek klasörleri (.config/tabtab, .config/agency, .cache/agency) bir Bash komutunda geçemez.");
+    for (const seg of dsegs) for (const words of [wordsSplit(seg), wordsJoined(seg)]) {
       // node with an eval or preload flag (or NODE_OPTIONS) and a desk module or tt.js in the same command
       const flat = " " + words.join(" ") + " ";
       if (/\sNODE_OPTIONS=|[\s\/]node(js)?\s/.test(flat) && /\s(-[a-zA-Z]*[epr]|--eval|--print|--require|--import)(=|\s)|\sNODE_OPTIONS=/.test(flat)
