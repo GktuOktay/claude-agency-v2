@@ -1,6 +1,6 @@
 # Routing (company pipeline)
 
-When the CEO describes a job, start the matching unit without asking. Chat, questions and one-line fixes: do them yourself. Pipeline weight matches risk; heavier than needed is a defect too.
+When the CEO describes a job, start the matching unit without asking. The main session answers chat and questions itself; every task, even a one-line fix, goes to a subagent on the cheapest model that can do it (`haiku`, else `sonnet`, else `opus`; call `opus` when the work needs it). It directs and checks, never does worker tasks. Pipeline weight matches risk; heavier than needed is a defect too.
 
 | CEO says | Unit |
 |---|---|
@@ -17,12 +17,13 @@ When the CEO describes a job, start the matching unit without asking. Chat, ques
 | Flutter app | `flutter-engineer` |
 | Swift/SwiftUI app or Swift package | `swift-engineer` |
 | App Store / Play release, signing, store package | `devops-sre` (loads `store-release`; prepares, CEO signs and submits) |
+| staffing, idle units, model fit, rules audit | `talent-capacity` (reports; the CEO decides) |
 
 Flutter or Swift job on a host without its toolchain (Flutter SDK; Xcode for a Swift app build): stop, report 'toolchain not installed'; never `polyglot-engineer`.
 Design order: BA drafts → `product-designer` (only if the draft adds or redesigns screens) → `ux-writer` (copy deck with keys; straight after the draft if no screen changes) → BA fixes §4 → gates.
 
 ## Lanes (pick the lightest that fits; name it in one line)
-- **0** chat, trivial fix, rename, config tweak: main session; show fresh test/build output. No spec, no units. Where the hook set of spec 0004 is installed, an unsigned code edit on the host is refused in `auto` mode, in which sessions run, until a signed active spec opens it (in a mode proven to show the permission dialog it needs a CEO click).
+- **0** chat, trivial fix, rename, config tweak: the main session answers chat and decides, a `haiku` or `sonnet` subagent does the trivial fix, rename or config tweak, fresh test/build output shown. No spec, no units. Where the hook set of spec 0004 is installed, an unsigned code edit on the host is refused in `auto` mode, in which sessions run, until a signed active spec opens it (in a mode proven to show the permission dialog it needs a CEO click).
 - **1** small job/bug; no new data model, auth, external call, dependency or visible redesign: quick spec → CEO signs in chat → one engineer → one review by `qa-engineer` (QA + audit). No gates, no delivery-manager, no quality-office.
 - **2** medium feature, visible behavior, no new trust boundary: spec → `spec-critic` (+ `appsec` if auth, input, secrets, files or external calls; + `architecture-board` if a new dependency) → CEO signs → engineer → `qa-engineer` → `internal-auditor`. `delivery-manager` only if work spans sessions.
 - **3** new system, migration, data-loss or security-sensitive, public or paid: `software-architect` → spec → `spec-critic`, `appsec`, `architecture-board` in parallel → CEO signs → `delivery-manager` → engineer → `qa-engineer` → `appsec` → `internal-auditor` → `quality-office`.
@@ -36,7 +37,7 @@ Escalate when a gate finds a trust-boundary, data or security issue; never de-es
 Smallest model that can do the job; override per call with the Agent `model` parameter.
 - Lane 1: `sonnet` for everything. Lane 2: `sonnet`; `opus` only for `appsec` on auth/crypto/payment or an engineer stuck after 2 attempts.
 - Lane 3: `opus` for architect, spec, `appsec`, `internal-auditor`; `sonnet` for engineers, qa, delivery, comms.
-- `haiku` (or `Explore`) for `talent-capacity`, listings, mechanical edits, grep fan-out.
+- `haiku` (or `Explore`) for listings, mechanical edits, grep fan-out.
 - `ux-writer` translation and key checks: `haiku`.
 
 ## Briefs and reports

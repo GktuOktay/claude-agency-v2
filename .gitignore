@@ -14,3 +14,6 @@ graphify-out/
 
 # agent worktrees (local only)
 .claude/worktrees/
+
+# talent-capacity usage extract (input data, never committed)
+docs/talent/data/

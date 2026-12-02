@@ -46,7 +46,7 @@ const UNITS = {
   "internal-auditor":  ["u3", 0, "Internal audit", "İşi yapandan bağımsız denetler, bulguları gerekçeyle triyaj eder, scorecard doldurur. Yazma aracı yok."],
   "appsec":            ["u3", 1, "AppSec", "İmzadan önce tehdit modelini, teslimden önce kodu ve bağımlılıkları OWASP'a göre denetler. Yazma yok."],
   "architecture-board":["u3", 2, "Architecture board", "Mimariyi ve yeni teknoloji gerekçesini imzadan önce denetler; standart yığın kaydını tutar."],
-  "talent-capacity":   ["u3", 3, "Talent & capacity", "Scorecard verisinden darboğaz, eksik uzmanlık ve en çok token harcayan birimleri raporlar. Rol eklemez."],
+  "talent-capacity":   ["u3", 3, "Talent & capacity", "Org steward: kadro rehberi, atıl birim ve ağır kapı, model uyumu, işe alım sorusu ve kural denetimi önerir. Yalnız docs/talent/ yazar; birim eklemez."],
   "quality-office":    ["u3", 4, "Quality office", "Gereksinim → test → kanıt izlenebilirliğini ve uyum listesini (KVKK, lisans) tutar. Hukuki görüş vermez."],
 };
 

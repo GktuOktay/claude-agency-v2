@@ -78,7 +78,7 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `software-architect` | opus | yalnız `docs/architecture/tasarim/` (Bash yok) | `software-architecture` |
 | `polyglot-engineer` | sonnet | `docs/port/`, `docs/yigin/`; imzalıysa çalışma alanı | `polyglot-engineering` |
 | `architecture-board` | opus | yalnız `docs/architecture/` (Bash yok) | `architecture-review` |
-| `talent-capacity` | sonnet | yalnız `docs/talent/` (Bash yok) | `talent-capacity` |
+| `talent-capacity` | sonnet | yalnız `docs/talent/` (Bash yok); org steward: kadro rehberi, atıl birim, model uyumu, kural denetimi, yalnız öneri | `talent-capacity` |
 | `quality-office` | sonnet | `docs/kalite/`, `docs/uyum/` (Bash salt-okuma) | `quality-compliance` |
 | `marketing` | sonnet | yalnız `docs/marka/` (Bash ve web yok; yayın CEO) | `marketing-brand` |
 | `tech-comms` | sonnet | yalnız `docs/dis/` (Bash ve web yok) | `technical-communication` |
