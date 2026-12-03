@@ -1,13 +1,17 @@
-full ./harness/bin/check on head 07ec7d6 (T-1 64f2692 + T-2); exit 1; only the known pre-existing failure (AC-31 settings.test.js:65 and its desk.sh wrapper) fails
+full ./harness/bin/check, fix round 1 (run on the working tree before the fix commit); exit 1
 LINT GREEN: 86 ok, 0 failed
-LINT RULE TESTS GREEN: 651 passed, 0 failed
-FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only :: 
-FAIL  desk port core tests (desk.sh) (expected rc=0, got rc=1)
+FAIL  AC-4 lint run does not touch check (expected 0, got 2)   [artefact: lint-rules.sh:375 diffs harness/bin/check against HEAD; the fix edits check (I-2 set -f), uncommitted at run time; re-run after the commit: see below]
+LINT RULE TESTS FAILED: 650 passed, 1 failed
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only ::   [pre-existing, settings.test.js:65]
+FAIL  desk port core tests (desk.sh) (expected rc=0, got rc=1)   [pre-existing wrapper of AC-31]
 HARNESS TESTS FAILED: 177 passed, 1 failed
 HOST GATE TESTS GREEN: 707 passed, 0 failed
 GUARD TESTS GREEN: 2285 passed, 0 failed
-POLICY TESTS GREEN: 1467 passed, 0 failed
+POLICY TESTS GREEN: 1475 passed, 0 failed
+STOP HOOK TESTS GREEN: 11 passed, 0 failed
+TOOLS TESTS GREEN: 26 passed, 0 failed
 LOOP GUARD TESTS GREEN: 16 passed, 0 failed
-FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only :: 
-CHECK-FAST TESTS GREEN: 73 passed, 0 failed
+GRAPH REFRESH TESTS GREEN: 142 passed, 0 failed
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only ::   [pre-existing]
+CHECK-FAST TESTS GREEN: 88 passed, 0 failed
 CHECK FAILED

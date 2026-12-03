@@ -27,11 +27,13 @@ mkdir -p "$WS/specs/active" "$WS/docs"
 LINKED=no; [ -f "$WS/.git" ] && LINKED=yes
 APPR=""
 if [ "$LINKED" = yes ]; then
-  gd=$(git -C "$REPO" rev-parse --git-dir 2>/dev/null) || gd=""
-  gc=$(git -C "$REPO" rev-parse --git-common-dir 2>/dev/null) || gc=""
+  # Every git call has a 2 s limit (perl alarm; `timeout` is not on macOS). A timeout or a missing perl fails the check: PLAN, never BUILD.
+  g() { perl -e 'alarm 2; exec @ARGV' git "$@"; }
+  gd=$(g -C "$REPO" rev-parse --git-dir 2>/dev/null) || gd=""
+  gc=$(g -C "$REPO" rev-parse --git-common-dir 2>/dev/null) || gc=""
   WSP=$(cd "$WS" && pwd -P)
   if [ -d "$REPO/.git" ] && [ ! -L "$REPO/.git" ] && [ -n "$gd" ] && [ "$gd" = "$gc" ] \
-     && git -C "$REPO" worktree list --porcelain 2>/dev/null | grep -qxF "worktree $WSP" \
+     && g -C "$REPO" worktree list --porcelain 2>/dev/null | grep -qxF "worktree $WSP" \
      && [ -d "$REPO/approvals" ] && [ ! -L "$REPO/approvals" ]; then
     APPR="$(cd "$REPO" && pwd -P)/approvals"
   fi
@@ -57,7 +59,12 @@ if [ "$MODE" = build ]; then
 else
   WSMOUNT="-v $WS:/work:ro -v $WS/specs:/work/specs:rw -v $WS/docs:/work/docs:rw"
 fi
-APPRMOUNT=""; [ -n "$APPR" ] && APPRMOUNT="-v $APPR:/work/approvals:ro"
+APPRMOUNT=""
+if [ -n "$APPR" ]; then APPRMOUNT="-v $APPR:/work/approvals:ro"
+elif [ "$LINKED" = yes ]; then   # no trusted approvals: an empty read-only directory shadows any approvals/ planted in the worktree
+  EMPTYAPPR=$(mktemp -d); trap 'rmdir "$EMPTYAPPR" 2>/dev/null || true' EXIT
+  APPRMOUNT="-v $EMPTYAPPR:/work/approvals:ro"
+fi
 AGENTFLAG=""; [ -n "$AGENT" ] && AGENTFLAG="--agent $AGENT"
 CLAUDE_DIR=""
 # The company's agents and skills are mounted read-only so the agent cannot rewrite its own playbooks (SOP-03).

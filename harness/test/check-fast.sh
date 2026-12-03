@@ -59,6 +59,11 @@ fullcase "trigger harness/README.md" 'echo "t" >> harness/README.md'
 fullcase "trigger under harness/test/" 'echo "# t" >> harness/test/loop.sh'
 fullcase "trigger top-level harness js" 'echo "// t" >> harness/notify.js'
 fullcase "trigger .github"          'mkdir -p .github && echo x > .github/z.yml'
+fullcase "trigger harness/keys"     'mkdir -p harness/keys && echo x > harness/keys/z.pem'
+fullcase "trigger harness/bin/company-run.sh" 'echo "# t" >> harness/bin/company-run.sh'
+fullcase "trigger .claude/settings.json" 'mkdir -p .claude && echo "{}" > .claude/settings.json'
+fullcase "trigger CLAUDE.md"        'echo x > CLAUDE.md'
+fullcase "changed path with a glob character: full set" 'echo x > "harness/bin/z*.js"'
 fullcase "empty changed set"        'true'
 git -C "$R" checkout -q -- . ; git -C "$R" clean -fdq
 

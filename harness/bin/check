@@ -73,12 +73,14 @@ select_suites() {
   changed_set || { echo "FAST: changed set empty or not computable: full set"; return 1; }
   fast_map || { echo "FAST: README map unreadable: full set"; return 1; }
   sel=" "
+  set -f   # no globbing of changed paths (a path holding * or ?) while the list is word-split
   for p in $CH; do
-    if is_trigger "$p"; then echo "FAST: $p forces the full set"; return 1; fi
+    if is_trigger "$p"; then set +f; echo "FAST: $p forces the full set"; return 1; fi
     row=$(printf '%s\n' "$MAP" | awk -v p="$p" '$1 == p && $2 == "=>" { sub(/^[^ ]+ => /, ""); print; exit }')
-    [ -n "$row" ] || { echo "FAST: $p is not in the README map: full set"; return 1; }
+    [ -n "$row" ] || { set +f; echo "FAST: $p is not in the README map: full set"; return 1; }
     sel="$sel$row "
   done
+  set +f
   SEL="$sel"; SELECT_ALL=0
   return 0
 }

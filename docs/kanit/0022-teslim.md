@@ -31,6 +31,17 @@ Spec: specs/active/0022-harness-speed.md. Tests: harness/test/policy.sh block "s
 - Ruling: README map rows for trigger paths (policy.js, stop.js, loop.js, check, company-run.sh, approve.sh) are documentation only; they still force the full set. Suite sources are chosen conservatively (a path maps to every suite that names it).
 - Ruling: check-fast.sh runs the real check and README inside temp repos with stub suites, so no recursion and step lines show what ran.
 
+## Fix round 1 (head 01d0928 -> fix commit)
+- L-1 fixed: policy.js `anchorOf(dir, env, harnessDir)`; when the harness's own main checkout is a real main checkout and lists the worktree, the anchor must equal it. Test AC-4e (fake anchor listing the worktree, real record): unsigned. Mutation (check disabled): AC-4e fails, 1474/1. Residual: installed project (harness repo does not list the product worktree) has no independent reference; README G-14 row.
+- L-2 fixed: company-run.sh mounts an empty `mktemp -d` read-only at /work/approvals for a linked worktree without trusted approvals (removed by trap). Tests: planted approvals/ not mounted. README notes the harmless docker mountpoint.
+- L-3 fixed: company-run.sh git calls through `perl -e 'alarm 2; exec @ARGV' git`; timeout -> PLAN. Test: slow git stub that answers correctly after 3 s on a signed worktree -> mode=plan.
+- F-1 fixed: AC-3 slow stub now `sleep 3; exec <real git>`, so only the timeout refuses it (still refused).
+- F-2: AC-4g (anchor `.git` is a symlink, not a directory) isolates the is-directory check; AC-4f (common dir not named .git, known gap 3) refused with a control that the real commondir is allowed. NOT isolable: the basename check alone (git resolves a symlinked x.git to .git) and git-dir == common-dir (other checks refuse first); recorded in README.
+- I-1 README: non-.git common dir refused (fail closed). I-2: `set -f` / `set +f` around the `for p in $CH` loop in check; test: changed path `harness/bin/z*.js` gives the full set.
+- QA: check-fast.sh adds triggers harness/keys, company-run.sh, .claude/settings.json, CLAUDE.md, glob path (88 passed, was 73).
+- Counts: policy.sh 1475/0, host-gate.sh 707/0, check-fast.sh 88/0. Full check: see docs/kanit/0022-check.txt (AC-31 pre-existing; lint-rules AC-4 is an artefact of the uncommitted edit of check, re-run after commit).
+- Known gap 1 (no git timeout) in the section above is now closed (L-3).
+
 ## Rulings and assumptions
 - Ruling: a linked worktree whose common dir is not named .git (e.g. submodule gitdir) is refused (fail closed); before, policy.js treated it as its own anchor. Cost: submodule roots with specs/ need a main-checkout anchor.
 - Ruling: AC-4c "symlink in the linked worktree" is tested as: worktree approvals/ symlink never gives authority (spec unsigned stays unsigned); a symlink there is ignored like any worktree approvals/ (REQ-3).
