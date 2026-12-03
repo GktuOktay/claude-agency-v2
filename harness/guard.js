@@ -78,9 +78,31 @@ const AGENCY_STEWARD_SUBS = ["validate", "effective", "summary", "init", "answer
 // appsec S-01b-1: node resolves `x` to `x.js`, so the stem names the file too (a path word, with or without `.js`)
 const DESK_HOOK_FILES = /(^|[^\w.-])(desk-hook|desk-floor|session-start)(\.js)?(?![\w-]|\.\w)/i;
 const DESK_STATE_DIRS = /\.config\/(tabtab|agency)|\.cache\/agency/i;
-const INTERP = /^(node(js)?|bun|deno|python[\d.]*|perl|ruby|php|tsx|ts-node)$/;
-// node's own resolution: `tt` and `tt.js` are the same module
-const isMod = (x, name) => { const b = path.basename(x); return b === name + ".js" || b === name; };
+// final guard round, item 1 (appsec S-02c-1): APFS is case-insensitive, so `NODE` and `TT.js` name the same files
+const INTERP = /^(node(js)?|bun|deno|python[\d.]*|perl|ruby|php|tsx|ts-node)$/i;
+// node's own resolution: `tt` and `tt.js` are the same module (any case)
+const isMod = (x, name) => { const b = path.basename(x).toLowerCase(); return b === name + ".js" || b === name; };
+// item 2 (S-02c-3): a guarded stem anywhere in the text of a command whose interpreter reads its program from stdin or a heredoc
+const GUARDED_STEM_ANY = /(^|[^\w-])(tt|agency-config|desk-hook|desk-floor|session-start)(\.js)?(?![\w-])/i;
+// item 4: interpreter flags whose next word is inline code (no script word follows) or a module/preload name
+const CODE_FLAG = /^(-[a-zA-Z]*[epc]|--eval|--print|--command)$/;
+const MOD_FLAG = /^(-r|--require|--import|--loader|--experimental-loader|-m)$/;
+// item 4: the script word of an interpreter command (first non-flag word after it) plus preload values; inline code
+// (-e/-c) and later arguments are left alone. stdin: no script word and no inline code (`node`, `node -`, `node < f`, heredoc).
+function interpWords(words, ii) {
+  const mods = []; let script = null; let code = false;
+  for (let i = ii + 1; i < words.length; i++) {
+    const w = words[i];
+    if (CODE_FLAG.test(w)) { code = true; break; }
+    if (MOD_FLAG.test(w)) { if (words[i + 1] !== undefined) mods.push(words[++i]); continue; }
+    const eq = /^(--require|--import|--loader|--experimental-loader)=(.*)$/.exec(w);
+    if (eq) { mods.push(eq[2]); continue; }
+    if (/^\d*[<>]/.test(w)) { if (/^\d*(<|>|<<|>>|<<<|<&|>&)$/.test(w)) i++; continue; }   // a redirect is not the script
+    if (w.startsWith("-")) continue;
+    script = w; break;
+  }
+  return { mods, script, stdin: !code && script === null };
+}
 // appsec S-01b-2/3: a shell word the shell rewrites ($x, ${x}, $'..', $(..), `..`, * ? [..], {a,b}) as a regular expression
 // of the texts it could become. home: `~`, $HOME, ${HOME} stand for "" (the caller's candidates start at the home folder).
 function shellRe(word, home) {
@@ -127,7 +149,7 @@ function dynModule(word) {
   const { re, lastVar } = shellRe(lastPart, false);
   // after a variable the expansion may carry a slash: only the text after the last expansion is known
   const tail = lastVar >= 0 ? ".*" + re.slice(lastVar) : re;
-  let rx; try { rx = new RegExp("^" + tail + "$"); } catch { return true; }               // fail closed
+  let rx; try { rx = new RegExp("^" + tail + "$", "i"); } catch { return true; }          // fail closed; APFS: any case
   return harnessNames().some((n) => rx.test(n));
 }
 // S-01b-3: a glob word that could expand to a desk state folder, one of its parents, or a file inside it
@@ -146,7 +168,7 @@ function globState(word) {
   const parts = w.split("/");
   for (let k = 1; k <= parts.length; k++) {
     const { re } = shellRe(parts.slice(0, k).join("/"), true);
-    let rx; try { rx = new RegExp("^" + re + "$"); } catch { return true; }                  // fail closed
+    let rx; try { rx = new RegExp("^" + re + "$", "i"); } catch { return true; }             // fail closed; APFS: any case
     if (STATE_CANDIDATES.some((c) => rx.test(c))) return true;
   }
   return false;
@@ -699,23 +721,41 @@ function bashBranch(ev) {
     // desk hook entry points, whole port state: no Bash command names them (any word, any wrapper, any flag, any agent)
     if (DESK_HOOK_FILES.test(envText0) || DESK_HOOK_FILES.test(joined(envText0))) refuse("masaüstü kanca dosyaları (desk-hook, desk-floor, session-start) bir Bash komutuyla çalıştırılamaz, yüklenemez veya adlandırılamaz.");
     if (DESK_STATE_DIRS.test(envText0) || DESK_STATE_DIRS.test(joined(envText0))) refuse("masa belirteç, yapılandırma ve önbellek klasörleri (.config/tabtab, .config/agency, .cache/agency) bir Bash komutunda geçemez.");
+    // item 4: `for v in a b; do node "$v"; done` names its script words in the list; a loop variable that is also assigned or
+    // read elsewhere stays fully dynamic (fail closed)
+    const forVars = new Map();
+    for (const m of envText0.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)[;\n]/g)) forVars.set(m[1], m[2].split(/\s+/).filter(Boolean).map((x) => x.replace(/["']/g, "")));
+    const GUARDED_STEMS = ["tt", "agency-config", "desk-hook", "desk-floor", "session-start"];
+    const scriptDyn = (w) => {
+      const m = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(w);
+      if (m && forVars.has(m[1]) && !new RegExp("(^|[^\\w])" + m[1] + "\\+?=|\\bread\\b").test(envText0)) {
+        return forVars.get(m[1]).some((it) => dynModule(it) || GUARDED_STEMS.some((n) => isMod(it, n)));
+      }
+      return dynModule(w);
+    };
     for (const seg of dsegs) for (const words of [wordsSplit(seg), wordsJoined(seg)]) {
+      // S-01b-2 (item 4: the script word and preload values only): in an interpreter command, a word the shell rewrites that
+      // could name a harness file or a guarded stem. Checked before the state-folder glob check so the message fits.
+      const ii = words.findIndex((x) => INTERP.test(path.basename(x)));
+      const iw = ii >= 0 ? interpWords(words, ii) : null;
+      if (iw && ((iw.script !== null && scriptDyn(iw.script)) || iw.mods.some(dynModule))) refuse("yorumlayıcı komutunda harness dosyasına veya korunan bir modüle çözülebilecek değişkenli/glob kelime reddedildi (fail closed).");
+      // item 2 (S-02c-3): the interpreter reads its program from stdin or a heredoc and the command mentions a guarded stem
+      if (iw && iw.stdin && (GUARDED_STEM_ANY.test(full) || GUARDED_STEM_ANY.test(joined(full)))) refuse("programını stdin'den veya heredoc'tan okuyan yorumlayıcı, korunan bir modülün (tt, agency-config, desk-hook, session-start) geçtiği komutta reddedildi.");
       // S-01b-3: a glob word that could expand into a desk state folder (or a parent of one)
       if (words.some(globState)) refuse("masa belirteç, yapılandırma ve önbellek klasörlerine (.config/tabtab, .config/agency, .cache/agency) genişleyebilecek bir glob kelimesi reddedildi.");
-      // S-01b-2: in an interpreter command, a word the shell rewrites that could name a harness file or a guarded stem
-      const ii = words.findIndex((x) => INTERP.test(path.basename(x)));
-      if (ii >= 0 && words.slice(ii + 1).some(dynModule)) refuse("yorumlayıcı komutunda harness dosyasına veya korunan bir modüle çözülebilecek değişkenli/glob kelime reddedildi (fail closed).");
       const afterInterp = (i) => ii >= 0 && ii < i;
       // node with an eval or preload flag (or NODE_OPTIONS) and a desk module or tt.js in the same command
       const flat = " " + words.join(" ") + " ";
-      if (/\sNODE_OPTIONS=|[\s\/]node(js)?\s/.test(flat) && /\s(-[a-zA-Z]*[epr]|--eval|--print|--require|--import)(=|\s)|\sNODE_OPTIONS=/.test(flat)
-          && (/desk[-\/][a-z]/.test(flat) || /[\/\s=]tt(\.js)?(?![\w.-])/.test(flat))) refuse("node -e/-p/-r/--import ile masa modülü veya tt.js yüklenemez.");
+      if (/\sNODE_OPTIONS=|[\s\/]node(js)?\s/i.test(flat) && /\s(-[a-zA-Z]*[epr]|--eval|--print|--require|--import)(=|\s)|\sNODE_OPTIONS=/.test(flat)
+          && (/desk[-\/][a-z]/i.test(flat) || /[\/\s=]tt(\.js)?(?![\w.-])/i.test(flat))) refuse("node -e/-p/-r/--import ile masa modülü veya tt.js yüklenemez.");
       const wrapper = words.some((x) => ["script", "expect", "unbuffer"].includes(path.basename(x)));
-      // the port: tt.js <op> (S-01b-1: also the stem `tt` after an interpreter, which node resolves to tt.js)
-      const k = words.findIndex((x, i) => path.basename(x) === "tt.js" || (isMod(x, "tt") && afterInterp(i)));
+      // the port: tt.js <op> (S-01b-1: also the stem `tt` after an interpreter, which node resolves to tt.js; item 1: any case)
+      const k = words.findIndex((x, i) => path.basename(x).toLowerCase() === "tt.js" || (isMod(x, "tt") && afterInterp(i)));
       if (k >= 0) {
         const after = words.slice(k + 1);
         const op = after.find((x) => !x.startsWith("-")) || "";
+        // item 2 (S-02c-2): run with no op word (`xargs node harness/bin/tt.js` takes it from stdin): refused
+        if (!op && (afterInterp(k) || k === 0)) refuse("tt.js işlem adı olmadan çalıştırılamaz (işlem adı stdin'den veya xargs'tan gelemez).");
         const ceo = after.some((x) => /^ceo-/.test(x));
         if (ceo) pathless("ceo-* işlemleri yalnız CEO'nun kendi terminalinde çalışır (tt.js " + quote(op) + ").");
         else if (wrapper && op === "init") refuse("script/expect/unbuffer ile sarılmış tt.js init reddedildi.");
@@ -725,9 +765,10 @@ function bashBranch(ev) {
         }
       }
       // agency-config.js: `apply` is the CEO's; ops-steward gets a closed list of subcommands
-      const ac = words.findIndex((x, i) => path.basename(x) === "agency-config.js" || (isMod(x, "agency-config") && afterInterp(i)));
+      const ac = words.findIndex((x, i) => path.basename(x).toLowerCase() === "agency-config.js" || (isMod(x, "agency-config") && afterInterp(i)));
       if (ac >= 0) {
         const sub = words.slice(ac + 1).find((x) => !x.startsWith("-")) || "";
+        if (!sub && (afterInterp(ac) || ac === 0)) refuse("agency-config.js alt komut olmadan çalıştırılamaz (alt komut stdin'den veya xargs'tan gelemez).");
         if (sub === "apply") pathless("agency-config.js apply yalnız CEO'nun kendi terminalinde çalışır.");
         if (agent === "ops-steward" && !AGENCY_STEWARD_SUBS.includes(sub)) refuse("ops-steward agency-config.js için yalnız " + AGENCY_STEWARD_SUBS.join(", ") + " alt komutlarını çalıştırabilir.");
       }

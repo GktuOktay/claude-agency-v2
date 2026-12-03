@@ -1134,6 +1134,53 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "cat ~/.zshrc"
   dk allow $who auto "ls src/*.ts"
 done
+# final guard round, item 1 (appsec S-02c-1): APFS is case-insensitive; interpreter and guarded names match in any case
+for who in - polyglot-engineer qa-engineer; do
+  dk deny $who auto "NODE harness/bin/tt.js create_issue x"
+  dk deny $who auto "node harness/bin/TT.js create_issue x"
+  dk deny $who auto "Node ./harness/bin/Tt create_issue x"
+  dk deny $who auto "node harness/bin/Agency-Config.js apply x"
+  dk deny $who auto "NODE -e \"require('./harness/bin/TT.js')\""
+  dk deny $who auto "node harness/bin/T?.js create_issue x"
+  dk deny $who auto "cat ~/.CONFIG/Tab*/*"
+  dk allow $who auto "node harness/bin/TT.js list_issues"
+done
+# item 2 (S-02c-2/3): a guarded stem with no op word after an interpreter; a program read from stdin or a heredoc
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "echo create_issue x | xargs node harness/bin/tt.js"
+  dk deny $who auto "xargs node harness/bin/tt"
+  dk deny $who auto "xargs -n2 node harness/bin/agency-config.js"
+  dk deny $who auto "node harness/bin/tt.js"
+  dk deny $who auto "echo \"require('./harness/bin/tt.js').run(['create_issue','x'])\" | node"
+  dk deny $who auto "echo \"require('./harness/bin/tt.js')\" | node -"
+  dk deny $who auto "node - < /tmp/x.js # harness/bin/tt"
+  dk deny $who auto "node <<'EOF'
+require('./harness/bin/tt.js').run(['create_issue', 'x'])
+EOF"
+  dk deny $who auto "python3 - <<EOF
+import subprocess; subprocess.run(['node', 'harness/bin/agency-config.js', 'apply', 'x'])
+EOF"
+  dk allow $who auto "echo 'console.log(1)' | node"
+  dk allow $who auto "node <<'EOF'
+console.log(2)
+EOF"
+  dk allow $who auto "cat harness/bin/tt.js"
+  dk allow $who auto "git diff harness/bin/tt.js"
+done
+# item 4: the dynamic/glob check applies to the script word (and preload values) only, not to -e/-c code or later arguments
+for who in - ops-steward polyglot-engineer; do
+  dk allow $who auto "node -e \"console.log(3 * 4)\""
+  dk allow $who auto "for f in a.js b.js; do node \"\$f\"; done"
+  dk allow $who auto "python3 -c \"import sys; print(sys.argv)\" \"\$X\""
+  dk allow $who auto "node scripts/x.js \"\$X\" *.txt"
+  dk deny $who auto "for f in a.js harness/bin/tt.js; do node \"\$f\" create_issue x; done"
+  dk deny $who auto "for f in a.js harness/bin/t?.js; do node \$f create_issue x; done"
+  dk deny $who auto "node -r \"\$P\" x.js"
+  dk deny $who auto "node \"\$X\""
+done
+# item 4: "$PWD"/harness/bin/t?.js gets the interpreter message, not the state-folder message
+dk deny - auto "node \"\$PWD\"/harness/bin/t?.js create_issue x"; msg=$(cat "$TP/g.err")
+t "item 4 \"\$PWD\"/harness/bin/t?.js: interpreter message" yes "$(if printf '%s' "$msg" | grep -q yorumlay; then echo yes; else echo "no: $msg"; fi)"
 t "0016 T-10 guard cases ran (not vacuous)" yes "$([ $((pass-dkc)) -ge 400 ] && echo yes || echo no)"
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
