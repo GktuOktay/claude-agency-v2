@@ -1,12 +1,114 @@
 #!/bin/sh
 # harness/bin/check: THE single verification command for this repository.
 # Humans, agents and CI all answer "is the company healthy?" with this one command.
+#   check          the full set (delivery evidence: ends CHECK GREEN (full))
+#   check --fast   iteration only (spec 0022): NOT delivery evidence, ends FAST: not delivery evidence
 set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 REPO=$(dirname "$HERE")
 rc=0
 step() { echo "==> $1"; shift; "$@" || rc=1; echo; }
-step "shell syntax"            sh -c 'for f in '"$HERE"'/bin/*.sh '"$HERE"'/test/run.sh '"$HERE"'/test/guard.sh '"$HERE"'/test/image.sh '"$HERE"'/test/stop.sh '"$HERE"'/test/tools.sh '"$HERE"'/test/e2e.sh '"$HERE"'/test/loop.sh '"$HERE"'/test/policy.sh '"$HERE"'/test/graph-refresh.sh; do sh -n "$f" || exit 1; done; echo "ok    all shell scripts parse"'
+
+# ---- --fast (spec 0022) ------------------------------------------------------------------------------------------------------
+# Always runs the syntax steps, lint, lint rule tests and the secrets scan; of the other suites only those the README map
+# (fast-map block) names for the changed files. Any doubt runs the full set. The flag is the only way in (no environment
+# variable); CI and GITHUB_ACTIONS ignore it.
+FAST=0
+for a in "$@"; do [ "$a" = "--fast" ] && FAST=1; done
+if [ "$FAST" = 1 ] && [ -n "${CI:-}${GITHUB_ACTIONS:-}" ]; then echo "check: CI is set, ignoring --fast: running the full set"; FAST=0; fi
+SELECT_ALL=1; SEL=" "
+# Full-set triggers, hard-coded here (README holds a copy; test/check-fast.sh compares them). Kinds: regex (grep -E -i),
+# toplevel-js (a .js file directly under the directory), path (exact), prefix. The two regexes are the ENFORCEMENT and ANYWHERE
+# patterns of policy.js, with the escaped slash written as a plain slash.
+TRIGGERS() { cat <<'EOT'
+# fast-triggers:begin
+regex (^|/)(harness/(guard|gate|stop|approval|loop)\.js|harness/keys/|harness/container-settings\.json|\.claude/settings(\.local)?\.json|approvals/|\.github/workflows/|CLAUDE\.md$)
+regex (^|/)(claude\.md|approvals(/.*)?|harness/keys(/.*)?|\.github/workflows(/.*)?|harness/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness/container-settings\.json|harness/bin/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude/settings\.json|\.claude/settings\.local\.json)$
+toplevel-js harness/
+path harness/bin/check
+path harness/README.md
+prefix harness/test/
+prefix .claude/
+prefix .github/
+# fast-triggers:end
+EOT
+}
+is_trigger() {
+  while read -r kind val; do
+    case "$kind" in
+      regex) printf '%s\n' "$1" | grep -E -i -q -- "$val" && return 0 ;;
+      toplevel-js) case "$1" in "$val"*.js) case "${1#"$val"}" in */*) ;; *) return 0 ;; esac ;; esac ;;
+      path) [ "$1" = "$val" ] && return 0 ;;
+      prefix) case "$1" in "$val"*) return 0 ;; esac ;;
+    esac
+  done <<EOT
+$(TRIGGERS | grep -v '^#')
+EOT
+  return 1
+}
+# Changed paths, one per line: diff against the merge base with origin/main, else main; staged, unstaged, untracked; both sides of a rename.
+changed_set() {
+  base=""
+  for ref in origin/main main; do
+    if git -C "$REPO" rev-parse --verify -q "$ref^{commit}" >/dev/null 2>&1; then base=$(git -C "$REPO" merge-base "$ref" HEAD 2>/dev/null) || base=""; [ -n "$base" ] && break; fi
+  done
+  [ -n "$base" ] || return 1
+  CH=$( { git -C "$REPO" -c core.quotepath=off diff --name-only --no-renames "$base" \
+       && git -C "$REPO" -c core.quotepath=off diff --cached --name-only --no-renames "$base" \
+       && git -C "$REPO" -c core.quotepath=off diff --name-only --no-renames \
+       && git -C "$REPO" -c core.quotepath=off ls-files --others --exclude-standard; } 2>/dev/null | sort -u ) || return 1
+  [ -n "$CH" ]
+}
+# README map rows "<exact path> => <suite> ..." between the fast-map markers; "-" = nothing beyond the always-steps.
+fast_map() {
+  [ -f "$HERE/README.md" ] || return 1
+  grep -q 'fast-map:begin' "$HERE/README.md" && grep -q 'fast-map:end' "$HERE/README.md" || return 1
+  MAP=$(sed -n '/fast-map:begin/,/fast-map:end/p' "$HERE/README.md" | grep -v 'fast-map:' | grep -v '^[[:space:]]*$') || return 1
+  [ -n "$MAP" ] || return 1
+  if printf '%s\n' "$MAP" | grep -qv '^[A-Za-z0-9_./-][A-Za-z0-9_./-]* => '; then return 1; fi
+  if printf '%s\n' "$MAP" | sed 's/ => .*//' | grep -q '[*?]\|/$'; then return 1; fi
+  return 0
+}
+select_suites() {
+  changed_set || { echo "FAST: changed set empty or not computable: full set"; return 1; }
+  fast_map || { echo "FAST: README map unreadable: full set"; return 1; }
+  sel=" "
+  for p in $CH; do
+    if is_trigger "$p"; then echo "FAST: $p forces the full set"; return 1; fi
+    row=$(printf '%s\n' "$MAP" | awk -v p="$p" '$1 == p && $2 == "=>" { sub(/^[^ ]+ => /, ""); print; exit }')
+    [ -n "$row" ] || { echo "FAST: $p is not in the README map: full set"; return 1; }
+    sel="$sel$row "
+  done
+  SEL="$sel"; SELECT_ALL=0
+  return 0
+}
+if [ "$FAST" = 1 ]; then select_suites || SELECT_ALL=1; fi
+# Step label -> suite id. Steps not listed here (syntax, lint, lint rule tests, secrets scan) always run.
+suite_of() {
+  case "$1" in
+    "approval and gate tests") echo harness/test/run.sh ;;
+    "host gate tests") echo harness/test/host-gate.sh ;;
+    "envelope guard tests") echo harness/test/guard.sh ;;
+    "path policy tests") echo harness/test/policy.sh ;;
+    "stop hook tests") echo harness/test/stop.sh ;;
+    "tool tests") echo harness/test/tools.sh ;;
+    "loop guard tests") echo harness/test/loop.sh ;;
+    "graph refresh tests") echo harness/test/graph-refresh.sh ;;
+    "desk tests") echo harness/test/desk.sh ;;
+    "agency tests") echo harness/test/agency.sh ;;
+    "check --fast tests") echo harness/test/check-fast.sh ;;
+    "desk parity") echo harness/bin/desk-parity.js ;;
+    "desk timing (AC-40, serial, last)") echo harness/test/fixtures/desk/detector.test.js ;;
+  esac
+}
+# Redefined here so every step line keeps the shape `step "label" command...`: a fast run skips a suite step the map did not select.
+step() {
+  label=$1; shift
+  if [ "$SELECT_ALL" = 0 ]; then id=$(suite_of "$label"); if [ -n "$id" ]; then case "$SEL" in *" $id "*) ;; *) return 0 ;; esac; fi; fi
+  echo "==> $label"; "$@" || rc=1; echo
+}
+
+step "shell syntax"            sh -c 'for f in '"$HERE"'/bin/*.sh '"$HERE"'/test/run.sh '"$HERE"'/test/guard.sh '"$HERE"'/test/image.sh '"$HERE"'/test/stop.sh '"$HERE"'/test/tools.sh '"$HERE"'/test/e2e.sh '"$HERE"'/test/loop.sh '"$HERE"'/test/policy.sh '"$HERE"'/test/graph-refresh.sh '"$HERE"'/test/check-fast.sh; do sh -n "$f" || exit 1; done; echo "ok    all shell scripts parse"'
 step "shell syntax (host gate)" sh -c 'sh -n '"$HERE"'/test/host-gate.sh && echo "ok    host-gate.sh parses"'
 step "node syntax"             sh -c 'for f in '"$HERE"'/approval.js '"$HERE"'/gate.js '"$HERE"'/guard.js '"$HERE"'/stop.js '"$HERE"'/bin/lint.js '"$HERE"'/docker/proxy.js '"$HERE"'/docker/shot.js '"$HERE"'/notify.js '"$HERE"'/loop.js '"$HERE"'/bin/site-data.js '"$HERE"'/bin/eval.js '"$HERE"'/bin/scorecard.js '"$HERE"'/bin/humanize-check.js '"$HERE"'/policy.js '"$HERE"'/test/policy-driver.js; do node --check "$f" || exit 1; done; echo "ok    all node scripts parse"'
 step "shell syntax (lint rules)" sh -c 'sh -n '"$HERE"'/test/lint-rules.sh && echo "ok    lint-rules.sh parses"'
@@ -24,9 +126,13 @@ step "loop guard tests"        sh "$HERE/test/loop.sh"
 step "graph refresh tests"      sh "$HERE/test/graph-refresh.sh"
 step "desk tests"               env DESK_TIMING=skip sh "$HERE/test/desk.sh"
 step "agency tests"             sh "$HERE/test/agency.sh"
+step "check --fast tests"   sh "$HERE/test/check-fast.sh"
 step "desk parity"              node "$HERE/bin/desk-parity.js"
 step "no secrets in the repo"  sh -c 'cd '"$REPO"' && ! grep -rIl --exclude-dir=.git --exclude-dir=node_modules -E "sk-ant-[A-Za-z0-9_-]{20,}|BEGIN (RSA |OPENSSH |ENCRYPTED )?PRIVATE KEY" . && echo "ok    no token or private key patterns"'
 # AC-40 timing: its own serial step, last, after every other suite, nothing else running; p95 printed on every run, fixed limits, no retry
 step "desk timing (AC-40, serial, last)" env DESK_TIMING=only node "$HERE/test/fixtures/desk/detector.test.js"
-if [ "$rc" -eq 0 ]; then echo "CHECK GREEN (full)"; else echo "CHECK FAILED" >&2; fi
+if [ "$FAST" = 1 ]; then
+  if [ "$rc" -eq 0 ]; then echo "CHECK GREEN (fast)"; else echo "CHECK FAILED" >&2; fi
+  echo "FAST: not delivery evidence"
+elif [ "$rc" -eq 0 ]; then echo "CHECK GREEN (full)"; else echo "CHECK FAILED" >&2; fi
 exit "$rc"
