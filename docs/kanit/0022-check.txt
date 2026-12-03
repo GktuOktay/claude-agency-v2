@@ -1,0 +1,13 @@
+full ./harness/bin/check on head 07ec7d6 (T-1 64f2692 + T-2); exit 1; only the known pre-existing failure (AC-31 settings.test.js:65 and its desk.sh wrapper) fails
+LINT GREEN: 86 ok, 0 failed
+LINT RULE TESTS GREEN: 651 passed, 0 failed
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only :: 
+FAIL  desk port core tests (desk.sh) (expected rc=0, got rc=1)
+HARNESS TESTS FAILED: 177 passed, 1 failed
+HOST GATE TESTS GREEN: 707 passed, 0 failed
+GUARD TESTS GREEN: 2285 passed, 0 failed
+POLICY TESTS GREEN: 1467 passed, 0 failed
+LOOP GUARD TESTS GREEN: 16 passed, 0 failed
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only :: 
+CHECK-FAST TESTS GREEN: 73 passed, 0 failed
+CHECK FAILED
