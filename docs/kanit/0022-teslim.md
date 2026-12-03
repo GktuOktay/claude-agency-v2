@@ -22,7 +22,7 @@ Spec: specs/active/0022-harness-speed.md. Tests: harness/test/policy.sh block "s
 - Container branch of policy.js and gate.js: unchanged. AC-4d closed inside Unlocks (no stop).
 
 ## Known gaps (3, also in the PR body and README G-14 row)
-1. company-run.sh has no 2 s timeout on its git lookups (no timeout(1) on macOS); a hung git hangs the script, never allows; a failed lookup gives PLAN.
+1. (Closed by L-3, f7259bf.) company-run.sh git lookups run under `perl -e 'alarm 2; exec @ARGV' git`; a timeout gives PLAN, never allow. AC-3 timeout proven by QA mutant A (docs/kanit/0022-qa.md).
 2. Not verified with real docker (stub docker only): docker may create an empty $WS/approvals mountpoint under the nested read-only mount; REQ-3 ignores it.
 3. A linked worktree whose common dir is not named .git (e.g. a submodule) is refused (fail closed); before it was its own anchor.
 
@@ -45,5 +45,9 @@ Spec: specs/active/0022-harness-speed.md. Tests: harness/test/policy.sh block "s
 ## Rulings and assumptions
 - Ruling: a linked worktree whose common dir is not named .git (e.g. submodule gitdir) is refused (fail closed); before, policy.js treated it as its own anchor. Cost: submodule roots with specs/ need a main-checkout anchor.
 - Ruling: AC-4c "symlink in the linked worktree" is tested as: worktree approvals/ symlink never gives authority (spec unsigned stays unsigned); a symlink there is ignored like any worktree approvals/ (REQ-3).
-- Known limit: company-run.sh has no 2 s timeout on its git lookups (macOS has no timeout(1)); a hung git hangs the script, it never allows. A failed lookup gives PLAN.
+- Known limit: none on the git lookup timeout. company-run.sh git lookups time out after 2 s since L-3 (f7259bf, `perl -e 'alarm 2; exec @ARGV' git`); a timeout gives PLAN, never allow. AC-3 timeout proven by QA mutant A (docs/kanit/0022-qa.md).
 - Not verified with real docker: docker may create an empty $WS/approvals mountpoint when it nests the read-only approvals mount inside the rw workspace mount (stub docker used; e2e.sh needs docker). REQ-3 ignores such a directory.
+
+## Spec assumptions and rulings
+
+See specs/active/0022-harness-speed.md, section "Assumptions (for the end-of-job report)": A-3 (Type 1, applied by the main session; undo path stated there) and the three Rulings listed under it (REQ-9 top-level `.js` meaning, check-fast as one new check step, pattern matching in check). Not copied here.
