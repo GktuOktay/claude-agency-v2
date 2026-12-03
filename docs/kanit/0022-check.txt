@@ -1,0 +1,17 @@
+full ./harness/bin/check, fix round 1 (run on the working tree before the fix commit); exit 1
+LINT GREEN: 86 ok, 0 failed
+FAIL  AC-4 lint run does not touch check (expected 0, got 2)   [artefact: lint-rules.sh:375 diffs harness/bin/check against HEAD; the fix edits check (I-2 set -f), uncommitted at run time; superseded by QA full run on f7259bf, docs/kanit/0022-qa.md (Re-check f7259bf)]
+LINT RULE TESTS FAILED: 650 passed, 1 failed
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only ::   [pre-existing, settings.test.js:65]
+FAIL  desk port core tests (desk.sh) (expected rc=0, got rc=1)   [pre-existing wrapper of AC-31]
+HARNESS TESTS FAILED: 177 passed, 1 failed
+HOST GATE TESTS GREEN: 707 passed, 0 failed
+GUARD TESTS GREEN: 2285 passed, 0 failed
+POLICY TESTS GREEN: 1475 passed, 0 failed
+STOP HOOK TESTS GREEN: 11 passed, 0 failed
+TOOLS TESTS GREEN: 26 passed, 0 failed
+LOOP GUARD TESTS GREEN: 16 passed, 0 failed
+GRAPH REFRESH TESTS GREEN: 142 passed, 0 failed
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only ::   [pre-existing]
+CHECK-FAST TESTS GREEN: 88 passed, 0 failed
+CHECK FAILED

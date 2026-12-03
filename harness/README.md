@@ -203,6 +203,55 @@ Bilinen boşluklar (spec 0016 §8):
 - Guard'ın masa kuralları metin eşleştirmesidir ve kazayı durdurur; kararlı bir ajanı durdurmaz (CEO kararı, 2026-12-03: metin atlatmaları kovalanmaz). Bilinen atlatma biçimleri: dizgiden kurulan `require`/`import` (`require('./harness/bin/t' + 't.js')`); `$(which node)` gibi yorumlayıcı adını çalışma anında kuran komutlar; `find ... -exec node {} ...`; korunan dosyanın kopyasına giden sembolik bağ; `grep -r ~/.config` gibi durum klasörünü adlandırmadan üst klasörü tarayan komutlar; durum yolunu bir değişkende tutan komutlar (`D=~/.con; cat "${D}fig/tabtab/x"` biçimleri). `node -e`/`python -c` kodu ve betikten sonraki argümanlar değişken/glob denetiminden geçmez (kullanılabilirlik, final guard turu madde 4).
 - Kapı sonuçlarının asıl denetimi koddadır, guard'da değil: `harness/bin/tt.js` dışa açık `run()` çağrısında `hookUnit` seçeneğini yok sayar; kapı kimliği yalnız `harness/desk-hook.js` yüklenirken bir kez aldığı, dışa aktarılmayan çalıştırıcıyla kullanılır (`claimHook`). `require('./harness/bin/tt.js').run([...], { hookUnit: 'qa-engineer' })` kapı sonucu yazamaz (`harness/test/fixtures/desk/tabtab.test.js`, "item 3"). Kalan boşluklar: aynı süreçte sahte bir modül kaydı kurup `claimHook` çağıran kod, kanca modülünün `handle` işlevini sahte bir yükle çağıran kod ve kapı belirteç dosyasını doğrudan okuyan kod (yukarıdaki aynı-kullanıcı boşluğuyla aynı sınıf).
 - S-03 (LOW, appsec @205a9ec): ikinci bir döngüde yeniden tanımlanan for-döngüsü değişkeni kapalı bir yolu yeniden açar; metin-atlatma sınıfıdır (CEO kararı 2026-12-03: kovalanmaz); kod katmanı gate/ceo işlemlerini yine reddeder.
+- `check --fast` seçimi (`harness/bin/check`, satır 79): awk `-v` dosya adındaki ters bölü kaçışlarını yorumlar; tuhaf adlı dosyalarda `--fast` daha az suite çalıştırabilir. Tam `check` hepsini yakalar.
+- `check --fast` seçimi (satır 77): `for p in $CH` döngüsü IFS ile boşlukta böler; boşluklu dosya adları `--fast` seçiminde bölünür. Aynı etki; tam `check` yakalar.
+- G-14 çapası: `.git` dizin mi kontrolü tek başına test edilmiyor; git sembolik bağlı `.git`'i gerçek yola çözdüğü için 4g'yi basename kontrolü reddeder. Kontrol derinlemesine savunmadır; red sürüyor.
+
+## `check --fast` (spec 0022)
+
+Kural: mühendisler ve düzeltme turları yinelerken `harness/bin/check --fast` kullanır; tam `harness/bin/check` PR başlık commit'inde bir kez çalışır. CI her zaman tam çalışır (workflow'lar `--fast` geçmez; `CI` veya `GITHUB_ACTIONS` doluysa bayrak yok sayılır). `qa-engineer`, `appsec` ve `internal-auditor` kanıt olarak yalnız PR başlık commit'indeki `CHECK GREEN (full)` çıktısını kabul eder. Hızlı koşu `CHECK GREEN (fast)` ya da `CHECK FAILED` basar ve son satırı `FAST: not delivery evidence` olur; kanıt değildir.
+
+Her zaman çalışanlar: sözdizimi adımları, `harness/bin/lint.js`, `harness/test/lint-rules.sh`, gizli bilgi taraması. Gerisi yalnız değişen dosyalara eşlenen suite'lerdir. Eşlenmemiş yol, aşağıdaki tetikleyicilerden biri, ayrıştırılamayan harita, boş ya da hesaplanamayan değişiklik kümesi ya da `origin/main` ile `main`'in ikisinin de olmaması tam seti çalıştırır.
+
+Yol - suite haritası (satır başına tam dosya yolu; `-` = ek suite yok):
+
+<!-- fast-map:begin -->
+harness/bin/lint.js => -
+harness/bin/secret-names.js => harness/test/lint-rules.sh harness/test/guard.sh
+harness/bin/desk-parity.js => harness/bin/desk-parity.js harness/test/guard.sh
+harness/bin/graph-refresh.sh => harness/test/graph-refresh.sh
+harness/bin/agency-config.js => harness/test/agency.sh harness/test/guard.sh harness/test/host-gate.sh harness/test/fixtures/desk/detector.test.js
+harness/bin/desk/common.js => harness/test/desk.sh harness/test/guard.sh
+harness/bin/desk/local.js => harness/test/desk.sh harness/test/guard.sh harness/test/host-gate.sh harness/test/lint-rules.sh harness/test/run.sh harness/bin/desk-parity.js
+harness/bin/desk/tabtab.js => harness/test/desk.sh harness/test/fixtures/desk/detector.test.js harness/bin/desk-parity.js
+harness/bin/tt.js => harness/test/desk.sh harness/test/guard.sh harness/test/fixtures/desk/detector.test.js
+harness/bin/eval.js => harness/test/tools.sh
+harness/bin/humanize-check.js => harness/test/tools.sh
+harness/bin/scorecard.js => harness/test/tools.sh
+harness/bin/site-data.js => harness/test/guard.sh harness/test/tools.sh
+harness/bin/footprint.js => harness/test/tools.sh
+harness/bin/approve.sh => harness/test/run.sh harness/test/guard.sh
+harness/bin/company-run.sh => harness/test/policy.sh
+harness/policy.js => harness/test/policy.sh
+harness/stop.js => harness/test/stop.sh
+harness/loop.js => harness/test/loop.sh
+harness/bin/check => harness/test/check-fast.sh
+<!-- fast-map:end -->
+
+Tam seti zorlayan tetikleyiciler (`harness/bin/check` içinde sabit; bu liste kopyadır, `harness/test/check-fast.sh` eşitliği sınar):
+
+<!-- fast-triggers:begin -->
+regex (^|/)(harness/(guard|gate|stop|approval|loop)\.js|harness/keys/|harness/container-settings\.json|\.claude/settings(\.local)?\.json|approvals/|\.github/workflows/|CLAUDE\.md$)
+regex (^|/)(claude\.md|approvals(/.*)?|harness/keys(/.*)?|\.github/workflows(/.*)?|harness/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness/container-settings\.json|harness/bin/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude/settings\.json|\.claude/settings\.local\.json)$
+toplevel-js harness/
+path harness/bin/check
+path harness/README.md
+prefix harness/test/
+prefix .claude/
+prefix .github/
+<!-- fast-triggers:end -->
+
+`harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`.
 
 ## Bilinen sınırlar
 
@@ -231,7 +280,7 @@ Ana makinedeki hook'lar kazayı ve dürüst hatayı durdurur; kararlı bir ajan�
 | G-11 | Önyükleme: T-6 ve T-9 öncesinde `policy.js`, `approve.sh` ve `install-project.sh` düzenlemeleri ana makinede sorulmadı (o günkü guard kalıbı bu dosyaları tanımıyordu). Spec 0004'ün kendisi önizleme olmadan imzalandı, çünkü önizleme henüz yoktu. 2026-11-22 tarihli deltanın yeniden imzası T-8b'den önce atıldı: o önizleme sekiz zorlama girdisini ayrı başlık altında değil, düz `Unlocks:` satırının içinde gösterdi. | T-11 incelemesi kapsar. Yeniden imzadan önce ana oturum sekiz girdiyi, commit edilmiş `policy.js` ile hesaplayıp CEO'ya yazdırdı; CEO listeyi başlıkla karşılaştırdı (spec §12 imza öncesi adım; kayıt: `docs/kanit/0004-delta-kapi.md`). |
 | G-12 | `specs/` klasörü olmayan çalışma alanında kod ve ürün ayarı için görüş verilmez. `specs/` klasörünü silmek ya da yeniden adlandırmak bu satırları kapatır. | `rm -rf` yine sorulur; `mv specs x` komutu `x` hedefi için sorulur. |
 | G-13 | Penceredeki tıklama, oturum dökümü dışında kayıt bırakmaz. | Yok. |
-| G-14 | Bağlı bir çalışma ağacında çalıştırılan `company-run.sh` o ağacın `approvals/` klasörünü okur ve PLAN kipine düşer. | Yok. |
+| G-14 | Spec 0022 ile kapatıldı: ana hook ve `company-run.sh` bağlı çalışma ağacında yalnız ana checkout'un `approvals/` klasörünü okur (ağacın kendi `approvals/` klasörü yok sayılır; sembolik bağ, listelenmeyen ağaç, bağlı ağaçtaki harness kopyası ve ana checkout'ta etkin olmayan spec imzasız sayılır). Düzeltme turu 1: `company-run.sh` git aramaları 2 sn ile sınırlıdır (`perl -e 'alarm 2; exec @ARGV'`; zaman aşımı veya perl yoksa PLAN, asla BUILD); güvenilir `approvals/` yoksa bağlı ağaçta konteynere boş, salt-okunur bir dizin `/work/approvals` olarak bağlanır (ağaçta bırakılmış `approvals/` okunmaz); harness'in kendi ana checkout'u bağlı ağacı listeliyorsa çapa o checkout olmalıdır (sahte depo kendini listeleyip onaylayamaz). Kalan: harness deposu ürün ağacını listelemiyorsa (kurulu proje) bağımsız bir başvuru yoktur, sahte çapa o durumda yalnız listeleme ve yapısal denetimlerle durur; gerçek Docker ile doğrulanmadı (Docker iç içe salt-okunur bağlamada boş bir `$WS/approvals` bağlama noktası açabilir, zararsızdır, yok sayılır; `/work` salt-okunur değilse bile bağlı ağaçta okunmaz); `.git` adlı olmayan ortak dizinli bağlı ağaç (ör. submodule, `.git` dizini başka adlı) reddedilir (fail-closed, bilinen boşluk 3); `git-dir == common-dir` denetimi ayrı bir testle yalıtılamadı (başka denetimler önce reddeder). | Test: `harness/test/policy.sh`, kanıt: `docs/kanit/0022-teslim.md`. |
 | G-15 | R dışına yazma, 2. satırda değilse ana makinede görüş almaz: başka bir depoya ya da çalışma alanına giden mutlak yol, `--add-dir` ile eklenen klasörler ve `CLAUDE_PROJECT_DIR` boşken çağrının `cwd` değeri dışındaki her şey. Ana kök kuralı yalnız ana ağacı kapsar: ana ağacın dışındaki kardeş çalışma ağacı, R ana ağaçken onun dışındaki bağlı çalışma ağacı ve git sorgusunun çalışmadığı (R'de `specs/` yok) ya da başarısız olduğu durumda ana ağaç yolları dışarıda kalır. | Sorgu başarısızsa R altındaki kod reddedilir. |
 | G-16 | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` ve `Bash` dışındaki yazabilen araçlara (MCP sunucu araçları, eklenti araçları) hiçbir hook bakmaz. | Yok. |
 | G-17 | Yazdığı halde yazan komut sayılmayan `Bash` komutları: `git rm`, `git mv`, `git pull`, `git revert`, `git stash apply`, `curl -o` ve `--output`, `wget -O`, `tar -x`, `unzip`, `find -delete`, `sort -o` ve `>\|` yönlendirmesi. | Yok. |

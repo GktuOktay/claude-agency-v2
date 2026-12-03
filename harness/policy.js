@@ -338,6 +338,42 @@ function mainWorktree(dir, env) {
   return path.basename(common) === ".git" ? path.dirname(common) : dir;
 }
 
+// Spec 0022 (G-14), REQ-1..3: the anchor whose approvals/ counts. A main checkout is its own anchor (unchanged, REQ-7).
+// A linked worktree (its `.git` is a file) takes the main checkout named by `git rev-parse --git-common-dir`, but only when that
+// is a real main checkout (`.git` a directory, git-dir == common-dir) whose `git worktree list --porcelain` names the worktree;
+// every doubt throws (fail closed). The worktree's own approvals/ is never read.
+const isLinked = (dir) => { try { return fs.lstatSync(path.join(dir, ".git")).isFile(); } catch { return false; } };
+const realOf = (p) => fs.realpathSync(p);
+// L-1: a fake repository can list the worktree in its own worktrees/x/gitdir and vouch for itself. So when the harness's own main checkout
+// (`harnessDir/..`) is a real main checkout that lists this worktree, the anchor must be that checkout. (Installed project: the harness repo
+// does not list the product worktree, no independent reference exists; recorded in the README, known gap.)
+function anchorOf(dir, env, harnessDir) {
+  if (!hasGit(dir)) return dir;
+  if (!isLinked(dir)) return mainWorktree(dir, env);
+  const run = (cwd, args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000, env: env || process.env }).trim();
+  const listsMe = (root) => { const me = realOf(dir); return run(root, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree "))
+    .some((l) => { try { return realOf(l.slice(9)) === me; } catch { return false; } }); };
+  let ref = null;
+  if (harnessDir) {
+    const hroot = path.dirname(path.resolve(harnessDir));
+    if (hasGit(hroot) && !isLinked(hroot) && fs.lstatSync(path.join(hroot, ".git")).isDirectory() && listsMe(hroot)) ref = realOf(hroot);
+  }
+  const out = run(dir, ["rev-parse", "--git-common-dir"]);
+  if (!out) throw new Error("git lookup failed");
+  const common = path.resolve(dir, out);
+  if (path.basename(common) !== ".git") throw new Error("anchor is not a main checkout");
+  const anchor = path.dirname(common);
+  if (!fs.lstatSync(path.join(anchor, ".git")).isDirectory()) throw new Error("anchor is not a main checkout");
+  const gd = run(anchor, ["rev-parse", "--git-dir"]);
+  if (!gd || realOf(path.resolve(anchor, gd)) !== realOf(common)) throw new Error("anchor is not a main checkout");
+  const me = realOf(dir);
+  const listed = run(anchor, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree "))
+    .some((l) => { try { return realOf(l.slice(9)) === me; } catch { return false; } });
+  if (!listed) throw new Error("worktree not listed by the anchor");
+  if (ref && realOf(anchor) !== ref) throw new Error("anchor is not the harness's main checkout");
+  return anchor;
+}
+
 function context(event, opts) {
   event = event || {}; opts = opts || {};
   const env = opts.env || {};
@@ -359,7 +395,7 @@ function context(event, opts) {
   ctx.root = env.CLAUDE_PROJECT_DIR ? path.resolve(cwd, env.CLAUDE_PROJECT_DIR) : cwd;
   ctx.mainRoot = ctx.root;
   if (isDir(path.join(ctx.root, "specs"))) {                    // REQ-11: no git lookup without specs/
-    try { ctx.mainRoot = mainWorktree(ctx.root, env); } catch { ctx.rootLookupFailed = true; }
+    try { ctx.mainRoot = anchorOf(ctx.root, env, harnessDir); } catch { ctx.rootLookupFailed = true; }
   }
   ctx.approvalsDir = path.join(ctx.mainRoot, "approvals");
   // The CEO public key comes from the main worktree of the harness in use (REQ-13); looked up on first use, null when the lookup fails (REQ-14).
@@ -367,7 +403,7 @@ function context(event, opts) {
   Object.defineProperty(ctx, "pubkeyPath", { enumerable: true, configurable: true,
     get() {
       if (pub === undefined) {
-        try { pub = path.join(mainWorktree(path.dirname(harnessDir), env), "harness", "keys", "ceo.pub.pem"); } catch { pub = null; }
+        try { if (isLinked(path.dirname(harnessDir))) throw new Error("harness in a linked worktree"); pub = path.join(mainWorktree(path.dirname(harnessDir), env), "harness", "keys", "ceo.pub.pem"); } catch { pub = null; }   // spec 0022 REQ-2: a harness copy in a linked worktree is never a key source
       }
       return pub;
     },
@@ -388,6 +424,12 @@ function authority(root, approvalsDir, ctx) {
   if (ctx.specOverride) names = [ctx.specOverride];
   if (names.length !== 1) return { ok: false, count: names.length, why: "active spec count " + names.length };
   const spec = path.join(dir, names[0]);
+  if (ctx.mode !== "container") {                                // spec 0022 REQ-2, REQ-4 (host: the anchor's approvals/ is read)
+    try { if (fs.lstatSync(approvalsDir).isSymbolicLink()) return { ok: false, count: 1, why: "approvals/ is a symlink" }; } catch { /* missing: the verify below fails */ }
+    const anchor = path.dirname(approvalsDir);
+    let same = false; try { same = realOf(anchor) === realOf(root); } catch { /* unresolvable: not the same */ }
+    if (!same && !isDir(path.join(anchor, "specs", "active")) || !same && !fs.existsSync(path.join(anchor, "specs", "active", names[0]))) return { ok: false, count: 1, why: "spec is not active in the anchor" };
+  }
   const approval = require("./approval.js");
   let buf;
   try { buf = fs.readFileSync(spec); } catch { return { ok: false, count: 1, why: "spec not readable" }; }
@@ -446,7 +488,7 @@ function decide(req, ctx) {
     if (isRoot || isMain) {
       if (ctx.rootLookupFailed) return "imza doğrulanamadı (git araması başarısız)";
     } else {
-      try { approvalsDir = path.join(mainWorktree(c.root, ctx.env), "approvals"); } catch { return "imza doğrulanamadı (git araması başarısız)"; }
+      try { approvalsDir = path.join(anchorOf(c.root, ctx.env, ctx.harnessDir), "approvals"); } catch { return "imza doğrulanamadı (git araması başarısız)"; }
     }
     if (!ctx.pubkeyPath) return "imza doğrulanamadı (harness anahtarı bulunamadı)";
     const a = authority(c.root, approvalsDir, ctx);
@@ -490,7 +532,7 @@ function decide(req, ctx) {
     if (isRoot || isMain) {
       if (ctx.rootLookupFailed) return res("deny", "git lookup failed (fail closed): the main worktree of the workspace is unknown, so the signature of " + q + " cannot be checked", c);
     } else {                                                                              // nested root: the main worktree's approvals/
-      try { approvalsDir = path.join(mainWorktree(c.root, ctx.env), "approvals"); }
+      try { approvalsDir = path.join(anchorOf(c.root, ctx.env, ctx.harnessDir), "approvals"); }
       catch { return res("deny", "git lookup failed (fail closed): the main worktree of " + quote(c.root) + " is unknown", c); }
     }
     if (!ctx.pubkeyPath) return res("deny", "harness key lookup failed (fail closed): the main worktree of the harness is unknown, so the signature of " + q + " cannot be checked", c);

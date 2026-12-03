@@ -216,5 +216,112 @@ if [ "$rc" -ne 0 ] && [ "$bad" -eq 0 ]; then fail=$((fail+1)); echo "FAIL  AC-28
 if [ "$ok" -lt 26 ]; then fail=$((fail+1)); echo "FAIL  AC-28: too few cases ran ($ok)"; fi
 echo "ok    AC-28 desk paths: $ok cases, $bad failed"
 
+# --- spec 0022 T-1 (G-14): signature lookup from a linked worktree -------------------------------------------------------
+# One temp main repo with a harness copy, a signed active spec and linked worktrees; the gate runs as the host hook
+# (CLAUDE_PROJECT_DIR = the worktree) and company-run.sh runs against a stub `docker`. Records are signed with the throwaway key.
+G="$T/g14"; NODE=$(command -v node); mkdir -p "$G/stubbin"
+gg() { d=$1; shift; git -C "$d" -c user.email=t@t -c user.name=t -c commit.gpgsign=false "$@"; }
+mkrepo() {   # <dir>: repo with a harness copy (throwaway pub key), signed specs/active/0001.md, src/a.cs; approvals/ ignored
+  mkdir -p "$1/harness/bin" "$1/harness/keys" "$1/specs/active" "$1/specs/done" "$1/src"
+  cp "$HERE"/*.js "$HERE"/*.json "$1/harness/" 2>/dev/null; cp "$HERE/bin/company-run.sh" "$1/harness/bin/"
+  cp "$T/dkeys/ceo.pub.pem" "$1/harness/keys/"; printf 'approvals/\n' > "$1/.gitignore"; echo x > "$1/src/a.cs"
+  printf '%s\n' '# Spec 0001' '- Status: Draft' '- Unlocks: `src/**`' > "$1/specs/active/0001.md"
+  printf '%s\n' '# Spec 0000' '- Status: Draft' '- Unlocks: `src/**`' > "$1/specs/active/0000.md"
+  ( cd "$1" && for s in 0001 0000; do "$NODE" "$HERE/approval.js" sign "specs/active/$s.md" approvals "$T/dkeys/ceo.key.pem" </dev/null >/dev/null; done )
+  mv "$1/specs/active/0000.md" "$1/specs/done/0000.md"
+  gg "$1" init -q -b main; gg "$1" add -A; gg "$1" commit -q -m init
+}
+mkrepo "$G/main"
+for w in wt1 wt2 wt3 wt4a wt4b wt4c wt4d wt5a wt5b wt6 wt8; do gg "$G/main" worktree add -q -b "b-$w" "$G/$w" >/dev/null 2>&1; done
+# gate(harness-dir, project-dir, path-var): allow | ask | deny, the host hook on a Write of src/a.cs
+gate() {
+  ev=$(printf '{"tool_name":"Write","cwd":"%s","permission_mode":"default","tool_input":{"file_path":"%s/src/a.cs","content":"x"}}' "$2" "$2")
+  out=$(printf '%s' "$ev" | env -i PATH="${3:-$PATH}" HOME="$T/home" CLAUDE_PROJECT_DIR="$2" "$NODE" "$1/gate.js" --host 2>"$G/gate.err"); rc=$?
+  if [ "$rc" -eq 2 ]; then echo deny; elif printf '%s' "$out" | grep -q '"ask"'; then echo ask; else echo allow; fi
+}
+notallow() { if [ "$1" = allow ]; then echo allowed; else echo refused; fi; }
+GH="$G/main/harness"
+t "G-14 AC-1 linked worktree, spec signed in the anchor: host hook allows"            allow "$(gate "$GH" "$G/wt1")"
+echo extra >> "$G/wt2/specs/active/0001.md"
+t "G-14 AC-2 linked worktree, spec unsigned (bytes changed): host hook asks"          ask   "$(gate "$GH" "$G/wt2")"
+mkdir -p "$G/slowbin"; printf '#!/bin/sh\nsleep 3\nexec %s "$@"\n' "$(command -v git)" > "$G/slowbin/git"; chmod +x "$G/slowbin/git"
+t "G-14 AC-3 lookup slower than 2 s: refused"                                         refused "$(notallow "$(gate "$GH" "$G/wt1" "$G/slowbin:$PATH")")"
+t "G-14 AC-3 no git on PATH: refused"                                                 refused "$(notallow "$(gate "$GH" "$G/wt1" "/nonexistent")")"
+printf 'gitdir: /nonexistent/x\n' > "$G/wt3/.git"
+t "G-14 AC-3 broken .git file: refused"                                               refused "$(notallow "$(gate "$GH" "$G/wt3")")"
+# forged sources: a fake repository holding a copy of a REAL record (valid under the harness key) and the same spec
+mkdir -p "$G/fake/specs/active" "$G/fake/approvals"; cp "$G/main/specs/active/0001.md" "$G/fake/specs/active/"; cp "$G/main/approvals/"* "$G/fake/approvals/"
+gg "$G/fake" init -q -b main; gg "$G/fake" add -A; gg "$G/fake" -c core.excludesFile=/dev/null commit -q -m f
+gg "$G/fake" worktree add -q -b fw "$G/fakewt" >/dev/null 2>&1
+cp "$G/fakewt/.git" "$G/wt4a/.git"
+t "G-14 AC-4a .git file rewritten to a fake repository with a real record: unsigned"  refused "$(notallow "$(gate "$GH" "$G/wt4a")")"
+printf '%s\n' "$G/fake/.git" > "$G/main/.git/worktrees/wt4b/commondir"
+t "G-14 AC-4b commondir redirect to a fake repository: unsigned"                      refused "$(notallow "$(gate "$GH" "$G/wt4b")")"
+# L-1: the fake repository's own worktree record lists the real worktree, so the fake vouches for it; the harness's main checkout lists it too and differs
+gg "$G/main" worktree add -q -b b-wt4e "$G/wt4e" >/dev/null 2>&1
+gg "$G/fake" worktree add -q -b fw2 "$G/fakewt2" >/dev/null 2>&1
+printf '%s\n' "$G/wt4e/.git" > "$G/fake/.git/worktrees/fakewt2/gitdir"
+printf 'gitdir: %s\n' "$G/fake/.git/worktrees/fakewt2" > "$G/wt4e/.git"
+t "G-14 AC-4e fake anchor that lists the worktree, real record: unsigned"              refused "$(notallow "$(gate "$GH" "$G/wt4e")")"
+# F-2: each anchor check alone refuses (the other checks would pass)
+gg "$G/main" worktree add -q -b b-wt9a "$G/wt9a" >/dev/null 2>&1
+# 4f: common dir not named .git (known gap 3, fail closed). Git resolves a symlinked x.git to .git itself, so the basename check cannot be
+# isolated; this case (x.git a real copy) is refused by the basename and the git-dir checks together.
+cp -R "$G/main/.git" "$G/main/x.git"; printf '%s\n' "$G/main/x.git" > "$G/main/.git/worktrees/wt9a/commondir"
+t "G-14 AC-4f common dir not named .git: refused (known gap 3, fail closed)"          refused "$(notallow "$(gate "$GH" "$G/wt9a")")"
+rm -rf "$G/main/x.git"; printf '../..\n' > "$G/main/.git/worktrees/wt9a/commondir"
+t "G-14 AC-4f control: the same worktree with its real commondir: allowed"            allow "$(gate "$GH" "$G/wt9a")"
+# 4g: the anchor's .git is a symlink to a directory (not a directory itself); the other checks would pass
+mkrepo "$G/m2"; gg "$G/m2" worktree add -q -b b-wt9b "$G/wt9b" >/dev/null 2>&1
+mv "$G/m2/.git" "$G/m2.real"; ln -s "$G/m2.real" "$G/m2/.git"; printf '%s\n' "$G/m2/.git" > "$G/m2.real/worktrees/wt9b/commondir"
+t "G-14 AC-4g anchor .git is a symlink, not a directory: refused"                     refused "$(notallow "$(gate "$G/m2/harness" "$G/wt9b")")"
+mv "$G/main/approvals" "$G/main/approvals.real"; ln -s approvals.real "$G/main/approvals"
+t "G-14 AC-4c approvals/ in the anchor is a symlink: unsigned"                        refused "$(notallow "$(gate "$GH" "$G/wt1")")"
+rm "$G/main/approvals"; mv "$G/main/approvals.real" "$G/main/approvals"
+ln -s "$G/main/approvals" "$G/wt2/approvals"
+t "G-14 AC-4c approvals/ in the worktree is a symlink, spec unsigned: unsigned"       refused "$(notallow "$(gate "$GH" "$G/wt2")")"
+rm "$G/wt2/approvals"
+rm "$G/wt4d/specs/active/0001.md"; cp "$G/main/specs/done/0000.md" "$G/wt4d/specs/active/0000.md"
+t "G-14 AC-4d signed bytes of a done spec in the worktree's specs/active: unsigned"   refused "$(notallow "$(gate "$GH" "$G/wt4d")")"
+mkdir -p "$G/wt5a/approvals"; echo junk > "$G/wt5a/approvals/junk.json"
+t "G-14 AC-5 worktree with its own approvals/, spec signed in the anchor: allowed"    allow "$(gate "$GH" "$G/wt5a")"
+mkdir -p "$G/wt5b/approvals"; cp "$G/main/approvals/"* "$G/wt5b/approvals/"; echo extra >> "$G/wt5b/specs/active/0001.md"
+t "G-14 AC-5 worktree approvals/ with a copied record, spec changed: unsigned"        ask "$(gate "$GH" "$G/wt5b")"
+t "G-14 AC-6 gate run from the harness copy inside a linked worktree: refused"        refused "$(notallow "$(gate "$G/wt6/harness" "$G/wt6")")"
+# AC-7: installed project, harness repo apart from the product repo; only the product's main approvals/ counts
+mkrepo "$G/hmain"; rm -rf "$G/hmain/approvals"; mkrepo "$G/pmain"; gg "$G/pmain" worktree add -q -b pw "$G/pwt" >/dev/null 2>&1
+t "G-14 AC-7 installed project, product worktree, signed in product main: allowed"    allow "$(gate "$G/hmain/harness" "$G/pwt")"
+# company-run.sh against a stub docker: the mode, the approvals mount, no approvals/ in the worktree
+printf '#!/bin/sh\ncase "$1" in ps) echo company-proxy ;; run) echo "$*" >> "%s/docker.log" ;; esac\nexit 0\n' "$G" > "$G/stubbin/docker"; chmod +x "$G/stubbin/docker"
+printf 'CLAUDE_CODE_OAUTH_TOKEN=fake-test-token-not-a-credential\n' > "$G/agent.env"; chmod 600 "$G/agent.env"
+crun() { PATH="$G/stubbin:$PATH" COMPANY_TOKEN_FILE="$G/agent.env" COMPANY_NOTIFY=off sh "$G/main/harness/bin/company-run.sh" "$1" probe >/dev/null 2>"$G/crun.err"; grep -o 'mode=[a-z]*' "$G/crun.err" | head -n 1; }
+: > "$G/docker.log"
+t "G-14 company-run: signed linked worktree runs in build mode"                       mode=build "$(crun "$G/wt8")"
+t "G-14 company-run: approvals mounted from the anchor, read-only"                    1 "$(grep -c -- "-v $(cd "$G/main" && pwd -P)/approvals:/work/approvals:ro" "$G/docker.log")"
+t "G-14 AC-8 company-run twice: second run builds too"                                mode=build "$(crun "$G/wt8")"
+t "G-14 AC-8 company-run: no approvals/ in the linked worktree afterwards"            no "$(if [ -e "$G/wt8/approvals" ]; then echo yes; else echo no; fi)"
+# token file mode guard: 644 refused, 600 passes the guard
+cp "$G/agent.env" "$G/agent644.env"; chmod 644 "$G/agent644.env"
+cmode() { PATH="$G/stubbin:$PATH" COMPANY_TOKEN_FILE="$1" COMPANY_NOTIFY=off sh "$G/main/harness/bin/company-run.sh" "$G/wt8" probe >"$G/cmode.out" 2>&1; echo "rc=$?"; }
+t "0022 company-run: token file mode 644 exits non-zero"                               rc=1 "$(cmode "$G/agent644.env")"
+t "0022 company-run: token file mode 644 prints the mode message"                      1 "$(grep -c 'token file must be mode 600' "$G/cmode.out")"
+t "0022 company-run: token file mode 600 passes the guard"                             rc=0 "$(cmode "$G/agent.env")"
+t "0022 company-run: token file mode 600 reaches mode output"                          1 "$(grep -c '\[company-run\] mode=' "$G/cmode.out")"
+t "G-14 company-run: unsigned linked worktree gives plan mode"                      mode=plan "$(crun "$G/wt2")"
+cp -R "$G/wt1" "$G/notlisted"
+t "G-14 AC-6 company-run: workspace not listed by git worktree list gives plan"       mode=plan "$(crun "$G/notlisted")"
+crun6() { PATH="$G/stubbin:$PATH" COMPANY_TOKEN_FILE="$G/agent.env" COMPANY_NOTIFY=off sh "$G/wt6/harness/bin/company-run.sh" "$G/wt6" probe >/dev/null 2>"$G/crun.err"; grep -o 'mode=[a-z]*' "$G/crun.err" | head -n 1; }
+t "G-14 AC-6 company-run: script run from a harness copy in a linked worktree gives plan" mode=plan "$(crun6)"
+# L-3: a git slower than 2 s (it would answer correctly afterwards) must give plan, never build
+crunslow() { PATH="$G/slowbin:$G/stubbin:$PATH" COMPANY_TOKEN_FILE="$G/agent.env" COMPANY_NOTIFY=off sh "$G/main/harness/bin/company-run.sh" "$1" probe >/dev/null 2>"$G/crun.err"; grep -o 'mode=[a-z]*' "$G/crun.err" | head -n 1; }
+t "G-14 L-3 company-run: slow git on a signed linked worktree gives plan"             mode=plan "$(crunslow "$G/wt8")"
+# L-2: no trusted approvals (not listed): an empty directory is mounted over /work/approvals, never the planted one
+mkdir -p "$G/notlisted/approvals"; echo planted > "$G/notlisted/approvals/planted.json"; : > "$G/docker.log"
+crun "$G/notlisted" >/dev/null
+apmount=$(grep -o -- '-v [^ ]*:/work/approvals:ro' "$G/docker.log" | head -n 1 | sed 's/^-v //; s/:\/work\/approvals:ro$//')
+t "G-14 L-2 company-run: plan mode mounts an approvals directory read-only"           yes "$([ -n "$apmount" ] && echo yes || echo no)"
+t "G-14 L-2 company-run: that directory is not the workspace's approvals/"             yes "$([ "$apmount" != "$G/notlisted/approvals" ] && [ "$apmount" != "$(cd "$G/notlisted" && pwd -P)/approvals" ] && echo yes || echo no)"
+t "G-14 L-2 company-run: the empty mountpoint is removed afterwards"                    no "$([ -e "$apmount" ] && echo yes || echo no)"
+
 echo; if [ "$fail" -eq 0 ]; then echo "POLICY TESTS GREEN: $pass passed, 0 failed"; else echo "POLICY TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
