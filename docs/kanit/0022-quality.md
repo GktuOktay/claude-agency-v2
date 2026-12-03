@@ -54,3 +54,19 @@ Result: COMPLIANCE READY (0 NOT MET, 0 LAWYER REQUIRED). The security-reference 
 
 PASS WITH NOTES.
 Notes to carry: AC-10 wall time UNPROVEN (CEO measures on main after merge, host named in the record); S-1 no full check on head 3d2ff02 after the README change; audit N-1, N-2, N-3, N-5 documentation fixes; pre-existing AC-31 / desk.sh failures also red on main, so `CHECK FAILED` on this branch is expected and not delivery-blocking by itself, but the CEO should know that no `CHECK GREEN (full)` exists on this head or on main.
+
+## Addendum eaac012
+
+Scope: `git diff 3d2ff02 eaac012 --stat` (company-run.sh +3/-1, policy.sh +8/-1, qa.md, teslim.md, check.txt, quality.md) and the new qa.md sections (re-check 9ae02be, re-check 1542cc4).
+
+### Traceability delta
+- No new requirement. The token-file mode-600 guard (`company-run.sh:19-21`) existed before 0022; commit 9ae02be (Linux CI stat order) accidentally commented it out (S-01), 1542cc4 restored it. It is a regression of existing behavior, not new scope.
+- Mapping: regression guard under the existing company-run / portability AC (stat order for Linux CI). No new AC id is needed; the 4 new `harness/test/policy.sh` cases (644 refused with "must be mode 600", 600 accepted) are tests of that existing behavior. They are not orphan tests: they trace to the company-run token guard. Stating a new REQ is not recommended.
+- Evidence: QA re-check on 1542cc4 policy.sh 1479/0 (qa.md); CI green; AppSec PASS (S-01 closed, S-02 INFO macOS special bits); internal audit on eaac012 PASS WITH NOTES (CI run 47154815437 green on eaac012).
+- Breaks: (a) QA mutant check (delete the `[ "$perm" = 600 ]` line, expect the 644 cases to fail) NOT RUN, guard hook refused the worktree edit; so "the 644 cases fail without the check" is UNPROVEN by QA. The audit judged it a sound Type 2 ruling; I record it as UNPROVEN, not MET. Engineer RED/GREEN (1477/2 then 1479/0) is unverified by QA. (b) AC-10 wall time still UNPROVEN (unchanged). (c) Stale evidence: files changed after 3d2ff02 are company-run.sh and policy.sh; earlier evidence for them is replaced by the 1542cc4 re-check. The 3d2ff02 record's S-1 (no full check on head) still holds: no `CHECK GREEN (full)` exists on this head; check.txt only updated.
+
+### Compliance
+Unchanged: COMPLIANCE READY (0 NOT MET, 0 LAWYER REQUIRED). The diff touches no manifest, lock file or data handling (checked from the stat above); no new dependency, no personal data. Security reference: AppSec PASS on 1542cc4 is a pointer, not my verdict.
+
+### Verdict
+PASS WITH NOTES (unchanged). Notes: carry the 3d2ff02 notes; add the unproven mutant check (token-guard tests not shown to fail with the check removed) and S-02 INFO (macOS special bits) for the CEO's awareness.
