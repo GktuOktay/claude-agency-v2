@@ -2,7 +2,7 @@
 - Spec: `specs/active/NNNN-<name>.md` — criteria: AC-n, AC-m
 - Plan: `plans/NNNN-plan.md`
 - Related issue: closes #<n>
-- Base branch: `integration/NNNN-<name>` <!-- PRs bound for main need CEO approval -->
+- Base branch: task PR `integration/NNNN-<name>`; integration PR `dev`; promotion `test`, then `main`; hotfix `main` <!-- a PR with base main is merged only under CLAUDE.md rule 4 or with CEO approval -->
 
 ## What and why
 <!-- 2-3 sentences, business language. -->

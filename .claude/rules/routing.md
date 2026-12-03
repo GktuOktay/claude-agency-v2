@@ -35,7 +35,7 @@ Fix rounds: any fix commit re-runs the gates whose input it changed, and a repor
 
 Escalate when a gate finds a trust-boundary, data or security issue; never de-escalate to skip a finding. Unsure: take the lower lane and note the risk under Assumptions. Run the delivery chain once, at the end.
 
-**Every lane:** spec signed by the CEO before code (rule 1; lane 0 excepted) · merge of the delivery PR and other envelope actions: `CLAUDE.md` rule 4 · constitution rules 2-4 hold in every lane · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is a security hole · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty).
+**Every lane:** spec signed by the CEO before code (rule 1; lane 0 excepted) · delivery path feature -> `dev` -> `test` -> `main` (promotion PRs, hotfix and transition: delivery-management skill; merge into `main`: `CLAUDE.md` rule 4) and other envelope actions: `CLAUDE.md` rule 4 · constitution rules 2-4 hold in every lane · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is a security hole · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty).
 
 ## Models
 Smallest model that can do the job; override per call with the Agent `model` parameter.
