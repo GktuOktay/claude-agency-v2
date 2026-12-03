@@ -200,6 +200,8 @@ Bilinen boşluklar (spec 0016 §8):
 - `harness/bin/tt.js` dosyasını açan imzalı bir spec, taban dışı port davranışını değiştirebilir.
 - `local` kapı sonuçlarının kriptografik kimliği yoktur (yalnız izin listesi ve karar eşleşmesi).
 - Proje kapsamlı algılayıcı satırı yalnız `install-project.sh` çalıştırılmış depolarda görünür.
+- Guard'ın masa kuralları metin eşleştirmesidir ve kazayı durdurur; kararlı bir ajanı durdurmaz (CEO kararı, 2026-12-03: metin atlatmaları kovalanmaz). Bilinen atlatma biçimleri: dizgiden kurulan `require`/`import` (`require('./harness/bin/t' + 't.js')`); `$(which node)` gibi yorumlayıcı adını çalışma anında kuran komutlar; `find ... -exec node {} ...`; korunan dosyanın kopyasına giden sembolik bağ; `grep -r ~/.config` gibi durum klasörünü adlandırmadan üst klasörü tarayan komutlar; durum yolunu bir değişkende tutan komutlar (`D=~/.con; cat "${D}fig/tabtab/x"` biçimleri). `node -e`/`python -c` kodu ve betikten sonraki argümanlar değişken/glob denetiminden geçmez (kullanılabilirlik, final guard turu madde 4).
+- Kapı sonuçlarının asıl denetimi koddadır, guard'da değil: `harness/bin/tt.js` dışa açık `run()` çağrısında `hookUnit` seçeneğini yok sayar; kapı kimliği yalnız `harness/desk-hook.js` yüklenirken bir kez aldığı, dışa aktarılmayan çalıştırıcıyla kullanılır (`claimHook`). `require('./harness/bin/tt.js').run([...], { hookUnit: 'qa-engineer' })` kapı sonucu yazamaz (`harness/test/fixtures/desk/tabtab.test.js`, "item 3"). Kalan boşluklar: aynı süreçte sahte bir modül kaydı kurup `claimHook` çağıran kod, kanca modülünün `handle` işlevini sahte bir yükle çağıran kod ve kapı belirteç dosyasını doğrudan okuyan kod (yukarıdaki aynı-kullanıcı boşluğuyla aynı sınıf).
 
 ## Bilinen sınırlar
 

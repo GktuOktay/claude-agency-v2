@@ -377,8 +377,28 @@ function floorTests() {
   const files = ['harness/bin/tt.js', 'harness/bin/desk/common.js', 'harness/bin/desk/local.js'];
   const pat = sh('grep', ['-nE', 'sk-ant|AKIA|ghp_|BEGIN .*PRIVATE|xox\\[|github_pat|spec-critic|quality-office|hook:'].concat(files.map((f) => path.join(REPO, f))));
   t('AC-19 pattern list and identity names outside desk-floor.js = 0', pat.status === 1, pat.stdout);
-  const del = sh('sh', ['-c', `git -C "${REPO}" cat-file -e 957cc83 2>/dev/null && git -C "${REPO}" diff 957cc83 -- harness/approval.js | grep -c '^-[^-]'`]);
-  t('PB-1 approval.js diff only adds (no removed line)', del.stdout.trim() === '0', del.stdout);
+  // PB-1 base: first resolvable of merge-base(HEAD, origin/main), merge-base(HEAD, main), 957cc83.
+  // A shallow checkout (CI default) lacks them: deepen once, then retry. Unresolved base = FAIL, never a pass.
+  const git = (a) => sh('git', ['-C', REPO].concat(a));
+  const resolveBase = () => {
+    for (const r of ['origin/main', 'main']) {
+      const m = git(['merge-base', 'HEAD', r]);
+      if (m.status === 0 && m.stdout.trim()) return m.stdout.trim();
+    }
+    const c = git(['rev-parse', '--verify', '--quiet', '957cc83^{commit}']);
+    return c.status === 0 && c.stdout.trim() ? c.stdout.trim() : '';
+  };
+  let base = resolveBase();
+  if (!base && git(['rev-parse', '--is-shallow-repository']).stdout.trim() === 'true') {
+    git(['fetch', '--quiet', '--no-tags', '--unshallow', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+    base = resolveBase();
+  }
+  if (!base) {
+    t('PB-1 approval.js diff only adds (no removed line)', false, 'base commit unresolvable (shallow clone or missing origin/main); needs fetch-depth: 0');
+  } else {
+    const del = sh('sh', ['-c', `git -C "${REPO}" diff ${base} -- harness/approval.js | grep -c '^-[^-]'`]);
+    t('PB-1 approval.js diff only adds (no removed line)', del.stdout.trim() === '0', `base ${base}: ${del.stdout}`);
+  }
 }
 
 (async () => {

@@ -92,7 +92,8 @@ function digest(ctx, adapter) {
   return lines.join('\n');
 }
 
-function exec(argv, opts) {
+// hookUnit is a parameter, never read from opts: only the hook's claimed runner passes it (final guard round, item 3).
+function exec(argv, opts, hookUnit) {
   const p = C.parseArgv(argv);
   if (p.forbidden) return { code: 2, out: 'usage: ' + p.forbidden + ' is not accepted; identity comes from the harness' };
   if (!p.op) return { code: 2, out: 'ERR unknown_op -' };
@@ -107,7 +108,7 @@ function exec(argv, opts) {
 
   const ctx = buildCtx(opts.cwd || process.cwd(), opts);
   const adapter = pickAdapter(ctx, opts);
-  const id = FL.chooseIdentity({ hookUnit: opts.hookUnit || null, op });
+  const id = FL.chooseIdentity({ hookUnit: hookUnit || null, op });
 
   if (isWrite && !FL.roleAllowed(id.role, op)) return err('agent_not_allowed');
 
@@ -162,13 +163,30 @@ function exec(argv, opts) {
   }
 }
 
-function run(argv, opts) {
+function guarded(argv, opts, hookUnit) {
   opts = opts || {};
-  try { return exec(argv, opts); } catch (e) {
+  try { return exec(argv, opts, hookUnit); } catch (e) {
     if (e instanceof C.DeskError) return err(e.code, e.key);
     if (e instanceof C.Unreachable) return err('unreachable');
     return err('maintenance', 'internal');
   }
+}
+
+// The public entry: the caller never chooses the identity; opts.hookUnit is ignored (the default identity applies).
+function run(argv, opts) { return guarded(argv, opts, null); }
+
+// The gate identity is reachable only from the SubagentStop hook (harness/desk-hook.js). The hook claims a private runner
+// once per process, while it is still loading, by handing over its own module record; any other caller gets null. This
+// closes the public API path; in-process code that forges a module record, reads a token file or calls the hook with a
+// forged payload is a known gap (harness/README.md, Bilinen boşluklar).
+const HOOK_FILE = path.join(HARNESS, 'desk-hook.js');
+let hookClaimed = false;
+function claimHook(mod) {
+  if (hookClaimed) return null;
+  let real; try { real = fs.realpathSync(HOOK_FILE); } catch (e) { return null; }
+  if (!mod || typeof mod !== 'object' || mod.loaded !== false || mod.filename !== real || require.cache[real] !== mod) return null;
+  hookClaimed = true;
+  return (argv, opts) => guarded(argv, opts, opts && typeof opts.hookUnit === 'string' ? opts.hookUnit : null);
 }
 
 if (require.main === module) {
@@ -177,4 +195,4 @@ if (require.main === module) {
   process.exitCode = r.code;
 }
 
-module.exports = { run };
+module.exports = { run, claimHook };

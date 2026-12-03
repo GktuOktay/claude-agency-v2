@@ -68,14 +68,26 @@ const spawnA = (args, o) => new Promise((res) => {
   c.on('close', (code) => { OUTLOG.push(out, err); res({ code, out: out.replace(/\n$/, ''), err, ms: Date.now() - t0 }); });
 });
 const ttA = (args, o) => spawnA([path.join(REPO, 'harness/bin/tt.js')].concat(args), o);
-// Hook entry: the unit identity comes from the module option, as the real hook passes it.
+// Public module entry with a caller-chosen hookUnit: the port must ignore it (item 3, final guard round).
 const DRIVER = path.join(T, 'driver.js');
 fs.writeFileSync(DRIVER, "const r = require(process.argv[2]).run(JSON.parse(process.argv[3]), { hookUnit: process.argv[4] });\nconsole.log(r.code + '|' + r.out);\n");
-const hookA = async (unit, args) => {
+const pubA = async (unit, args) => {
   const r = await spawnA([DRIVER, path.join(REPO, 'harness/bin/tt.js'), JSON.stringify(args), unit]);
   const i = r.out.indexOf('|');
   return { code: Number(r.out.slice(0, i)), out: r.out.slice(i + 1), err: r.err };
 };
+// Hook entry: the real SubagentStop hook module with a payload; the unit identity comes from agent_type.
+let hookN = 0;
+const hookA = async (unit, line, verdict) => {
+  hookN++;
+  const payload = { cwd: PROJ, agent_type: unit, session_id: 'h' + hookN, agent_id: 'a' + hookN, last_assistant_message: (verdict ? 'Verdict: ' + verdict + '\n\n' : '') + 'DESK\n' + line };
+  const h = await spawnA([HOOKDRV, path.join(REPO, 'harness/desk-hook.js'), JSON.stringify(payload)]);
+  let s = {}; try { s = JSON.parse(h.out).s || {}; } catch (e) { /* below */ }
+  return { s: { applied: s.applied || [], rejected: s.rejected || [] }, out: h.out, err: h.err };
+};
+// Claim of the hook runner: from a module that is not the hook, and a second claim after the hook loaded.
+const CLAIMDRV = path.join(T, 'claimdriver.js');
+fs.writeFileSync(CLAIMDRV, "const tt = require(process.argv[2]); const a = tt.claimHook(module);\nrequire(process.argv[3]); const hm = require.cache[require.resolve(process.argv[3])];\nconst b = tt.claimHook(hm);\nconsole.log(JSON.stringify({ a: a === null, b: b === null, keys: Object.keys(tt).sort().join(',') }));\n");
 // The terminal answer is injected as a module option (ttyOpen), never through the environment (appsec S-01).
 const TTYDRV = path.join(T, 'ttydriver.js');
 fs.writeFileSync(TTYDRV, "const fs = require('fs'); const f = process.argv[4];\nconst r = require(process.argv[2]).run(JSON.parse(process.argv[3]), { ttyOpen: () => ({ r: fs.openSync(f, 'r'), w: fs.openSync('/dev/null', 'w') }) });\nconsole.log(r.code + '|' + r.out);\n");
@@ -245,15 +257,25 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
       const r = await ttA([op, 'spec-0001']);
       t('AC-16 CLI write of ' + op + ': ERR agent_not_allowed, exit 4', r.code === 4 && r.out === 'ERR agent_not_allowed -', r.out);
     }
-    const hs = await hookA('ops-steward', ['record_gate_result', 'spec-0001']);
-    t('AC-16 ops-steward hook identity cannot send record_gate_result (exit 4)', hs.code === 4 && hs.out === 'ERR agent_not_allowed -', hs.out);
+    const hs = await hookA('ops-steward', 'record_gate_result spec-0001 pass', 'pass');
+    t('AC-16 ops-steward through the hook cannot send record_gate_result (refused)', hs.s.applied.length === 0 && hs.s.rejected.join() === 'op_not_allowed', hs.out + hs.err);
+    // item 3: the public module entry ignores a caller-chosen hookUnit; only the hook reaches the gate identity
+    for (const [u, a] of [['qa-engineer', ['record_gate_result', 'spec-0001', '--verdict', 'pass']], ['appsec', ['close_finding', 'F-1']]]) {
+      const pr = await pubA(u, a);
+      t('item 3 require(tt.js).run(' + a[0] + ', {hookUnit: ' + u + '}): ERR agent_not_allowed, exit 4', pr.code === 4 && pr.out === 'ERR agent_not_allowed -', pr.code + ' ' + pr.out + pr.err);
+    }
     t('AC-16 refused locally: nothing sent', reqs() === n0, reqs() - n0);
-    const g = await hookA('qa-engineer', ['record_gate_result', 'spec-0001', '--result', 'pass']);
-    t('AC-16 gate unit hook: record_gate_result sent with the gate identity', g.code === 0 && last().tool === 'record_gate_result' && last().role === 'agency-gate', g.out + ' ' + last().role);
-    const gi = await hookA('qa-engineer', ['create_issue', 'by a gate unit']);
-    t('AC-16 gate unit hook: any other write uses the default identity', gi.code === 0 && last().tool === 'create_issue' && last().role === 'claude-code', gi.out + ' ' + last().role);
-    const cf = await hookA('appsec', ['close_finding', 'F-1']);
-    t('AC-16 appsec hook close_finding: gate identity', cf.code === 0 && last().role === 'agency-gate', cf.out);
+    const cl = await spawnA([CLAIMDRV, path.join(REPO, 'harness/bin/tt.js'), path.join(REPO, 'harness/desk-hook.js')]);
+    let cj = {}; try { cj = JSON.parse(cl.out); } catch (e) { /* below */ }
+    t('item 3 claimHook from a module that is not the hook: null', cj.a === true, cl.out + cl.err);
+    t('item 3 claimHook a second time after the hook loaded: null', cj.b === true, cl.out + cl.err);
+    t('item 3 tt.js exports only run and claimHook (no identity-taking entry)', cj.keys === 'claimHook,run', cl.out);
+    const g = await hookA('qa-engineer', 'record_gate_result spec-0001 pass', 'pass');
+    t('AC-16 gate unit hook: record_gate_result sent with the gate identity', g.s.applied.join() === 'record_gate_result' && last().tool === 'record_gate_result' && last().role === 'agency-gate', g.out + ' ' + last().role);
+    const gi = await hookA('qa-engineer', 'create_issue "by a gate unit"');
+    t('AC-16 gate unit hook: any other write uses the default identity', gi.s.applied.join() === 'create_issue' && last().tool === 'create_issue' && last().role === 'claude-code', gi.out + ' ' + last().role);
+    const cf = await hookA('appsec', 'close_finding F-1');
+    t('AC-16 appsec hook close_finding: gate identity', cf.s.applied.join() === 'close_finding' && last().tool === 'close_finding' && last().role === 'agency-gate', cf.out);
     const si = await ttA(['comment', 'DEM-1', '--body', 'hi']);
     t('AC-16 steward write: default identity', si.code === 0 && last().tool === 'comment' && last().role === 'claude-code', si.out);
   }
@@ -261,8 +283,10 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     clearQueue();
     fs.renameSync(tokFile('agency-gate'), tokFile('agency-gate') + '.off');
     const n0 = reqs();
-    const g = await hookA('qa-engineer', ['record_gate_result', 'spec-0001', '--result', 'pass']);
-    t('AC-16 missing gate token: exit 3, one line "queued q=<n> reason=gate-identity-missing"', g.code === 3 && /^record_gate_result queued q=[0-9]+ reason=gate-identity-missing$/.test(g.out), g.code + ' ' + g.out + g.err);
+    const g = await hookA('qa-engineer', 'record_gate_result spec-0001 pass', 'pass');
+    let qe = {}; try { qe = JSON.parse(fs.readFileSync(path.join(CACHE, 'queue', queueFiles()[0]), 'utf8')); } catch (e) { /* below */ }
+    const hlog = (() => { try { return fs.readFileSync(path.join(CACHE, 'hook.log'), 'utf8').trim().split('\n').pop(); } catch (e) { return ''; } })();
+    t('AC-16 missing gate token: the hook queues it (status queued), as the gate identity', g.s.applied.join() === 'record_gate_result' && hlog === 'record_gate_result spec-0001 queued' && qe.op === 'record_gate_result' && qe.tokenRole === 'agency-gate', g.out + ' ' + hlog + ' ' + qe.tokenRole);
     t('AC-16 missing gate token: nothing sent, exactly one entry queued', reqs() === n0 && queueFiles().length === 1, reqs() - n0);
     const f1 = await ttA(['flush']);
     t('AC-16 flush while the gate token is still missing keeps the entry', f1.out.startsWith('flush sent=0 kept=1') && queueFiles().length === 1, f1.out);

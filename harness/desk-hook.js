@@ -11,6 +11,8 @@ const path = require('path');
 const C = require('./bin/desk/common.js');
 const FL = require('./desk-floor.js');
 const CFG = require('./bin/agency-config.js');
+// The port's identity-taking runner, claimed once while this module loads; never exported (final guard round, item 3).
+const HOOK_RUN = require('./bin/tt.js').claimHook(module) || (() => ({ code: 1, out: 'ERR maintenance -' }));
 
 const HARNESS = __dirname;
 const ROOT = path.resolve(HARNESS, '..');
@@ -171,7 +173,7 @@ function handle(payload, opts) {
   opts = opts || {};
   const sum = { applied: [], rejected: [], unsent: [] };
   try {
-    const run = opts.run || require('./bin/tt.js').run;
+    const run = opts.run || HOOK_RUN;
     const deadline = opts.deadlineMs === undefined ? 2000 : opts.deadlineMs;
     const projectsRoot = opts.projectsRoot || path.join(os.homedir(), '.claude', 'projects');
     const uid = typeof process.getuid === 'function' ? process.getuid() : 0;
