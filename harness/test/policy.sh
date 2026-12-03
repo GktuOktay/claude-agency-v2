@@ -300,7 +300,14 @@ t "G-14 company-run: signed linked worktree runs in build mode"                 
 t "G-14 company-run: approvals mounted from the anchor, read-only"                    1 "$(grep -c -- "-v $(cd "$G/main" && pwd -P)/approvals:/work/approvals:ro" "$G/docker.log")"
 t "G-14 AC-8 company-run twice: second run builds too"                                mode=build "$(crun "$G/wt8")"
 t "G-14 AC-8 company-run: no approvals/ in the linked worktree afterwards"            no "$(if [ -e "$G/wt8/approvals" ]; then echo yes; else echo no; fi)"
-t "G-14 company-run: unsigned linked worktree gives plan mode"                        mode=plan "$(crun "$G/wt2")"
+# token file mode guard: 644 refused, 600 passes the guard
+cp "$G/agent.env" "$G/agent644.env"; chmod 644 "$G/agent644.env"
+cmode() { PATH="$G/stubbin:$PATH" COMPANY_TOKEN_FILE="$1" COMPANY_NOTIFY=off sh "$G/main/harness/bin/company-run.sh" "$G/wt8" probe >"$G/cmode.out" 2>&1; echo "rc=$?"; }
+t "0022 company-run: token file mode 644 exits non-zero"                               rc=1 "$(cmode "$G/agent644.env")"
+t "0022 company-run: token file mode 644 prints the mode message"                      1 "$(grep -c 'token file must be mode 600' "$G/cmode.out")"
+t "0022 company-run: token file mode 600 passes the guard"                             rc=0 "$(cmode "$G/agent.env")"
+t "0022 company-run: token file mode 600 reaches mode output"                          1 "$(grep -c '\[company-run\] mode=' "$G/cmode.out")"
+t "G-14 company-run: unsigned linked worktree gives plan mode"                      mode=plan "$(crun "$G/wt2")"
 cp -R "$G/wt1" "$G/notlisted"
 t "G-14 AC-6 company-run: workspace not listed by git worktree list gives plan"       mode=plan "$(crun "$G/notlisted")"
 crun6() { PATH="$G/stubbin:$PATH" COMPANY_TOKEN_FILE="$G/agent.env" COMPANY_NOTIFY=off sh "$G/wt6/harness/bin/company-run.sh" "$G/wt6" probe >/dev/null 2>"$G/crun.err"; grep -o 'mode=[a-z]*' "$G/crun.err" | head -n 1; }
