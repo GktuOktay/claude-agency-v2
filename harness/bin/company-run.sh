@@ -18,14 +18,37 @@ MODEL="${COMPANY_MODEL:-haiku}"
 [ -f "$ENVF" ] || { echo "missing $ENVF: create the agent token file first (see harness/README.md)"; exit 1; }
 perm=$(stat -f %Lp "$ENVF" 2>/dev/null || stat -c %a "$ENVF"); [ "$perm" = 600 ] || { echo "token file must be mode 600 (is $perm)"; exit 1; }
 docker ps --format '{{.Names}}' | grep -qx company-proxy || { echo "proxy not running: harness/bin/proxy-up.sh"; exit 1; }
-mkdir -p "$WS/approvals" "$WS/specs/active" "$WS/docs"
+mkdir -p "$WS/specs/active" "$WS/docs"
+
+# Spec 0022 (G-14): which approvals/ counts. A plain workspace: its own, as before. A linked git worktree ($WS/.git is a file): only the
+# approvals/ of the main checkout $REPO, resolved on the host (never through $WS/.git), and only if $REPO is a main checkout, $WS is listed
+# by `git -C $REPO worktree list --porcelain`, and that approvals/ is a real directory. Anything else: no approvals, PLAN mode.
+# $WS/approvals is never created or mounted for a linked worktree.
+LINKED=no; [ -f "$WS/.git" ] && LINKED=yes
+APPR=""
+if [ "$LINKED" = yes ]; then
+  gd=$(git -C "$REPO" rev-parse --git-dir 2>/dev/null) || gd=""
+  gc=$(git -C "$REPO" rev-parse --git-common-dir 2>/dev/null) || gc=""
+  WSP=$(cd "$WS" && pwd -P)
+  if [ -d "$REPO/.git" ] && [ ! -L "$REPO/.git" ] && [ -n "$gd" ] && [ "$gd" = "$gc" ] \
+     && git -C "$REPO" worktree list --porcelain 2>/dev/null | grep -qxF "worktree $WSP" \
+     && [ -d "$REPO/approvals" ] && [ ! -L "$REPO/approvals" ]; then
+    APPR="$(cd "$REPO" && pwd -P)/approvals"
+  fi
+else
+  mkdir -p "$WS/approvals"; APPR="$WS/approvals"
+fi
 
 # Which mode? Exactly one active spec with a valid CEO signature -> build.
 n=$(ls "$WS/specs/active"/*.md 2>/dev/null | wc -l | tr -d ' ')
 MODE=plan
-if [ "$n" = 1 ]; then
+if [ "$n" = 1 ] && [ -n "$APPR" ]; then
   spec=$(cd "$WS" && ls specs/active/*.md)
-  if (cd "$WS" && node "$HERE/approval.js" verify "$spec" approvals "$PUB" >/dev/null 2>&1); then MODE=build; fi
+  active_ok=yes
+  if [ "$LINKED" = yes ]; then   # REQ-4: the same file name must be active in the anchor
+    [ -f "$REPO/$spec" ] || active_ok=no
+  fi
+  if [ "$active_ok" = yes ] && (cd "$WS" && node "$HERE/approval.js" verify "$spec" "$APPR" "$PUB" >/dev/null 2>&1); then MODE=build; fi
 fi
 echo "[company-run] mode=$MODE active_specs=$n workspace=$WS" >&2
 
@@ -34,6 +57,7 @@ if [ "$MODE" = build ]; then
 else
   WSMOUNT="-v $WS:/work:ro -v $WS/specs:/work/specs:rw -v $WS/docs:/work/docs:rw"
 fi
+APPRMOUNT=""; [ -n "$APPR" ] && APPRMOUNT="-v $APPR:/work/approvals:ro"
 AGENTFLAG=""; [ -n "$AGENT" ] && AGENTFLAG="--agent $AGENT"
 CLAUDE_DIR=""
 # The company's agents and skills are mounted read-only so the agent cannot rewrite its own playbooks (SOP-03).
@@ -50,7 +74,7 @@ docker run --rm --network company-int --read-only --cap-drop ALL --security-opt 
   -e HTTPS_PROXY=http://company-proxy:3128 -e HTTP_PROXY=http://company-proxy:3128 \
   -e DISABLE_TELEMETRY=1 -e DISABLE_AUTOUPDATER=1 -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
   --env-file "$ENVF" \
-  $WSMOUNT -v "$WS/approvals":/work/approvals:ro \
+  $WSMOUNT $APPRMOUNT \
   -v "$HERE":/harness:ro $CLAUDE_DIR -w /work \
   "$IMAGE" claude -p "$TASK" --model "$MODEL" --max-turns "${COMPANY_MAX_TURNS:-12}" \
   --settings /harness/container-settings.json --permission-mode acceptEdits $AGENTFLAG || rc=$?
