@@ -95,7 +95,7 @@ t "check runs lint-rules.sh" yes "$(if grep -q 'test/lint-rules\.sh' "$CHK"; the
 for v in '`harness/test/{a,b}.sh`' '`templates/[ab].md`' '`!templates/x.md`' '`../x`' '`/abs/x`' '`~/x`' '`$X/y`' '`templates/a**`' '`./templates/x.md`' '`templates/x.md`, , `evals/y.md`'; do
   fresh; unlocks "$v"; neg "AC-6 active spec, invalid header $v" unlocks-header
 done
-fresh; printf '%s\n' '# Spec' '- Unlocks: `templates/x.md`' '- Unlocks: `evals/y.md`' '' '## 1. Intent' 'x' > "$C/specs/active/9998-twice.md"
+fresh; printf '%s\n' '# Spec' '- Unlocks: `templates/x.md`' '- Unlocks: `evals/y.md`' '' '## 1. Intent' 'x' > "$C/specs/active/0002-twice.md"
 neg "AC-6 active spec, Unlocks: twice" unlocks-header
 fresh; unlocks '`templates/x.md`, `evals/**`'; lint "$C"
 t "AC-6 active spec, valid product-config globs: exit 0" 0 "$rc"
@@ -432,6 +432,66 @@ fresh; withcfg; sed '/^profile: /d' "$C/.agency/project.yml" > "$T/p.tmp" && pri
 neg "0016 AC-27 lane 2 above lanes.max 1" lane-block
 fresh; tier "Lane 3"; lint "$C"
 t "0016 AC-27 no project config: no lane is blocked" 0 "$rc"
+
+# --- spec 0018 ---
+# sp <dir> <file> [tier] [summary-lines] [packets-row]: writes a spec into $C/<dir>; tier default "quick"
+sp() {
+  mkdir -p "$C/$1"; _f="$C/$1/$2"
+  { printf '%s\n' '# Spec 0099: x' '- Status: Draft' "- Tier: ${3:-quick}" '- Unlocks: `evals/y.md`' ''
+    printf '%s\n' '## Summary'; _i=0; while [ "$_i" -lt "${4:-3}" ]; do printf 'line %s\n' "$_i"; _i=$((_i+1)); done
+    printf '\n%s\n' '## Work packets'
+    printf '%s\n' '| Task | Read | Files touched | Unit |' '|---|---|---|---|' "${5:-| T-1 | CB-1 | a.md | eng |}"
+    printf '\n%s\n' '## Intent' 'x'; } > "$_f"
+}
+pad() { # pad <file> <bytes>: pads with comment lines to exactly <bytes>
+  _n=$(wc -c < "$1" | tr -d ' '); _need=$(( $2 - _n ))
+  while [ "$_need" -gt 0 ]; do
+    if [ "$_need" -gt 61 ]; then _l=60; else _l=$((_need-1)); fi
+    [ "$_l" -lt 1 ] && _l=1
+    printf '%*s\n' "$_l" '' | tr ' ' 'x' >> "$1"; _need=$(( $2 - $(wc -c < "$1" | tr -d ' ') ))
+  done
+}
+rep() { # rep <file> <sed expr>
+  sed "$2" "$1" > "$T/r.tmp" && cp "$T/r.tmp" "$1"
+}
+ruleout() { # no spec-* line fails
+  t "$1" 0 "$(grep -c '^FAIL  spec-\|^WARN  spec-' "$T/out")"
+}
+fresh; sp specs/active 0099-ok.md; lint "$C"
+t "0018 valid spec: exit 0" 0 "$rc"
+for r in spec-size spec-summary spec-packets spec-template; do t "0018 baseline ok $r" yes "$(has "^ok    $r")"; done
+fresh; sp specs/active 0099-big.md; pad "$C/specs/active/0099-big.md" 25601; neg "0018 CB-3 oversize active" spec-size
+fresh; sp specs/active 0099-big.md; pad "$C/specs/active/0099-big.md" 25600; lint "$C"; t "0018 CB-3 exactly 25600 passes" 0 "$rc"
+fresh; sp specs/draft 0099-big.md; pad "$C/specs/draft/0099-big.md" 25601; lint "$C"
+t "0018 CB-3 oversize draft: exit 0" 0 "$rc"; t "0018 CB-3 oversize draft: WARN  spec-size" yes "$(has '^WARN  spec-size')"
+fresh; sp specs/active 0099-big.md; rep "$C/specs/active/0099-big.md" 's/^- Status: Draft/- Status: Draft\n- Size exception: CEO 2026-12-02/'; pad "$C/specs/active/0099-big.md" 25601; lint "$C"
+t "0018 CB-3 size exception passes" 0 "$rc"
+fresh; sp specs/active 0099-big.md "Lane 1"; pad "$C/specs/active/0099-big.md" 25601; neg "0018 CB-3 oversize lane-1 still fails" spec-size
+fresh; sp specs/active 0099-x.md quick 3; rep "$C/specs/active/0099-x.md" '/^## Summary$/d'; neg "0018 CB-4 no Summary" spec-summary
+fresh; sp specs/active 0099-x.md; { printf '%s\n' '## Intent' 'x'; cat "$C/specs/active/0099-x.md"; } > "$T/s.tmp"; head -n 4 "$C/specs/active/0099-x.md" > "$T/h.tmp"; { cat "$T/h.tmp"; printf '%s\n' '' '## Intent' 'x'; sed -n '5,$p' "$C/specs/active/0099-x.md"; } > "$C/specs/active/0099-x.md.n"; mv "$C/specs/active/0099-x.md.n" "$C/specs/active/0099-x.md"
+neg "0018 CB-4 Summary not first" spec-summary
+fresh; sp specs/active 0099-x.md quick 41; neg "0018 CB-4 41 lines" spec-summary
+fresh; sp specs/active 0099-x.md quick 40; lint "$C"; t "0018 CB-4 40 lines pass" 0 "$rc"
+fresh; sp specs/active 0099-x.md quick 0; neg "0018 CB-4 empty Summary" spec-summary
+fresh; sp specs/active 0099-x.md quick 0; rep "$C/specs/active/0099-x.md" 's/^## Summary$/## Summary\n```\nfenced\n```/'; neg "0018 CB-4 only inside a fence" spec-summary
+fresh; sp specs/active 0099-x.md quick 0; rep "$C/specs/active/0099-x.md" 's/^## Summary$/## Summary\n<!-- only a comment -->/'; neg "0018 CB-4 only inside a comment" spec-summary
+fresh; sp specs/active 0099-x.md "Lane 1" 3; rep "$C/specs/active/0099-x.md" '/^## Summary$/,/^## Work packets$/{/^## Work packets$/!d;}'; rep "$C/specs/active/0099-x.md" '/^## Work packets$/,/^## Intent$/{/^## Intent$/!d;}'; lint "$C"
+t "0018 CB-4/5 lane-1 without Summary and table passes" 0 "$rc"
+fresh; sp specs/active 0099-x.md; rep "$C/specs/active/0099-x.md" 's/^## Work packets$/## Other/'; neg "0018 CB-5 no section" spec-packets
+fresh; sp specs/active 0099-x.md; rep "$C/specs/active/0099-x.md" 's/Files touched/Paths/'; neg "0018 CB-5 no Files as cell 3" spec-packets
+fresh; sp specs/active 0099-x.md; rep "$C/specs/active/0099-x.md" 's/^| Task | Read | Files touched | Unit |$/| Read | Task | Files touched | Unit |/'; neg "0018 CB-5 wrong column order" spec-packets
+fresh; sp specs/active 0099-x.md quick 3 "| <task> | <ids> | <paths> |"; neg "0018 CB-5 placeholder row" spec-packets
+fresh; sp specs/active 0099-x.md; rep "$C/specs/active/0099-x.md" '/^| T-1 /d'; neg "0018 CB-5 header only" spec-packets
+fresh; sp specs/active 0099-x.md; rep "$C/specs/active/0099-x.md" 's/^| Task | Read/```\n| Task | Read/; s/^| T-1 .*$/&\n```/'; neg "0018 CB-5 table only in a fence" spec-packets
+fresh; sp specs/active 0099-x.md quick 3 "| T-1 | CB-1 | a.md | eng | extra |"; lint "$C"; t "0018 CB-5 extra column passes" 0 "$rc"
+fresh; sp specs/active 0005-x.md quick 0 "| <t> | <r> | <f> |"; pad "$C/specs/active/0005-x.md" 30000; sp specs/active 0017-x.md quick 0 "| <t> | <r> | <f> |"; pad "$C/specs/active/0017-x.md" 30000
+sp specs/done 0099-x.md quick 0; pad "$C/specs/done/0099-x.md" 30000; sp specs/active notes.md quick 0; pad "$C/specs/active/notes.md" 30000; lint "$C"
+t "0018 CB-6 grandfathered and unnumbered: exit 0" 0 "$rc"; ruleout "0018 CB-6 no spec-* line"
+fresh; sp specs/active 0018-x.md quick 0; neg "0018 CB-6 0018 is checked" spec-summary
+fresh; rep "$C/templates/spec-hizli.md" 's/^## Work packets$/## Packets/'; neg "0018 CB-7 hizli lacks Work packets" spec-template
+fresh; rep "$C/templates/spec-tam.md" 's/^## Summary$/## Brief/'; neg "0018 CB-7 tam lacks Summary" spec-template
+fresh; rep "$C/templates/spec-tam.md" 's/Files touched/Paths/'; neg "0018 CB-7 header cell renamed" spec-template
+fresh; lint "$C"; for r in spec-size spec-summary spec-packets spec-template; do t "0018 PB-1 real tree ok $r" yes "$(has "^ok    $r")"; done
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
