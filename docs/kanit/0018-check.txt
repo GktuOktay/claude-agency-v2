@@ -1,0 +1,5 @@
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only :: 
+FAIL  desk port core tests (desk.sh) (expected rc=0, got rc=1)
+FAIL  AC-31 diff vs main: new hook events are SessionStart and SubagentStop only :: 
+CHECK FAILED
+rc=1

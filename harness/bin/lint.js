@@ -457,6 +457,99 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
   else ok("texts-0004: harness/README.md names G-1..G-22, the class strength order and the two-path rule; both spec templates carry '- Unlocks:'; CLAUDE.md rule 1 and the lane-0 and last lines of routing.md are the texts of §7.6");
 }
 
+// spec-size, spec-summary, spec-packets, spec-template (spec 0018): active fails, draft warns (R-10 pattern).
+{
+  const NEW_FROM = 18, MAX_BYTES = 25600;
+  // visible lines: not inside a fenced block or an HTML comment (both still count for size)
+  const visible = (text) => {
+    const out = []; let fence = false, comment = false;
+    for (const raw of text.split("\n")) {
+      const l = raw.replace(/\r$/, "");
+      if (comment) { if (l.includes("-->")) comment = false; out.push(null); continue; }
+      if (fence) { if (l.startsWith("```")) fence = false; out.push(null); continue; }
+      if (l.startsWith("```")) { fence = true; out.push(null); continue; }
+      if (l.trimStart().startsWith("<!--") ) { if (!l.includes("-->")) comment = true; out.push(null); continue; }
+      out.push(l);
+    }
+    return out;
+  };
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const isPlaceholder = (c) => /^<[^>]*>$/.test(c);
+  // first table after the heading: header cells 1-3 Task/Read/Files, separator, then data rows (needReal: one non-placeholder row)
+  const packetsOk = (vis, needReal) => {
+    const h = vis.findIndex((l) => l !== null && /^## Work packets\s*$/.test(l));
+    if (h < 0) return false;
+    let i = h + 1;
+    while (i < vis.length && (vis[i] === null || vis[i].trim() === "")) i++;
+    // the table must be the first visible non-blank content that starts with a pipe, before the next heading
+    for (let j = h + 1; j < vis.length; j++) { if (vis[j] !== null && /^## /.test(vis[j])) return false; if (vis[j] !== null && /^\s*\|/.test(vis[j])) { i = j; break; } }
+    if (i >= vis.length || vis[i] === null || !/^\s*\|/.test(vis[i])) return false;
+    const hd = cells(vis[i]);
+    if (!(hd.length >= 3 && /^task/i.test(hd[0]) && /^read/i.test(hd[1]) && /^files/i.test(hd[2]))) return false;
+    const sep = vis[i + 1];
+    if (sep === undefined || sep === null || !/^\s*\|[\s:|-]+\|?\s*$/.test(sep) || !sep.includes("-")) return false;
+    if (!needReal) return true;
+    for (let k = i + 2; k < vis.length && vis[k] !== null && /^\s*\|/.test(vis[k]); k++) {
+      const c = cells(vis[k]);
+      if (c.length >= 3 && [c[0], c[1], c[2]].every((x) => x !== "" && !isPlaceholder(x))) return true;
+    }
+    return false;
+  };
+  const summaryLines = (vis) => {
+    const first = vis.findIndex((l) => l !== null && /^## /.test(l));
+    if (first < 0 || !/^## Summary\s*$/.test(vis[first])) return null;
+    return first;
+  };
+  const checkSpec = (text, raw) => {   // returns array of [rule, message]
+    const bad = [];
+    const rawLines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+    const vis = visible(text);
+    const header = rawLines.slice(0, Math.max(0, rawLines.findIndex((l) => /^## /.test(l))));
+    const exc = header.find((l) => /^- Size exception:/.test(l));
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes > MAX_BYTES && !(exc && exc.replace(/^- Size exception:/, "").trim() !== "")) bad.push(["spec-size", `${raw}: ${bytes} bytes, above ${MAX_BYTES} (move evidence to docs/kanit/ or add a '- Size exception:' header line)`]);
+    const tier = header.find((l) => /^- Tier:/.test(l)) || "";
+    if (!/\blane 1\b/i.test(tier)) {
+      const first = summaryLines(vis);
+      let okS = false;
+      if (first !== null) {
+        let end = vis.findIndex((l, idx) => idx > first && l !== null && /^## /.test(l)); if (end < 0) end = vis.length;
+        const body = rawLines.slice(first + 1, end);
+        while (body.length && body[0].trim() === "") body.shift();
+        while (body.length && body[body.length - 1].trim() === "") body.pop();
+        okS = body.length >= 1 && body.length <= 40 && body.some((l, idx) => l.trim() !== "" && vis[first + 1 + (rawLines.slice(first + 1, end).length - body.length > 0 ? rawLines.slice(first + 1, end).findIndex((x) => x.trim() !== "") : 0) + idx] !== null);
+      }
+      if (!okS) bad.push(["spec-summary", `${raw}: the first '## ' heading must be '## Summary' with 1 to 40 lines (at least one visible text line)`]);
+      if (!packetsOk(vis, true)) bad.push(["spec-packets", `${raw}: needs a '## Work packets' table with header Task | Read | Files and at least one real row`]);
+    }
+    return bad;
+  };
+  const found = { "spec-size": [], "spec-summary": [], "spec-packets": [], "spec-template": [] };
+  const warned = { "spec-size": [], "spec-summary": [], "spec-packets": [] };
+  for (const dir of ["active", "draft"]) {
+    const d = path.join(ROOT, "specs", dir);
+    let names = []; try { names = fs.readdirSync(d); } catch { continue; }
+    for (const f of names.sort()) {
+      const m = /^(\d{4})-/.exec(f);
+      if (!m || !f.endsWith(".md") || parseInt(m[1], 10) < NEW_FROM) continue;
+      let text; try { text = fs.readFileSync(path.join(d, f), "utf8"); } catch { continue; }
+      for (const [rule, msg] of checkSpec(text, q("specs/" + dir + "/" + f))) (dir === "active" ? found : warned)[rule].push(msg);
+    }
+  }
+  for (const rel of ["templates/spec-hizli.md", "templates/spec-tam.md"]) {
+    let t = null; try { t = fs.readFileSync(path.join(ROOT, rel), "utf8"); } catch { /* missing template: other rules report it */ }
+    if (t === null) continue;
+    const vis = visible(t);
+    if (!vis.some((l) => l !== null && /^## Summary\s*$/.test(l))) found["spec-template"].push(`${rel}: no '## Summary' section`);
+    if (!packetsOk(vis, false)) found["spec-template"].push(`${rel}: no '## Work packets' table with header Task | Read | Files`);
+  }
+  for (const rule of Object.keys(found)) {
+    for (const m of warned[rule] || []) warn(rule + " " + m);
+    if (found[rule].length) fail(rule + " " + found[rule].join("; "));
+    else ok(rule + (rule === "spec-template" ? ": both spec templates carry Summary and Work packets" : ": specs numbered " + NEW_FROM + " and up are clean"));
+  }
+}
+
 // secret-names (spec 0010 REQ-5, D2-15): no keystore, profile or key file name in the tree, only android/app/debug.keystore.
 {
   const r = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "secret-names.js"), ROOT], { encoding: "utf8" });

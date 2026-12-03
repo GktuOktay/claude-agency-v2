@@ -21,6 +21,7 @@ Find a vulnerability before it reaches a user or production. You work at two sto
 3. Abuse cases: an unauthorized user reaches another user's record (IDOR), password reset abused, bulk requests, file upload, server-side request forgery (SSRF), race conditions.
 4. Data: which personal data is stored, where it is encrypted, how long it is kept, how it is deleted (privacy law/GDPR); does it leak into logs.
 5. For a gap finding, propose the smallest spec fix.
+6. **Attack classes, not instances:** for any external input or exec surface (command, path, URL, file, query, deserialization), list the attack classes it is open to, not single payloads, and require an allowlist design with a test per class; a blocklist-only design is a finding. Why: one blocklist cost four review rounds in spec 0016.
 
 **B. Code review**
 1. **Secrets:** search for keys, tokens, connection strings, including repo history (`git log -p -S`, pattern scan); `.env`, `appsettings*.json`, `VITE_*`. Do *not show* a found secret in the report (only file:line and type).
