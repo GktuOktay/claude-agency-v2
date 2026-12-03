@@ -1,0 +1,25 @@
+agency: 280 passed, 0 failed
+
+==> desk parity
+parity ok 68 rows
+
+==> no secrets in the repo
+ok    no token or private key patterns
+
+==> desk timing (AC-40, serial, last)
+info  AC-40 local empty desk: p95=70 ms max=71 ms n=50
+ok    AC-40 p95 over 50 runs <= 300 ms (local, empty desk, includes node start)
+info  AC-40 no-config: p95=36 ms max=36 ms n=20
+ok    AC-40 no-config p95 <= 1000 ms (probe included)
+ok    AC-40 fixture: 2,000 events on the desk, digest folds them
+ok    AC-40 2,000-event run prints the desk line
+info  AC-40 2,000 events cold: p95=107 ms max=116 ms n=50
+info  AC-40 2,000 events warm: p95=62 ms max=64 ms n=50
+ok    AC-40 2,000 events, cold fold cache: p95 over 50 runs <= 300 ms
+ok    AC-40 2,000 events, warm fold cache: p95 over 50 runs <= 150 ms
+info  AC-40 fake TabTab: p95=59 ms max=59 ms n=20
+ok    AC-40 fake TabTab: digest line present
+ok    AC-40 fake TabTab: p95 over 20 runs <= 1,000 ms
+detector: 8 passed, 0 failed
+
+CHECK FAILED
