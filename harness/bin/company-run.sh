@@ -16,7 +16,7 @@ MODEL="${COMPANY_MODEL:-haiku}"
 
 [ -f "$PUB" ]  || { echo "missing $PUB: run harness/bin/ceo-keygen.sh first"; exit 1; }
 [ -f "$ENVF" ] || { echo "missing $ENVF: create the agent token file first (see harness/README.md)"; exit 1; }
-perm=$(stat -f %Lp "$ENVF" 2>/dev/null || stat -c %a "$ENVF"); [ "$perm" = 600 ] || { echo "token file must be mode 600 (is $perm)"; exit 1; }
+perm=$(stat -c %a "$ENVF" 2>/dev/null || stat -f %Lp "$ENVF")   # GNU first: on Linux `stat -f` is filesystem mode and prints junk with exit 0 or 1; [ "$perm" = 600 ] || { echo "token file must be mode 600 (is $perm)"; exit 1; }
 docker ps --format '{{.Names}}' | grep -qx company-proxy || { echo "proxy not running: harness/bin/proxy-up.sh"; exit 1; }
 mkdir -p "$WS/specs/active" "$WS/docs"
 
