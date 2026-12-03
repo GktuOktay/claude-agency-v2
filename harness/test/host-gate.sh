@@ -601,6 +601,62 @@ else
   echo "skip (not darwin): 7.1.1 case-fold spelling cases (U+017F, U+00DF, U+FB01)"
 fi
 
+# --- spec 0016 T-10 (AC-29): create-only bootstrap of .agency/project.yml -----------------------------------------------
+# Needs the validator and its inputs next to the temp harness copy (gate.js reads them from its own harness directory).
+mkdir -p "$H/bin" "$H/agency" "$T/h/profiles"
+cp "$HERE/bin/agency-config.js" "$H/bin/"; cp "$HERE"/agency/*.yml "$H/agency/"; cp "$HERE"/../profiles/*.yml "$T/h/profiles/"
+GOOD=$( (cd "$T" && node "$HERE/bin/agency-config.js" init --accept-all --repo-name demo --root "$T/h") )
+# gw <project dir> <tool> <file_path> <mode> <content-file|-> [cwd]   a Write/Edit event with content, through the gate
+gw() {
+  node -e 'const fs = require("fs"); const [tool, fp, cwd, mode, cf] = process.argv.slice(1);
+    const e = { hook_event_name: "PreToolUse", tool_name: tool, cwd, permission_mode: mode, tool_input: { file_path: fp } };
+    if (cf !== "-") { if (tool === "Write") e.tool_input.content = fs.readFileSync(cf, "utf8"); else { e.tool_input.old_string = "a"; e.tool_input.new_string = fs.readFileSync(cf, "utf8"); } }
+    process.stdout.write(JSON.stringify(e));' "$2" "$3" "${6:-$1}" "$4" "$5" | PROJ="$1" call
+}
+printf '%s\n' "$GOOD" > "$T/good.yml"
+printf '%s\n' 'schema: 1' 'project:' '  code: DEM' 'envelope:' '  base: []' > "$T/bad1.yml"
+printf '%s\n' 'schema: 1' 'surprise: 1' > "$T/bad2.yml"
+{ cat "$T/good.yml"; i=0; while [ $i -lt 120 ]; do echo "# padding padding padding padding padding padding padding padding"; i=$((i+1)); done; } > "$T/big.yml"
+printf '' > "$T/empty.yml"
+bs() { # bs <name> [commit]: a fresh git workspace with specs/active and no signed spec
+  d="$T/$1"; mkdir -p "$d/specs/active" "$d/src"; ( cd "$d" && git init -q -b feat/x . && git config user.email a@b.c && git config user.name n )
+  printf '# Spec 0001\n\n## 1\nx\n' > "$d/specs/active/0001.md"
+}
+BA="$T/ba"; bs ba
+t "AC-29 absent file, mode auto, valid content: created (no output)"   none "$(gw "$BA" Write "$BA/.agency/project.yml" auto "$T/good.yml")"
+mkdir -p "$BA/.agency"; printf '%s' "$(cat "$T/good.yml")" > "$BA/.agency/project.yml"
+t "AC-29 a second Write (file exists now) is refused in auto"          deny "$(gw "$BA" Write "$BA/.agency/project.yml" auto "$T/good.yml")"
+t "AC-29 Edit of the existing file is refused in auto"                 deny "$(gw "$BA" Edit "$BA/.agency/project.yml" auto "$T/good.yml")"
+B2="$T/b2"; bs b2
+t "AC-29 mode default: the unsigned Write still asks (dialog)"          ask  "$(gw "$B2" Write "$B2/.agency/project.yml" default "$T/good.yml")"
+t "AC-29 mode acceptEdits: the unsigned Write still asks"               ask  "$(gw "$B2" Write "$B2/.agency/project.yml" acceptEdits "$T/good.yml")"
+t "AC-29 Edit on an absent file is refused in auto"                    deny "$(gw "$B2" Edit "$B2/.agency/project.yml" auto "$T/good.yml")"
+t "AC-29 MultiEdit on an absent file is refused in auto"               deny "$(gw "$B2" MultiEdit "$B2/.agency/project.yml" auto "$T/good.yml")"
+t "AC-29 invalid content (loosened envelope) is refused"               deny "$(gw "$B2" Write "$B2/.agency/project.yml" auto "$T/bad1.yml")"
+t "AC-29 invalid content (unknown key) is refused"                     deny "$(gw "$B2" Write "$B2/.agency/project.yml" auto "$T/bad2.yml")"
+t "AC-29 empty content is refused"                                     deny "$(gw "$B2" Write "$B2/.agency/project.yml" auto "$T/empty.yml")"
+t "AC-29 content over 4 KB is refused"                                 deny "$(gw "$B2" Write "$B2/.agency/project.yml" auto "$T/big.yml")"
+t "AC-29 a Write without content is refused"                           deny "$(gw "$B2" Write "$B2/.agency/project.yml" auto -)"
+t "AC-29 .agency/other.yml is refused"                                 deny "$(gw "$B2" Write "$B2/.agency/other.yml" auto "$T/good.yml")"
+t "AC-29 .agency/project.yml.bak is refused"                           deny "$(gw "$B2" Write "$B2/.agency/project.yml.bak" auto "$T/good.yml")"
+t "AC-29 src/project.yml is refused"                                   deny "$(gw "$B2" Write "$B2/src/project.yml" auto "$T/good.yml")"
+t "AC-29 profiles/x.yml is refused (only project.yml is bootstrapped)" deny "$(gw "$B2" Write "$B2/profiles/x.yml" auto "$T/good.yml")"
+t "AC-29 nested worktree root is refused"                              deny "$(gw "$B2" Write "$B2/.claude/worktrees/w1/.agency/project.yml" auto "$T/good.yml")"
+B3="$T/b3"; bs b3; mkdir -p "$T/b3out"; ln -s "$T/b3out" "$B3/.agency"
+t "AC-29 symlinked .agency parent is refused"                          deny "$(gw "$B3" Write "$B3/.agency/project.yml" auto "$T/good.yml")"
+B4="$T/b4"; bs b4; mkdir -p "$B4/.agency"; ln -s "$T/b3out/none.yml" "$B4/.agency/project.yml"
+t "AC-29 a dangling symlink at the path is refused"                    deny "$(gw "$B4" Write "$B4/.agency/project.yml" auto "$T/good.yml")"
+B6="$T/b6"; bs b6; mkdir -p "$B6/.agency"; cp "$T/good.yml" "$B6/.agency/project.yml"
+( cd "$B6" && git add .agency/project.yml && git commit -q -m c ) ; rm -f "$B6/.agency/project.yml"
+t "AC-29 deleted from the tree but present in HEAD: re-creation refused" deny "$(gw "$B6" Write "$B6/.agency/project.yml" auto "$T/good.yml")"
+B7="$T/b7"; bs b7; ( cd "$B7" && git add specs && git commit -q -m c )
+t "AC-29 repository with a commit that lacks the file: created"        none "$(gw "$B7" Write "$B7/.agency/project.yml" auto "$T/good.yml")"
+B8="$T/b8"; mkdir -p "$B8/specs/active"; printf '# Spec 0001\n\n## 1\nx\n' > "$B8/specs/active/0001.md"
+t "AC-29 workspace that is not a git repository: created"              none "$(gw "$B8" Write "$B8/.agency/project.yml" auto "$T/good.yml")"
+t "AC-29 the other code paths keep their refusal in auto (src/a.cs)"   deny "$(gw "$B7" Write "$B7/src/a.cs" auto "$T/good.yml")"
+t "AC-29 profiles/x.yml unsigned: asks in default (row 4)"             ask  "$(gw "$B7" Write "$B7/profiles/x.yml" default "$T/good.yml")"
+t "AC-29 the reason of that ask names product-config"                  yes  "$(has '(product-config)')"
+
 # --- no hook ever emits an allow (AC-10) -------------------------------------------------------
 t "no case printed a permissionDecision other than ask"           0    "$(grep -o '"permissionDecision":"[a-z]*"' "$T/all.out" | grep -vc '"ask"')"
 t "no case printed an allow"                                      0    "$(grep -c 'allow' "$T/all.out")"

@@ -480,3 +480,7 @@ Not: Revizyon 48 `harness/0004-host-enforcement` dalındadır, henüz `main`'de 
 - CEO kararı (ana oturum aktarımı, 2026-12-02): orkestratör (ana oturum) yalnız yönlendirir ve denetler; işçi iş yapmaz, lane 0 dahil. Her görev, onu yapabilecek en ucuz modeldeki bir alt ajana gider (`haiku`, olmazsa `sonnet`, olmazsa `opus`; iş gerektiriyorsa `opus` açıkça çağrılır). Neden: maliyet ve ana bağlamın temiz kalması. Kaynak: `specs/active/0013-org-steward.md` A-4, CB-9. `routing.md` iki satırı değişti (satır 3 ve Lane 0); `CLAUDE.md` değişmedi.
 - CEO'nun altı isteği (spec 0013 "Intent", ana oturum aktarımı; aynı sözler, sıra CB-1..CB-6): `talent-capacity` rapor yazıcıdan org steward / people-ops rolüne büyür. (1) toplulukta kullanıcıya hangi birimleri açacağını rehberler (CB-1); (2) atıl birimleri ve fazla ağır kapıları bulur (CB-2); (3) modelleri iş değerine göre boyutlandırır (CB-3); (4) işe alımı soru olarak önerir (CB-4); (5) kural metnini denetler (CB-5); (6) işe alım kiti taşır (CB-6). Birim öneri verir; birim eklemez, değiştirmez, silmez; yalnız `docs/talent/` altına taslak yazar.
 - Not: altı isteğin CEO'nun kelimesi kelimesine metni spec'te yoktu; yukarıdaki satır spec Intent'inin aktarımıdır. Ana oturum özgün cümleleri biliyorsa bu girdiye ekler.
+
+2026-12-03 — 0018 split: G-14 + check --fast moved to 0022 (lane 3); 0018 stays lane 2. CEO approved.
+
+2026-12-03 — Guard metin-eşleştirme atlatmaları kovalanmaz; kolay olanlar düzeltilir, asıl kontrol kodda (gate kimliği yalnız hook claim), kalanlar harness/README.md'de bilinen boşluk. CEO kararı.

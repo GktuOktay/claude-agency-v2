@@ -1,0 +1,9 @@
+schema: 1
+project:
+  code: SOL
+  title: "Solo shop: web"
+  human_language: tr
+desk:
+  backend: local
+stacks: [dotnet, react]
+profile: solo-web

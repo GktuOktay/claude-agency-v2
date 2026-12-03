@@ -242,5 +242,10 @@ t "AC-17 entry with U+00E9 under docs/: printed as its escape" "Unlocks: docs/ca
 t "AC-17 enforcement entry with U+00E9: printed as its escape" "  harness/${BS}u00e9.js" "$(pline 5)"
 t "AC-17 entry with U+00E9: no raw non-ASCII byte in the output" 0 "$(LC_ALL=C grep -c "$(printf '\303')" "$T/pv.txt")"
 
+# spec 0016 T-4: desk port core (AC-1..6, 8..13, 19, PB-1); desk.sh prints its own ok/FAIL lines
+sh "$HERE/test/desk.sh" > "$T/desk.out" 2>&1; drc=$?
+cat "$T/desk.out"
+t "desk port core tests (desk.sh)"                             0 "$drc"
+
 echo; if [ "$fail" -eq 0 ]; then echo "HARNESS TESTS GREEN: $pass passed, 0 failed"; else echo "HARNESS TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

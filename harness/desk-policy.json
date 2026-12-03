@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "units": {
+    "business-analyst": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "create_requirement", "update_requirement", "submit_spec"],
+    "delivery-manager": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "create_delivery", "update_delivery", "claim_issue", "renew_claim", "release_claim", "request_approval", "request_git_action"],
+    "tech-comms": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "create_document", "propose_document_change"],
+    "product-designer": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "attach_penpot_link", "propose_diagram_change", "answer_pin"],
+    "spec-critic": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "record_gate_result", "close_finding"],
+    "appsec": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "record_gate_result", "close_finding"],
+    "architecture-board": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "record_gate_result", "close_finding"],
+    "qa-engineer": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "record_gate_result", "close_finding"],
+    "internal-auditor": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "record_gate_result", "close_finding"],
+    "quality-office": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk", "record_gate_result", "close_finding"]
+  },
+  "default": ["ask_question", "report_change_from_answer", "ack_answers", "comment", "save_work_summary", "create_report", "create_issue", "update_issue", "move_issue", "create_risk"]
+}

@@ -1,0 +1,17 @@
+# harness/agency/core.yml: core catalog and floor copy (spec 0016, AC-26).
+# Never edited by a project. `agency-config.js validate` fails when this file
+# drops anything named in harness/agency-floor.js.
+schema: 1
+core_units: [business-analyst, qa-engineer, internal-auditor, ops-steward]
+units: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, flutter-engineer, internal-auditor, marketing, ops-steward, polyglot-engineer, product-designer, product-manager, qa-engineer, quality-office, react-engineer, rn-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, tech-comms, ux-writer]
+stacks: [dotnet, react, rn, flutter, swift]
+gates:
+  lane1: [qa-engineer]
+  lane2: [spec-critic, qa-engineer, internal-auditor, appsec]
+  lane3: [software-architect, spec-critic, appsec, architecture-board, delivery-manager, qa-engineer, internal-auditor, quality-office]
+envelope:
+  base: [prod_deploy, push_main, merge_main, store_submit, public_release, external_message, spend_money, permanent_delete]
+  optional: [dependency_add, schema_migration, secret_rotation, data_export, desk_push]
+verifier:
+  floor: sonnet
+  units: [spec-critic, appsec, architecture-board, qa-engineer, internal-auditor, quality-office]

@@ -398,5 +398,40 @@ fresh; mkdir -p "$C/.claude/skills/zz-orphan"
 neg "AC-11 Playbook: skill owned by no unit, no eval set" "evaluation sets"
 t "AC-11 the line names the missing eval" yes "$(has '^FAIL  evaluation sets: evals/zz-orphan.md missing')"
 
+# --- spec 0016 AC-37, AC-27: agency-config, desk-policy, lane-block ----------------------------
+SOLOYML="$FX/agency/ok-solo.yml"
+tier() { # tier <text>: gives the active spec in $C a Tier: line
+  awk -v tier="- Tier: $1" '{ print } /^- Status: Active$/ { print tier }' "$C/$ACTIVE" > "$T/spec.tmp" && cp "$T/spec.tmp" "$C/$ACTIVE"
+}
+withcfg() { mkdir -p "$C/.agency"; cp "$C/$SOLOYML" "$C/.agency/project.yml"; }
+fresh; lint "$C"
+t "0016 baseline: agency-config ok" yes "$(has '^ok    agency-config')"
+t "0016 baseline: desk-policy ok" yes "$(has '^ok    desk-policy')"
+t "0016 baseline: lane-block ok" yes "$(has '^ok    lane-block')"
+fresh; withcfg; lint "$C"
+t "0016 valid project config: exit 0" 0 "$rc"
+t "0016 valid project config: agency-config ok" yes "$(has '^ok    agency-config')"
+fresh; withcfg; sed 's/^stacks: .*/stacks: [bogus-stack]/' "$C/.agency/project.yml" > "$T/p.tmp" && cp "$T/p.tmp" "$C/.agency/project.yml"
+neg "0016 AC-37 invalid project.yml" agency-config
+fresh; sed 's/^lanes:/lanez:/' "$C/profiles/solo-web.yml" > "$T/p.tmp" && cp "$T/p.tmp" "$C/profiles/solo-web.yml"
+neg "0016 AC-37 invalid profile" agency-config
+fresh; jedit harness/desk-policy.json 'j.units["no-such-unit"] = ["comment"]'
+neg "0016 AC-37 desk-policy key is not an agent" desk-policy
+fresh; jedit harness/desk-policy.json 'j.units["business-analyst"].push("ceo-approve")'
+neg "0016 AC-37 desk-policy grants a ceo op" desk-policy
+fresh; jedit harness/desk-policy.json 'j.default.push("create_project")'
+neg "0016 AC-37 desk-policy grants project creation" desk-policy
+fresh; jedit harness/desk-policy.json 'j.units["business-analyst"].push("record_gate_result")'
+neg "0016 AC-37 desk-policy grants a gate op to a non-gate unit" desk-policy
+fresh; withcfg; tier "full · Lane 3 (new system)"; neg "0016 AC-27 blocked spec: lane 3 above lanes.max 2" lane-block
+t "0016 AC-27 the line names the lane" yes "$(has '^FAIL  lane-block .*lane 3')"
+fresh; withcfg; tier "full · Lane 2 (medium)"; lint "$C"
+t "0016 AC-27 allowed spec: lane 2 within lanes.max 2: exit 0" 0 "$rc"
+t "0016 AC-27 allowed spec: no lane-block FAIL" 0 "$(grep -c '^FAIL  lane-block' "$T/out")"
+fresh; withcfg; sed '/^profile: /d' "$C/.agency/project.yml" > "$T/p.tmp" && printf 'lanes:\n  min: 1\n  max: 1\n' >> "$T/p.tmp" && cp "$T/p.tmp" "$C/.agency/project.yml"; tier "Lane 2 appsec architecture-board"
+neg "0016 AC-27 lane 2 above lanes.max 1" lane-block
+fresh; tier "Lane 3"; lint "$C"
+t "0016 AC-27 no project config: no lane is blocked" 0 "$rc"
+
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

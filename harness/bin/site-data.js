@@ -47,6 +47,7 @@ const UNITS = {
   "appsec":            ["u3", 1, "AppSec", "İmzadan önce tehdit modelini, teslimden önce kodu ve bağımlılıkları OWASP'a göre denetler. Yazma yok."],
   "architecture-board":["u3", 2, "Architecture board", "Mimariyi ve yeni teknoloji gerekçesini imzadan önce denetler; standart yığın kaydını tutar."],
   "talent-capacity":   ["u3", 3, "Talent & capacity", "Org steward: kadro rehberi, atıl birim ve ağır kapı, model uyumu, işe alım sorusu ve kural denetimi önerir. Yalnız docs/talent/ yazar; birim eklemez."],
+  "ops-steward":       ["u3", 5, "Ops steward", "Desk kurulumu, parity taslağı, reddedilen DESK satırlarının uzlaştırılması, soru turları, onboarding config. CEO adına yanıtlamaz, kapı sonucu yazmaz."],
   "quality-office":    ["u3", 4, "Quality office", "Gereksinim → test → kanıt izlenebilirliğini ve uyum listesini (KVKK, lisans) tutar. Hukuki görüş vermez."],
 };
 
@@ -111,7 +112,7 @@ const EDGES = [
 const WRITE = {
   "product-manager": "docs/product/", "business-analyst": "specs/, docs/", "spec-critic": "yok", "scout": "docs/scout/", "delivery-manager": "plans/, STATE.md, docs/",
   "dotnet-engineer": "imzalıysa workspace", "react-engineer": "imzalıysa workspace", "rn-engineer": "imzalıysa workspace", "flutter-engineer": "imzalıysa workspace", "swift-engineer": "imzalıysa workspace", "qa-engineer": "yalnız test dosyaları", "devops-sre": "ops/, docs/ops/, Dockerfile, CI",
-  "marketing": "docs/marka/", "product-designer": "docs/design/", "ux-writer": "docs/copy/", "tech-comms": "docs/dis/", "internal-auditor": "yok", "appsec": "yok", "architecture-board": "docs/architecture/", "software-architect": "docs/architecture/tasarim/", "polyglot-engineer": "docs/port/, docs/yigin/ (kip A); imzalıysa workspace (kip B)", "talent-capacity": "docs/talent/",
+  "marketing": "docs/marka/", "product-designer": "docs/design/", "ux-writer": "docs/copy/", "tech-comms": "docs/dis/", "internal-auditor": "yok", "appsec": "yok", "architecture-board": "docs/architecture/", "software-architect": "docs/architecture/tasarim/", "polyglot-engineer": "docs/port/, docs/yigin/ (kip A); imzalıysa workspace (kip B)", "talent-capacity": "docs/talent/", "ops-steward": "docs/desk/drafts/",
   "quality-office": "docs/kalite/, docs/uyum/",
 };
 const GROUP = { u1: "Ürün hattı", u2: "Üretim ve teslim", u3: "Gate'ler ve yönetişim" };
@@ -123,6 +124,8 @@ const HOOK_META = {
   "stop.js": { role: "Kod değişti ve sonrasında derleme/test/check çalışmadıysa turu bir kez geri çevirir.", decision: "decision: block (bir kez)", fail: "fail-open", tests: ["test/stop.sh", /^t "/] },
   "loop.js": { role: "Aynı çağrıyı 5 kez veya kısa bir döngüyü 3 tur tekrarlayan ajanı durdurur.", decision: "çıkış kodu 2", fail: "fail-open", tests: ["test/loop.sh", /^t "/] },
   "notify.js": { role: "Approver'ın dikkati gerekince masaüstü bildirimi gönderir.", decision: "yalnızca bildirim", fail: "fail-open", tests: ["test/tools.sh", /^t "notify:/] },
+  "desk-hook.js": { role: "Alt agent bitince DESK satırlarını masa portuna uygular (soru, rapor, kapı sonucu); zemin kodda, tablo yalnızca daraltır.", decision: "yalnızca yazma; çıkış her zaman 0", fail: "fail-open", tests: ["test/fixtures/desk/hook.test.js", /^\s*t\(/] },
+  "session-start.js": { role: "Oturum açılırken proje yapılandırması, masa özeti ve engelli hat satırını (en çok 6 satır) basar.", decision: "yalnızca çıktı; hata durumunda sessiz", fail: "fail-open", tests: ["test/fixtures/desk/detector.test.js", /^\s*t\(/] },
 };
 
 // level: Enforced (a tool blocks) | Validated (a script/CI detects) | Documented (instruction only). evidence: files that must exist.

@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+'use strict';
+// harness/session-start.js: session-start detector (spec 0016 T-8, REQ-33..35, AC-39, AC-40).
+// Prints at most 6 lines / 1,600 bytes: the config state and, for a valid config, the desk digest.
+// Silent outside a git repo and in an opted-out repo. Writes nothing in the repo and nothing anywhere else.
+// Never prints file text: the invalid line carries a fixed reason code and file:line only. Fails closed to silence.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const cp = require('child_process');
+
+const HARNESS = __dirname;
+const ROOT = path.resolve(HARNESS, '..');
+const MAX_LINES = 6;
+const MAX_BYTES = 1600;
+const HARD_MS = 2000; // digest hard limit (AC-40: answer within 2.1 s)
+const PROBE_MS = 300;
+const DEFAULT_URL = 'http://localhost:7300';
+
+function main(cwd) {
+  const C = require('./bin/desk/common.js');
+  const CFG = require('./bin/agency-config.js');
+  const top = C.repoTop(cwd);
+  if (!top) return Promise.resolve([]);
+  const repoId = C.sha12(C.mainWorktree(top));
+  if (fs.existsSync(path.join(C.cacheRoot(), 'optout', repoId))) return Promise.resolve([]);
+  const file = path.join(top, '.agency', 'project.yml');
+  if (!fs.existsSync(file)) return noConfig(top, C);
+
+  let eff;
+  try { eff = CFG.effectiveOf(file, 'project', ROOT); } catch (e) {
+    const code = e && typeof e.code === 'string' && /^[a-z_]{1,40}$/.test(e.code) ? e.code : 'invalid';
+    const line = e && Number.isInteger(e.line) && e.line > 0 ? e.line : 1;
+    return Promise.resolve(['agency: config invalid (' + code + ', .agency/project.yml:' + line + ') -> onboarding --repair']);
+  }
+  const code = eff.project && eff.project.code;
+  if (!code || !/^[A-Z0-9]{2,6}$/.test(code)) return Promise.resolve(['agency: config invalid (code, .agency/project.yml:1) -> onboarding --repair']);
+  const lanes = eff.lanes || {};
+  const head = 'agency: ' + code + ' ' + ((eff.desk && eff.desk.backend) || 'local') + ' lanes ' + lanes.min + '-' + lanes.max +
+    ' units ' + (Array.isArray(eff.units) ? eff.units.length : 0) + ' sha12 ' + CFG.sha12(CFG.canon(eff));
+
+  const out = [head];
+  out.push.apply(out, deskLines(top));
+  // AC-27: lanes above lanes.max cannot be signed (lint lane-block); say so once per session
+  if (Number.isInteger(lanes.max) && lanes.max >= 0 && lanes.max < 3) {
+    const blocked = [];
+    for (let l = lanes.max + 1; l <= 3; l++) blocked.push(l);
+    out.push('lanes blocked: ' + blocked.join(',') + ' (lanes.max ' + lanes.max + ')');
+  }
+  out.push.apply(out, specLines(top, C));
+  const mo = modelsLine(eff);
+  if (mo) out.push(mo);
+  return Promise.resolve(fit(out));
+}
+
+// digest lines come from the port, in a child with a hard time limit
+// argv is a test seam (in-process callers only; there is no env or flag for it)
+function deskLines(top, argv) {
+  const r = cp.spawnSync(process.execPath, argv || [path.join(HARNESS, 'bin', 'tt.js'), 'digest'], { cwd: top, encoding: 'utf8', timeout: HARD_MS, killSignal: 'SIGKILL', env: process.env });
+  if (r.error && r.error.code === 'ETIMEDOUT') return ['desk: unreachable (timeout)'];
+  if (r.status !== 0 && r.status !== 3) return /^ERR not_supported\b/.test(String(r.stdout)) ? ['desk: digest not available (backend)'] : ['desk: unreachable'];
+  const ls = String(r.stdout || '').split('\n').filter((l) => /^(desk|warn): [ -~·]{1,300}$/.test(l));
+  return ls.length ? ls : ['desk: unreachable'];
+}
+
+// spec lines: active first, then drafts; at most 3 shown, rest as +<n>
+function specLines(top, C) {
+  const rows = [];
+  const add = (dir, kind) => {
+    let names = [];
+    try { names = fs.readdirSync(path.join(top, 'specs', dir)).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort(); } catch (e) { return; }
+    for (const f of names) {
+      let state = 'draft';
+      if (kind === 'active') state = fs.existsSync(path.join(top, 'approvals', 'specs__active__' + f + '.sig.json')) ? 'active-signed' : 'active-unsigned';
+      let h = '';
+      try { h = C.sha12(fs.readFileSync(path.join(top, 'specs', dir, f))); } catch (e) { continue; }
+      rows.push('spec: ' + f.slice(0, 4) + ' ' + state + ' ' + h);
+    }
+  };
+  add('active', 'active');
+  add('draft', 'draft');
+  if (!rows.length) return [];
+  // one summary line: first three entries, remainder counted
+  const shown = rows.slice(0, 3).map((r) => r.slice(6));
+  return ['spec: ' + shown.join(', ') + (rows.length > 3 ? ' +' + (rows.length - 3) : '')];
+}
+
+function modelsLine(eff) {
+  const m = eff.models;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  const keys = Object.keys(m).filter((k) => /^[a-z0-9-]{1,40}$/.test(k) && /^[a-z0-9.-]{1,30}$/.test(String(m[k]))).sort();
+  if (!keys.length) return null;
+  const shown = keys.slice(0, 6).map((k) => k + '=' + m[k]);
+  return 'models: ' + shown.join(' ') + (keys.length > 6 ? ' +' + (keys.length - 6) : '');
+}
+
+// priority order is the array order; drop from the lowest priority up, then cut the last line
+function fit(lines) {
+  let out = lines.slice(0, MAX_LINES);
+  const size = (a) => Buffer.byteLength(a.join('\n') + '\n');
+  while (out.length > 1 && size(out) > MAX_BYTES) out.pop();
+  if (size(out) > MAX_BYTES) out = [out[0].slice(0, MAX_BYTES - 2)];
+  return out;
+}
+
+// no config: one line with defaults computed from the repo; one GET probe (300 ms) to TabTab, only here
+function noConfig(top, C) {
+  const has = (f) => fs.existsSync(path.join(top, f));
+  let stacks = 'dotnet, react';
+  let surface = 'web';
+  try {
+    if (has('pubspec.yaml')) { stacks = 'flutter'; surface = 'mobile'; }
+    else if (has('Package.swift')) { stacks = 'swift'; surface = 'mobile'; }
+    else if (has('app.json') && /"expo"/.test(fs.readFileSync(path.join(top, 'app.json'), 'utf8').slice(0, 20000))) { stacks = 'rn'; surface = 'mobile'; }
+    else if (has('package.json') && /"react"/.test(fs.readFileSync(path.join(top, 'package.json'), 'utf8').slice(0, 200000))) stacks = 'react';
+    else if (fs.readdirSync(top).some((f) => /\.(csproj|sln)$/.test(f))) stacks = 'dotnet';
+  } catch (e) { /* defaults */ }
+  return probe().then((up) => ['agency: no project config -> onboarding (harness/agency/onboarding.yml) defaults: en ' + (up ? 'tabtab' : 'local') + ' ' + stacks + ' ' + surface]);
+}
+
+function tabtabUrl() {
+  try {
+    const u = fs.readFileSync(path.join(os.homedir(), '.config', 'tabtab', 'claude-code.url'), 'utf8').trim();
+    const p = new URL(u);
+    if (p.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(p.hostname)) return p.origin;
+  } catch (e) { /* default */ }
+  return DEFAULT_URL;
+}
+
+function probe() {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const req = http.get(tabtabUrl(), { timeout: PROBE_MS }, (res) => { res.resume(); fin(true); });
+      req.on('timeout', () => { req.destroy(); fin(false); });
+      req.on('error', () => fin(false));
+      setTimeout(() => { try { req.destroy(); } catch (e) { /* ignore */ } fin(false); }, PROBE_MS + 50).unref();
+    } catch (e) { fin(false); }
+  });
+}
+
+function readCwd() {
+  let cwd = process.cwd();
+  try {
+    if (!process.stdin.isTTY) {
+      const j = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+      if (j && typeof j.cwd === 'string' && path.isAbsolute(j.cwd) && fs.existsSync(j.cwd)) cwd = j.cwd;
+    }
+  } catch (e) { /* payload optional */ }
+  return cwd;
+}
+
+if (require.main === module) {
+  main(readCwd()).then((lines) => { if (lines.length) process.stdout.write(lines.join('\n') + '\n'); process.exit(0); },
+    () => process.exit(0)); // fail closed: silence, never a stack trace or file text
+}
+
+module.exports = { main, fit, deskLines };

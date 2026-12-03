@@ -485,5 +485,74 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
   else ok("texts-0010: README carries G-23..G-27, the two headings, the repair shape and the CEO-terminal note");
 }
 
+// ---- spec 0016 rules (AC-27, AC-37): agency-config, desk-policy, lane-block. Messages carry codes and paths, never file text.
+{
+  let CFG = null;
+  try { CFG = require(path.join(__dirname, "agency-config.js")); } catch (e) { fail("agency-config harness/bin/agency-config.js cannot be loaded: " + String(e.message).split("\n")[0]); }
+  const projFile = path.join(ROOT, ".agency", "project.yml");
+  const rel = (f) => path.relative(ROOT, f).split(path.sep).join("/");
+  const reason = (e) => `${e && typeof e.code === "string" && /^[a-z_]{1,40}$/.test(e.code) ? e.code : "invalid"}:${e && Number.isInteger(e.line) ? e.line : 1}`;
+
+  if (CFG) {
+    const files = [];
+    if (fs.existsSync(projFile)) files.push(projFile);
+    const pd = path.join(ROOT, "profiles");
+    if (fs.existsSync(pd)) for (const f of fs.readdirSync(pd).filter((x) => x.endsWith(".yml")).sort()) files.push(path.join(pd, f));
+    const bad = [];
+    for (const f of files) { try { CFG.validateFile(f, ROOT); } catch (e) { bad.push(`${q(rel(f))} (${reason(e)})`); } }
+    if (bad.length) fail("agency-config invalid: " + bad.join("; "));
+    else ok(`agency-config: ${files.length} file(s) valid`);
+  }
+
+  // desk-policy: keys are existing agents; no CEO, project-creation or spec-revision op; gate ops only for gate units
+  {
+    const bad = [];
+    let pol = null;
+    try { pol = JSON.parse(fs.readFileSync(path.join(ROOT, "harness", "desk-policy.json"), "utf8")); } catch { bad.push("harness/desk-policy.json: not readable JSON"); }
+    if (pol) {
+      const agents = new Set(fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter((x) => x.endsWith(".md")).map((x) => x.replace(/\.md$/, "")) : []);
+      const GATE_UNITS = ["spec-critic", "appsec", "architecture-board", "qa-engineer", "internal-auditor", "quality-office"];
+      const FORBIDDEN = ["create_project", "revise_spec", "create_spec_from_decision", "ceo-answer", "ceo-clarify", "ceo-accept", "ceo-approve", "ceo-reject", "ceo-done", "ceo-apply"];
+      const GATE_OPS = ["record_gate_result", "close_finding"];
+      const chk = (name, ops, isUnit) => {
+        if (!Array.isArray(ops)) { bad.push(`${q(name)}: not a list`); return; }
+        if (isUnit && !agents.has(name)) bad.push(`${q(name)}: not an existing agent`);
+        for (const o of ops) {
+          if (typeof o !== "string") { bad.push(`${q(name)}: non-string op`); continue; }
+          if (/^ceo-/.test(o) || FORBIDDEN.includes(o)) bad.push(`${q(name)}: forbidden op ${q(o)}`);
+          else if (GATE_OPS.includes(o) && !GATE_UNITS.includes(name)) bad.push(`${q(name)}: gate op ${q(o)} for a non-gate unit`);
+        }
+      };
+      if (!pol.units || typeof pol.units !== "object" || Array.isArray(pol.units)) bad.push("units: not a map");
+      else for (const [k, v] of Object.entries(pol.units)) chk(k, v, true);
+      chk("default", pol.default, false);
+    }
+    if (bad.length) fail("desk-policy " + bad.join("; "));
+    else ok("desk-policy: keys are existing agents, no forbidden op");
+  }
+
+  // lane-block (Q-7): an active spec whose Tier: lane the effective config blocks cannot be signed
+  {
+    const bad = [];
+    let eff = null;
+    if (CFG && fs.existsSync(projFile)) { try { eff = CFG.effectiveOf(projFile, "project", ROOT); } catch { eff = null; } } // invalid config: agency-config reports it
+    const dir = path.join(ROOT, "specs", "active");
+    if (eff && eff.lanes && fs.existsSync(dir)) {
+      const units = new Set(Array.isArray(eff.units) ? eff.units : []);
+      for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".md")).sort()) {
+        let text = ""; try { text = fs.readFileSync(path.join(dir, f), "utf8"); } catch { continue; }
+        const tl = text.split("\n").find((l) => /^[-*]?\s*Tier:/.test(l));
+        const m = tl && tl.match(/\bLane\s+([0-3])\b/i);
+        if (!m) continue;
+        const lane = Number(m[1]);
+        if (Number.isInteger(eff.lanes.max) && lane > eff.lanes.max) bad.push(`${q("specs/active/" + f)}: lane ${lane} above lanes.max ${eff.lanes.max}`);
+        else if (lane === 2) for (const u of ["appsec", "architecture-board"]) if (new RegExp("\\b" + u + "\\b").test(tl) && !units.has(u)) bad.push(`${q("specs/active/" + f)}: lane 2 names ${u}, which is disabled`);
+      }
+    }
+    if (bad.length) fail("lane-block " + bad.join("; "));
+    else ok(eff ? "lane-block: no active spec sits in a blocked lane" : "lane-block: no project config, no lane blocked");
+  }
+}
+
 console.log(`\nLINT ${failures ? "FAILED" : "GREEN"}: ${checks} ok, ${failures} failed`);
 process.exit(failures ? 1 : 0);
