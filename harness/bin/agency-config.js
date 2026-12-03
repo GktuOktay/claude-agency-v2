@@ -239,6 +239,33 @@ function check(node, d, file, lines, p) {
 
 const inSet = (set) => (x) => set.has(x);
 
+// Spec 0019 CB-8: design.tool penpot|none (absent = none); design.penpot.project_name required with penpot,
+// a penpot block without tool penpot is rejected; no other key (no url, no project_id, no token).
+function designSchema() {
+  const shape = { t: 'map', keys: {
+    tool: { t: 'enum', vals: ['penpot', 'none'] },
+    penpot: { t: 'map', keys: { project_name: { t: 'str', max: 80, re: /^[^\x00-\x1f\x7f]+$/ } } },
+  } };
+  return {
+    t: 'custom',
+    fn: (node, file, lines, p) => {
+      check(node, shape, file, lines, p);
+      const hasBlock = node.penpot !== undefined;
+      if (hasBlock && node.tool !== 'penpot') throw rej('design_block_mismatch', file, lines[p + '.penpot'] || lines[p]);
+      if (node.tool === 'penpot' && (!hasBlock || node.penpot.project_name === undefined)) throw rej('missing_key', file, lines[p] || 1);
+    },
+  };
+}
+
+// <code> is used in a path (~/.config/penpot/<code>...): lowercase alnum and '-', 1..32, no dots or slashes.
+function validPathCode(c) { return typeof c === 'string' && /^[a-z0-9][a-z0-9-]{0,31}$/.test(c); }
+
+// Spec 0019 CB-9: recommended design answer (used by "Accept all"; an unanswered question stays none).
+function recommendDesign(surface, stacks) {
+  const ui = ['web', 'mobile', 'both'].includes(surface) || (stacks || []).some((s) => ['react', 'rn', 'flutter', 'swift'].includes(s));
+  return ui ? 'penpot' : 'none';
+}
+
 function schemas(core) {
   const units = inSet(core.units);
   const stacksOk = (s) => core.stacks.has(s) || /^other-[a-z0-9]{1,20}$/.test(s);
@@ -264,10 +291,7 @@ function schemas(core) {
         gates: { t: 'map', keys: { add: { t: 'map', keys: { lane1: unitList, lane2: unitList, lane3: unitList } } } },
         models,
         envelope: { t: 'map', keys: { add: { t: 'list', ok: (a) => FLOOR.BASE_ENVELOPE.includes(a) || FLOOR.OPTIONAL_ENVELOPE.includes(a) } } },
-        design: { t: 'map', keys: {
-          tool: { t: 'enum', vals: ['penpot', 'none'] },
-          penpot: { t: 'map', keys: { project_name: { t: 'str', max: 80 } } },
-        } },
+        design: designSchema(),
       },
     },
     profile: { t: 'map', keys: { schema: sch, units: { t: 'map', keys: { enable: unitList, disable: unitList } }, models, lanes } },
@@ -512,6 +536,7 @@ function buildInit(answersIn, root, opts) {
     if (d.multi) val = [...new Set(val)];
     a[id] = val;
   }
+  if (opts.acceptAll && answersIn.design === undefined) a.design = recommendDesign(a.surface, a.stacks);
   let title = answersIn.title;
   if (title !== undefined && (typeof title !== 'string' || title.length === 0 || title.length > 80 || /[\x00-\x1f\x7f]/.test(title))) throw rej('bad_answer', 'title', 0);
   let code = answersIn.code;
@@ -700,7 +725,7 @@ function main(argv) {
         try { ans = JSON.parse(fs.readFileSync(opt.answers === '-' ? 0 : opt.answers, 'utf8')); } catch (e) { throw rej('answers_unreadable', opt.answers, 1); }
         if (!isObj(ans)) throw rej('answers_unreadable', opt.answers, 1);
       }
-      const text = buildInit(ans, opt.root, { repo: opt.repo !== undefined ? opt.repo : path.basename(process.cwd()), taken: opt.taken });
+      const text = buildInit(ans, opt.root, { repo: opt.repo !== undefined ? opt.repo : path.basename(process.cwd()), taken: opt.taken, acceptAll: opt.accept });
       // the result must pass the validator before it leaves this command
       const tmp = path.join(require('os').tmpdir(), 'agency-init-' + process.pid + '.yml');
       fs.writeFileSync(tmp, text, { mode: 0o600 });
@@ -743,5 +768,5 @@ function main(argv) {
   }
 }
 
-module.exports = { parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply };
+module.exports = { validPathCode, recommendDesign, parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
