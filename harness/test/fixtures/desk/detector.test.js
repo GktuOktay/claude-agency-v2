@@ -39,9 +39,18 @@ const lines = (s) => s.split('\n').filter(Boolean);
 const porcelain = (d) => git(d, ['status', '--porcelain', '--ignored']).stdout;
 const cfg = (cwd, args) => cp.spawnSync('node', [CFG].concat(args), { cwd, encoding: 'utf8', env: Object.assign({}, process.env, { HOME }) });
 
+// DESK_TIMING=skip: functional cases only; DESK_TIMING=only: the AC-40 timing cases only (harness/bin/check runs them last,
+// serially). Unset: both. The p95 of every timing case is printed on every run; limits are fixed and nothing is retried.
+const MODE = process.env.DESK_TIMING || 'all';
+const FUNC = MODE !== 'only';
+const TIMING = MODE !== 'skip';
+const p95of = (ms) => { const s = ms.slice().sort((a, b) => a - b); return s[Math.floor(s.length * 0.95) - 1]; };
+const info = (name, ms) => console.log('info  ' + name + ': p95=' + p95of(ms) + ' ms max=' + Math.max(...ms) + ' ms n=' + ms.length);
+let r;
+if (FUNC) {
 // ---- AC-39: silent outside git, no-config line with defaults per stack fixture -------------------------------
 const nogit = path.join(T, 'plain'); fs.mkdirSync(nogit);
-let r = run(nogit);
+r = run(nogit);
 t('AC-39 outside a git repo prints nothing', r.out === '' && r.rc === 0, r.out + r.err);
 
 const defaults = [
@@ -105,19 +114,21 @@ for (const [label, files, want] of defaults) {
   t('AC-39 optout --undo prints one line', u.status === 0 && /^optout off [0-9a-f]{12}\n$/.test(u.stdout), u.stdout + u.stderr);
   t('AC-39 line returns after undo', run(d).out !== '');
 }
+}
 
 // ---- AC-40: timing, stalled backend ---------------------------------------------------------------------------
-{
+if (TIMING) {
   const d = mkrepo({ '.agency/project.yml': SOLO });
   const ms = []; for (let i = 0; i < 50; i++) ms.push(run(d).ms);
-  ms.sort((a, b) => a - b);
-  const p95 = ms[Math.floor(ms.length * 0.95) - 1];
+  info('AC-40 local empty desk', ms);
+  const p95 = p95of(ms);
   t('AC-40 p95 over 50 runs <= 300 ms (local, empty desk, includes node start)', p95 <= 300, 'p95=' + p95);
   const d0 = mkrepo({});
   const m0 = []; for (let i = 0; i < 20; i++) m0.push(run(d0).ms);
-  m0.sort((a, b) => a - b);
-  t('AC-40 no-config p95 <= 1000 ms (probe included)', m0[Math.floor(m0.length * 0.95) - 1] <= 1000, m0.join(','));
+  info('AC-40 no-config', m0);
+  t('AC-40 no-config p95 <= 1000 ms (probe included)', p95of(m0) <= 1000, m0.join(','));
 }
+if (FUNC) {
 // The tabtab adapter's summary() is still OPEN (needs a live token, T-5); until it lands the digest of a tabtab desk
 // is "not available". The hard limit itself is proven with a digest command that never answers.
 {
@@ -143,11 +154,11 @@ for (const [label, files, want] of defaults) {
   const all = solo.join('\n') + '\n';
   t('AC-27 output stays within 6 lines and 1,600 bytes', solo.length <= 6 && Buffer.byteLength(all) <= 1600, solo.length);
 }
+}
 // ---- AC-40 (QA): 2,000-event local desk, cold and warm fold cache; fake TabTab digest -------------------------------
 const TT = path.join(REPO, 'harness/bin/tt.js');
 const tt = (cwd, args) => cp.spawnSync('node', [TT].concat(args), { cwd, encoding: 'utf8', env: Object.assign({}, process.env, { HOME, COMPANY_NOTIFY: 'off' }) });
-const p95of = (ms) => { const s = ms.slice().sort((a, b) => a - b); return s[Math.floor(s.length * 0.95) - 1]; };
-{
+if (TIMING) {
   const d = mkrepo({ '.agency/project.yml': SOLO }, 'big');
   tt(d, ['init']); tt(d, ['create_issue', 'seed']);
   const sha = require('crypto').createHash('sha256').update(d).digest('hex').slice(0, 12);
@@ -170,10 +181,12 @@ const p95of = (ms) => { const s = ms.slice().sort((a, b) => a - b); return s[Mat
     if (i === 0) t('AC-40 2,000-event run prints the desk line', /^desk: /m.test(c.out), c.out + c.err);
     warm.push(run(d).ms);
   }
+  info('AC-40 2,000 events cold', cold); info('AC-40 2,000 events warm', warm);
   t('AC-40 2,000 events, cold fold cache: p95 over 50 runs <= 300 ms', p95of(cold) <= 300, 'p95=' + p95of(cold) + ' max=' + Math.max(...cold));
   t('AC-40 2,000 events, warm fold cache: p95 over 50 runs <= 150 ms', p95of(warm) <= 150, 'p95=' + p95of(warm) + ' max=' + Math.max(...warm));
 }
 (async () => {
+  if (!TIMING) { console.log('detector: ' + pass + ' passed, ' + fail + ' failed (DESK_TIMING=skip: AC-40 timing left to check)'); process.exitCode = fail ? 1 : 0; return; }
   // fake TabTab: the detector runs as a child (async) so the fake in this process answers. The tabtab summary() is
   // still OPEN (no live read tools), so this times the detector's tabtab path end to end against a listening fake.
   const FAKE = require(path.join(REPO, 'harness/test/fake-tabtab.js'));
@@ -191,6 +204,7 @@ const p95of = (ms) => { const s = ms.slice().sort((a, b) => a - b); return s[Mat
   });
   const ms = []; let first = null;
   for (let i = 0; i < 20; i++) { const r2 = await runA(d); ms.push(r2.ms); if (!first) first = r2.out; }
+  info('AC-40 fake TabTab', ms);
   t('AC-40 fake TabTab: digest line present', /^desk: /m.test(first), first);
   t('AC-40 fake TabTab: p95 over 20 runs <= 1,000 ms', p95of(ms) <= 1000, 'p95=' + p95of(ms));
   await fake.stop();

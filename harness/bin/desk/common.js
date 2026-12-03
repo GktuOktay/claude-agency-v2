@@ -163,7 +163,13 @@ function fastTop(cwd) {
     let d = fs.realpathSync(cwd);
     if (d.split(path.sep).includes('.git')) return null;
     for (;;) {
-      try { if (fs.lstatSync(path.join(d, '.git')).isDirectory()) return d; return null; } catch (e) { /* none here */ }
+      // appsec LOW: a `.git` directory counts only as a git dir (HEAD file plus objects dir); anything else: ask git
+      try {
+        const g = path.join(d, '.git');
+        if (!fs.lstatSync(g).isDirectory()) return null;
+        if (fs.statSync(path.join(g, 'HEAD')).isFile() && fs.statSync(path.join(g, 'objects')).isDirectory()) return d;
+        return null;
+      } catch (e) { if (fs.existsSync(path.join(d, '.git'))) return null; /* none here */ }
       const up = path.dirname(d);
       if (up === d) return null;
       d = up;

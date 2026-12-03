@@ -22,9 +22,11 @@ step "stop hook tests"         sh "$HERE/test/stop.sh"
 step "tool tests"              sh "$HERE/test/tools.sh"
 step "loop guard tests"        sh "$HERE/test/loop.sh"
 step "graph refresh tests"      sh "$HERE/test/graph-refresh.sh"
-step "desk tests"               sh "$HERE/test/desk.sh"
+step "desk tests"               env DESK_TIMING=skip sh "$HERE/test/desk.sh"
 step "agency tests"             sh "$HERE/test/agency.sh"
 step "desk parity"              node "$HERE/bin/desk-parity.js"
 step "no secrets in the repo"  sh -c 'cd '"$REPO"' && ! grep -rIl --exclude-dir=.git --exclude-dir=node_modules -E "sk-ant-[A-Za-z0-9_-]{20,}|BEGIN (RSA |OPENSSH |ENCRYPTED )?PRIVATE KEY" . && echo "ok    no token or private key patterns"'
+# AC-40 timing: its own serial step, last, after every other suite, nothing else running; p95 printed on every run, fixed limits, no retry
+step "desk timing (AC-40, serial, last)" env DESK_TIMING=only node "$HERE/test/fixtures/desk/detector.test.js"
 if [ "$rc" -eq 0 ]; then echo "CHECK GREEN (full)"; else echo "CHECK FAILED" >&2; fi
 exit "$rc"
