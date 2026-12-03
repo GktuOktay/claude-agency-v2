@@ -1069,6 +1069,71 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "git status"
   dk allow $who auto "git commit -m 'config added'"
 done
+# appsec S-01b-1: node resolves `x` to `x.js`; the stem without `.js` names the same file (plain, ./ and ../ forms)
+for who in - polyglot-engineer qa-engineer; do
+  dk deny $who auto "node harness/bin/tt create_issue x"
+  dk deny $who auto "node ./harness/bin/tt create_issue x"
+  dk deny $who auto "cd harness/bin && node ../bin/tt create_issue x"
+  dk deny $who auto "cd harness/test && node ../bin/tt comment x"
+  dk allow $who auto "node harness/bin/tt list_issues"
+done
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "node harness/bin/tt ceo-accept S-1"
+  dk deny $who auto "node ./harness/bin/tt ceo-done S-1"
+  dk deny $who auto "node harness/bin/agency-config apply draft.yml"
+  dk deny $who auto "node ./harness/bin/agency-config apply draft.yml"
+  dk deny $who auto "cd harness/test && node ../bin/agency-config apply draft.yml"
+  for f in desk-hook desk-floor session-start; do
+    dk deny $who auto "node harness/$f"
+    dk deny $who auto "node ./harness/$f"
+    dk deny $who auto "cd harness/bin && node ../$f"
+    dk deny $who auto "node -r ./harness/$f x.js"
+  done
+  dk allow $who auto "echo tt done"
+  dk allow $who auto "git log --oneline -3"
+done
+dk allow ops-steward auto "node harness/bin/tt create_issue x"
+dk deny ops-steward auto "node harness/bin/agency-config frobnicate x"
+# appsec S-01b-2: a word that the shell rewrites ($, ${}, $'', globs) in an interpreter command, when it could resolve to a
+# harness file or a guarded stem, is refused fail closed
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "node harness/bin/\$'tt'.js create_issue x"
+  dk deny $who auto "node harness/bin/t?.js create_issue x"
+  dk deny $who auto "node harness/bin/t\${Z}t.js create_issue x"
+  dk deny $who auto "node harness/bin/t[t].js create_issue x"
+  dk deny $who auto "node harness/bin/t*.js ceo-accept S-1"
+  dk deny $who auto "node harness/bin/agency-conf*.js apply x"
+  dk deny $who auto "node harness/desk-h??k.js"
+  dk deny $who auto "node harness/sess*"
+  dk deny $who auto "cd harness && node desk-[h]ook"
+  dk deny $who auto "node \$F create_issue x"
+  dk deny $who auto "node \"\$H/guard.js\""
+  dk deny $who auto "sh -c 'node harness/bin/t?.js create_issue x'"
+  dk deny $who auto "python3 harness/bin/t?.js"
+  dk allow $who auto "node harness/bin/site-data.js --write"
+  dk allow $who auto "node harness/bin/lint.js"
+  dk allow $who auto "node -e \"console.log(1)\""
+  dk allow $who auto "node \$TMPDIR/zz-unrelated-script.js"
+  dk allow $who auto "ls harness/*.js"
+  dk allow $who auto "echo \$HOME"
+done
+# appsec S-01b-3: a glob word whose literal prefix could expand into the desk state folders (or their parents)
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "cat ~/.config/tab*/*"
+  dk deny $who auto "cat ~/.co?fig/agency/*"
+  dk deny $who auto "cat ~/.config/tabtab/*"
+  dk deny $who auto "cat ~/.config/tabtab/agency-gate.token"
+  dk deny $who auto "ls ~/.c*"
+  dk deny $who auto "cat \$HOME/.*"
+  dk deny $who auto "cat \${HOME}/.conf*/agency/p.json"
+  dk deny $who auto "ls ~/.ca[c]he/agen*"
+  dk deny $who auto "cp -r ~/.config/* /tmp/x"
+  dk deny $who auto "cat /Users/x/.c*/tabtab/x"
+  dk deny $who auto "sh -c 'cat ~/.c*/tabtab/*'"
+  dk allow $who auto "ls ~/*"
+  dk allow $who auto "cat ~/.zshrc"
+  dk allow $who auto "ls src/*.ts"
+done
 t "0016 T-10 guard cases ran (not vacuous)" yes "$([ $((pass-dkc)) -ge 400 ] && echo yes || echo no)"
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi

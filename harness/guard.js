@@ -75,8 +75,82 @@ const DESK_READ_OPS = new Set(["ops", "doctor", "digest", "export", "ack_answers
   "read_diagram", "read_document", "read_report", "search_records"]);
 const DESK_GATE_OPS = ["record_gate_result", "close_finding"];                                   // the gate units' hook writes these, never ops-steward
 const AGENCY_STEWARD_SUBS = ["validate", "effective", "summary", "init", "answers", "detect", "optout"];
-const DESK_HOOK_FILES = /(desk-hook|desk-floor|session-start)\.js/i;
+// appsec S-01b-1: node resolves `x` to `x.js`, so the stem names the file too (a path word, with or without `.js`)
+const DESK_HOOK_FILES = /(^|[^\w.-])(desk-hook|desk-floor|session-start)(\.js)?(?![\w-]|\.\w)/i;
 const DESK_STATE_DIRS = /\.config\/(tabtab|agency)|\.cache\/agency/i;
+const INTERP = /^(node(js)?|bun|deno|python[\d.]*|perl|ruby|php|tsx|ts-node)$/;
+// node's own resolution: `tt` and `tt.js` are the same module
+const isMod = (x, name) => { const b = path.basename(x); return b === name + ".js" || b === name; };
+// appsec S-01b-2/3: a shell word the shell rewrites ($x, ${x}, $'..', $(..), `..`, * ? [..], {a,b}) as a regular expression
+// of the texts it could become. home: `~`, $HOME, ${HOME} stand for "" (the caller's candidates start at the home folder).
+function shellRe(word, home) {
+  let re = ""; let lastVar = -1; let atStart = true;
+  for (let i = 0; i < word.length;) {
+    const c = word[i]; const rest = word.slice(i);
+    let m;
+    if (i === 0 && c === "~" && (word.length === 1 || word[1] === "/")) { re += home ? "" : ".*"; i += 1; atStart = false; continue; }
+    if (home && (m = /^(\$HOME|\$\{HOME\})(?![\w])/.exec(rest))) { re += ""; i += m[0].length; atStart = false; continue; }
+    if (c === "$" || c === "`") {
+      m = /^(\$'(?:[^'\\]|\\.)*'?|\$\{[^}]*\}?|\$\([^)]*\)?|\$\w+|\$.?|`[^`]*`?)/.exec(rest);
+      re += ".*"; lastVar = re.length; i += m[0].length; atStart = false; continue;
+    }
+    if (c === "*") { re += (atStart ? "(?!\\.)" : "") + "[^/]*"; i++; atStart = false; continue; }
+    if (c === "?") { re += (atStart ? "(?!\\.)" : "") + "[^/]"; i++; atStart = false; continue; }
+    if (c === "[" && (m = /^\[!?\]?[^\]]*\]/.exec(rest))) { re += "[^/]"; i += m[0].length; atStart = false; continue; }
+    if (c === "{" && (m = /^\{[^{}]*(,|\.\.)[^{}]*\}/.exec(rest))) { re += ".*"; lastVar = re.length; i += m[0].length; atStart = false; continue; }
+    re += c.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"); atStart = c === "/"; i++;
+  }
+  return { re, lastVar };
+}
+const DYN = /[$`*?[]|\{[^{}]*(,|\.\.)[^{}]*\}/;
+const GLOB = /[*?[]|\{[^{}]*(,|\.\.)[^{}]*\}/;
+// the basenames a module word could name: every harness file outside test/ (with and without `.js`) and the guarded stems
+let HARNESS_NAMES = null;
+function harnessNames() {
+  if (HARNESS_NAMES) return HARNESS_NAMES;
+  const out = new Set(["tt", "agency-config", "desk-hook", "desk-floor", "session-start", "approval", "guard", "gate", "policy", "desk-parity", "common", "local", "tabtab"]);
+  const walk = (d, depth) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.isDirectory()) { if (depth < 4 && e.name !== "test" && e.name !== "node_modules") walk(path.join(d, e.name), depth + 1); continue; }
+      out.add(e.name); out.add(e.name.replace(/\.js$/, ""));
+    }
+  };
+  walk(__dirname, 0);
+  for (const n of [...out]) out.add(n + ".js");
+  return (HARNESS_NAMES = [...out]);
+}
+// S-01b-2: a dynamic word in an interpreter command whose last path part could match a harness file or guarded stem
+function dynModule(word) {
+  if (!DYN.test(word)) return false;
+  const lastPart = word.replace(/\/+$/, "").split("/").pop() || word;
+  const { re, lastVar } = shellRe(lastPart, false);
+  // after a variable the expansion may carry a slash: only the text after the last expansion is known
+  const tail = lastVar >= 0 ? ".*" + re.slice(lastVar) : re;
+  let rx; try { rx = new RegExp("^" + tail + "$"); } catch { return true; }               // fail closed
+  return harnessNames().some((n) => rx.test(n));
+}
+// S-01b-3: a glob word that could expand to a desk state folder, one of its parents, or a file inside it
+const STATE_CANDIDATES = ["/.config", "/.cache", "/.config/tabtab", "/.config/agency", "/.cache/agency"];
+function globState(word) {
+  if (!GLOB.test(word)) return false;
+  let w = word;
+  if (!/^(~(\/|$)|\$HOME(?!\w)|\$\{HOME\})/.test(w)) {
+    // not rooted at home: leading parts that cannot be a dot folder or carry an expansion may be the home path itself
+    const parts = w.split("/").filter((p, i) => p !== "" || i > 0);
+    while (parts.length && !/^\.(?!\.?$)/.test(parts[0]) && !/[$`]/.test(parts[0])) parts.shift();
+    if (!parts.length) return false;
+    w = "~/" + parts.join("/");
+  }
+  // every leading part of the word: if one could be a state folder or its parent, the glob reaches into it
+  const parts = w.split("/");
+  for (let k = 1; k <= parts.length; k++) {
+    const { re } = shellRe(parts.slice(0, k).join("/"), true);
+    let rx; try { rx = new RegExp("^" + re + "$"); } catch { return true; }                  // fail closed
+    if (STATE_CANDIDATES.some((c) => rx.test(c))) return true;
+  }
+  return false;
+}
 // A push refspec that names the desk branch (any form): `agency/desk`, `refs/heads/agency/desk`, `+x:agency/desk`, `:agency/desk`, a glob.
 const deskRefspec = (r) => r.replace(/^\+/, "").split(":").some((p) => /^(refs\/heads\/)?agency\/desk$/.test(p) || p.includes("*"));
 
@@ -626,13 +700,19 @@ function bashBranch(ev) {
     if (DESK_HOOK_FILES.test(envText0) || DESK_HOOK_FILES.test(joined(envText0))) refuse("masaüstü kanca dosyaları (desk-hook, desk-floor, session-start) bir Bash komutuyla çalıştırılamaz, yüklenemez veya adlandırılamaz.");
     if (DESK_STATE_DIRS.test(envText0) || DESK_STATE_DIRS.test(joined(envText0))) refuse("masa belirteç, yapılandırma ve önbellek klasörleri (.config/tabtab, .config/agency, .cache/agency) bir Bash komutunda geçemez.");
     for (const seg of dsegs) for (const words of [wordsSplit(seg), wordsJoined(seg)]) {
+      // S-01b-3: a glob word that could expand into a desk state folder (or a parent of one)
+      if (words.some(globState)) refuse("masa belirteç, yapılandırma ve önbellek klasörlerine (.config/tabtab, .config/agency, .cache/agency) genişleyebilecek bir glob kelimesi reddedildi.");
+      // S-01b-2: in an interpreter command, a word the shell rewrites that could name a harness file or a guarded stem
+      const ii = words.findIndex((x) => INTERP.test(path.basename(x)));
+      if (ii >= 0 && words.slice(ii + 1).some(dynModule)) refuse("yorumlayıcı komutunda harness dosyasına veya korunan bir modüle çözülebilecek değişkenli/glob kelime reddedildi (fail closed).");
+      const afterInterp = (i) => ii >= 0 && ii < i;
       // node with an eval or preload flag (or NODE_OPTIONS) and a desk module or tt.js in the same command
       const flat = " " + words.join(" ") + " ";
       if (/\sNODE_OPTIONS=|[\s\/]node(js)?\s/.test(flat) && /\s(-[a-zA-Z]*[epr]|--eval|--print|--require|--import)(=|\s)|\sNODE_OPTIONS=/.test(flat)
-          && (/desk[-\/][a-z]/.test(flat) || /[\/\s=]tt\.js\b/.test(flat))) refuse("node -e/-p/-r/--import ile masa modülü veya tt.js yüklenemez.");
+          && (/desk[-\/][a-z]/.test(flat) || /[\/\s=]tt(\.js)?(?![\w.-])/.test(flat))) refuse("node -e/-p/-r/--import ile masa modülü veya tt.js yüklenemez.");
       const wrapper = words.some((x) => ["script", "expect", "unbuffer"].includes(path.basename(x)));
-      // the port: tt.js <op>
-      const k = words.findIndex((x) => path.basename(x) === "tt.js");
+      // the port: tt.js <op> (S-01b-1: also the stem `tt` after an interpreter, which node resolves to tt.js)
+      const k = words.findIndex((x, i) => path.basename(x) === "tt.js" || (isMod(x, "tt") && afterInterp(i)));
       if (k >= 0) {
         const after = words.slice(k + 1);
         const op = after.find((x) => !x.startsWith("-")) || "";
@@ -645,7 +725,7 @@ function bashBranch(ev) {
         }
       }
       // agency-config.js: `apply` is the CEO's; ops-steward gets a closed list of subcommands
-      const ac = words.findIndex((x) => path.basename(x) === "agency-config.js");
+      const ac = words.findIndex((x, i) => path.basename(x) === "agency-config.js" || (isMod(x, "agency-config") && afterInterp(i)));
       if (ac >= 0) {
         const sub = words.slice(ac + 1).find((x) => !x.startsWith("-")) || "";
         if (sub === "apply") pathless("agency-config.js apply yalnız CEO'nun kendi terminalinde çalışır.");
