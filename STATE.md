@@ -3,8 +3,8 @@
 Last updated: 2026-12-03
 
 ## Now
-- Spec 0016 (desk bridge): in delivery. PR #46 (`feat/0016-desk-bridge`), final gates; audit process findings closed by `docs/kanit/0016-{audit,appsec,teslim}.md`. Merge per CLAUDE.md rule 4.
-- TabTab PRs #17 and #18: pending CI and merge.
+- Spec 0016 merged (PR #46, 2298fa4); spec in specs/done. Pilots A/B (T-14/T-15) next.
+- TabTab PRs #17, #18 merged.
 
 ## Next to sign (new session, in order)
 0021, 0018, 0022, 0019, 0020 (drafts in `specs/draft/`).
