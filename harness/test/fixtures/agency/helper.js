@@ -427,6 +427,160 @@ function reconfigure() {
   say(r.status === 0 && /backend: tabtab/.test(fs.readFileSync(t2, 'utf8')), 'AC-41 backend change allowed when the desk has no records', 'rc=' + r.status);
 }
 
+// ------------------------------------------------------------------ spec 0019 design block (CB-8, CB-9, CB-13, PB-2, PB-3)
+function design() {
+  const root = tmpRoot();
+  const H = 'schema: 1\nprofile: solo-web\n';
+  const val = (text, i) => { const f = write(root, 'd' + i + '.yml', text); return { f, r: cli(['validate', '--root', root, f]) }; };
+  const P = 'design:\n  tool: penpot\n  penpot:\n    project_name: "A"\n';
+  // [name, text, code, line]
+  const bad = [
+    ['design.penpot.url', H + P + '    url: "http://x"\n', 'unknown_key', 7],
+    ['design.penpot.project_id', H + P + '    project_id: "x"\n', 'unknown_key', 7],
+    ['design.url', H + 'design:\n  tool: penpot\n  url: "http://x"\n  penpot:\n    project_name: "A"\n', 'unknown_key', 5],
+    ['design.project_id', H + 'design:\n  project_id: x\n', 'unknown_key', 4],
+    ['design.foo', H + 'design:\n  foo: 1\n', 'unknown_key', 4],
+    ['design.tool unknown value', H + 'design:\n  tool: figma\n', 'bad_value', 4],
+    ['design.penpot with tool none', H + 'design:\n  tool: none\n  penpot:\n    project_name: "A"\n', 'design_block_mismatch', 5],
+    ['design.penpot without tool', H + 'design:\n  penpot:\n    project_name: "A"\n', 'design_block_mismatch', 4],
+    ['tool penpot without project_name', H + 'design:\n  tool: penpot\n', 'missing_key', 3],
+    ['project_name empty', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: ""\n', 'bad_value', 6],
+    ['project_name 81 chars', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: "' + 'a'.repeat(81) + '"\n', 'bad_value', 6],
+    ['project_name non-string', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: 7\n', 'bad_type', 6],
+    ['project_name control char (escape)', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: "a\\u0001b"\n', 'ANY', 6],
+    ['project_name raw control char', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: "a\u0001b"\n', 'ANY', 6],
+    ['design.penpot is a scalar', H + 'design:\n  tool: penpot\n  penpot: x\n', 'bad_type', 5],
+    // PB-3: unknown keys outside design are still rejected
+    ['unknown key outside design', H + 'penpot:\n  project_name: "A"\n', 'unknown_key', 3],
+    ['token key', H + P + '    token: "x"\n', 'unknown_key', 7],
+  ];
+  bad.forEach(([name, text, code, line], i) => {
+    const { f, r } = val(text, i);
+    const out = (r.stdout || '').trim();
+    const ok = r.status === 1 && out.split('\n').length === 1 && (code === 'ANY' ? out.includes(' ' + f + ':') : out === code + ' ' + f + ':' + line);
+    say(ok, 'CB-8 rejects ' + name, 'rc=' + r.status + ' ' + out + ' want ' + code + ':' + line);
+  });
+  const good = [
+    ['design absent', H],
+    ['design.tool none', H + 'design:\n  tool: none\n'],
+    ['design.tool penpot + name', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: "My App"\n'],
+    ['project_name 80 chars', H + 'design:\n  tool: penpot\n  penpot:\n    project_name: "' + 'a'.repeat(80) + '"\n'],
+  ];
+  good.forEach(([name, text], i) => { const { r } = val(text, 100 + i); say(r.status === 0, 'CB-8 accepts ' + name, r.stdout); });
+  const x = val(H + P + 'units:\n  disable: [qa-engineer]\n', 300);
+  say(x.r.status === 1 && x.r.stdout.startsWith('core_unit_disabled '), 'PB-3 core unit floor still holds with a design block', x.r.stdout.trim());
+  // <code> in a path
+  const okc = ['a', '0', 'my-app', 'a'.repeat(32), 'x-1'];
+  const badc = ['', 'A', '-a', '../x', 'a/b', 'a.b', 'a'.repeat(33), 'a b', 'a\n', 'a\\b', '..', '.', 'ä'];
+  say(typeof AC.validPathCode === 'function', 'CB-8 validPathCode exported');
+  if (typeof AC.validPathCode === 'function') {
+    okc.forEach((c) => say(AC.validPathCode(c) === true, 'CB-8 path code accepts ' + JSON.stringify(c)));
+    badc.forEach((c) => say(AC.validPathCode(c) === false, 'CB-8 path code rejects ' + JSON.stringify(c)));
+    say(AC.validPathCode(undefined) === false && AC.validPathCode(5) === false && AC.validPathCode(null) === false, 'CB-8 path code rejects non-strings');
+  }
+  // CB-9: recommendation per surface/stacks
+  say(typeof AC.recommendDesign === 'function', 'CB-9 recommendDesign exported');
+  if (typeof AC.recommendDesign === 'function') {
+    for (const surface of ['web', 'mobile', 'both', 'none']) for (const stacks of [[], ['dotnet'], ['dotnet', 'other-go'], ['react'], ['rn'], ['flutter'], ['swift'], ['dotnet', 'react']]) {
+      const want = (['web', 'mobile', 'both'].includes(surface) || stacks.some((s) => ['react', 'rn', 'flutter', 'swift'].includes(s))) ? 'penpot' : 'none';
+      const got = AC.recommendDesign(surface, stacks);
+      say(got === want, 'CB-9 recommend surface=' + surface + ' stacks=' + stacks.join('+'), got + ' want ' + want);
+    }
+  }
+  // CB-9: accept-all takes the recommendation; answers without design stay none
+  let r = cli(['init', '--accept-all', '--repo-name', 'demo-app']);
+  say(r.status === 0 && /design:\n {2}tool: penpot\n {2}penpot:\n {4}project_name: "DEM"/.test(r.stdout), 'CB-9 accept-all (web, dotnet+react) -> penpot', r.stdout.split('\n').slice(-4).join('|'));
+  r = initWith({ surface: 'web' });
+  say(r.status === 0 && /design:\n {2}tool: none\n$/.test(r.stdout) && !/penpot/.test(r.stdout), 'CB-9 answers without design -> none, no penpot block', r.stdout.split('\n').slice(-4).join('|'));
+  r = initWith({});
+  say(r.status === 0 && /design:\n {2}tool: none\n$/.test(r.stdout), 'CB-9 empty answers -> none');
+  r = initWith({ design: 'none', surface: 'mobile' });
+  say(r.status === 0 && /design:\n {2}tool: none\n$/.test(r.stdout), 'CB-9 explicit none stays none on a UI surface');
+  r = initWith({ design: 'penpot', surface: 'none', stacks: ['dotnet'] });
+  say(r.status === 0 && /tool: penpot/.test(r.stdout), 'CB-9 explicit penpot honored on a non-UI project');
+  const ob = fs.readFileSync(path.join(REPO, 'harness', 'agency', 'onboarding.yml'), 'utf8');
+  say(/\ndesign:\n {2}prompt: .*\n {2}options: \[penpot, none\]\n {2}default: none\n/.test(ob), 'CB-9 design question: options penpot/none, file default none (unanswered = none)');
+  const ek = fs.readFileSync(path.join(REPO, 'docs', 'kanit', '0016-ekler.md'), 'utf8');
+  say(/\| `design` `penpot`\/`none`[^\n]*design\.penpot\.project_name/.test(ek), 'CB-9 7.7 row present in the appendix');
+  // CB-9: round trip answers <-> init; reconfigure default
+  for (const d of ['penpot', 'none']) {
+    const out = initWith({ design: d, title: 'RT App' }).stdout;
+    const f = write(T, 'rt-' + d + '.yml', out);
+    const a = cli(['answers', '--root', REPO, f]);
+    let parsed = {}; try { parsed = JSON.parse(a.stdout); } catch (e) { /* reported below */ }
+    say(a.status === 0 && parsed.design === d, 'CB-9 answers round trip design=' + d, a.stdout.slice(0, 120));
+  }
+  const absent = write(T, 'abs.yml', H);
+  const a2 = cli(['answers', '--root', REPO, absent]);
+  let p2 = {}; try { p2 = JSON.parse(a2.stdout); } catch (e) { /* below */ }
+  say(a2.status === 0 && p2.design === 'none', 'CB-8 absent design.tool reads as none', a2.stdout.slice(0, 120));
+  // CB-13 / PB-2: init with none, unanswered, penpot creates no file outside --out, runs no docker, calls no network
+  const home = fs.mkdtempSync(path.join(T, 'home-'));
+  const bin = fs.mkdtempSync(path.join(T, 'shim-'));
+  const log = path.join(bin, 'calls.log');
+  for (const n of ['docker', 'curl', 'wget']) fs.writeFileSync(path.join(bin, n), '#!/bin/sh\necho "' + n + ' $*" >> ' + log + '\nexit 1\n', { mode: 0o755 });
+  const env = Object.assign({}, process.env, { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), PATH: bin + path.delimiter + process.env.PATH });
+  for (const [name, ans] of [['none', { design: 'none' }], ['unanswered', {}], ['penpot', { design: 'penpot', title: 'Zero Calls' }]]) {
+    const f = write(T, 'z-' + name + '.json', JSON.stringify(ans));
+    const out = path.join(T, 'proj-' + name, '.agency', 'project.yml');
+    const rr = cli(['init', '--answers', f, '--repo-name', 'zero', '--out', out], { env });
+    const entries = fs.readdirSync(home);
+    const text = rr.status === 0 ? fs.readFileSync(out, 'utf8') : '';
+    say(rr.status === 0 && entries.length === 0 && !fs.existsSync(log), 'CB-13 init design=' + name + ': scratch HOME stays empty, zero docker/network shim calls', 'rc=' + rr.status + ' entries=' + entries.join(',') + ' ' + rr.stdout.slice(0, 80));
+    if (name !== 'penpot') say(!/penpot/.test(text) && /design:\n {2}tool: none\n$/.test(text), 'PB-2 design=' + name + ' writes no design.penpot block', text.slice(-40));
+    else say(/tool: penpot\n {2}penpot:\n {4}project_name: "Zero Calls"\n$/.test(text) && !/url|project_id|token/.test(text), 'CB-13 penpot writes design.tool and project_name only', text.slice(-80));
+  }
+}
+
+// ------------------------------------------------------------------ spec 0019 remove (CB-15)
+function remove() {
+  const PTYRUN = path.join(__dirname, 'pty-run.py');
+  const PEN = 'schema: 1\nproject:\n  code: DEM\n  title: "Demo"\ndesign:\n  tool: penpot\n  penpot:\n    project_name: "Demo"\n';
+  const setup = (text) => {
+    const root = fs.mkdtempSync(path.join(T, 'rm-'));
+    const home = path.join(root, 'home');
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(path.join(root, '.agency'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.config', 'penpot'), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(home, '.local', 'share', 'penpot', '2.16'), { recursive: true });
+    fs.mkdirSync(bin);
+    const log = path.join(root, 'calls.log');
+    for (const n of ['docker', 'curl', 'wget']) fs.writeFileSync(path.join(bin, n), '#!/bin/sh\necho "' + n + ' $*" >> ' + log + '\nexit 1\n', { mode: 0o755 });
+    for (const f of ['dem.token', 'dem.url', 'dem.project']) fs.writeFileSync(path.join(home, '.config', 'penpot', f), 'x-' + f + '\n', { mode: 0o600 });
+    fs.writeFileSync(path.join(home, '.local', 'share', 'penpot', '2.16', 'docker-compose.yaml'), 'services: {}\n');
+    fs.writeFileSync(path.join(root, '.agency', 'project.yml'), text);
+    const env = Object.assign({}, process.env, { HOME: home, PATH: bin + path.delimiter + process.env.PATH });
+    const snap = () => execFileSync('find', [home, '-type', 'f', '-exec', 'sh', '-c', 'for f; do echo "$f"; cat "$f"; done', 'x', '{}', '+'], { encoding: 'utf8' });
+    return { root, home, log, env, snap, cfg: path.join(root, '.agency', 'project.yml') };
+  };
+  const go = (m, d, mode) => spawnSync('python3', [PTYRUN, mode, 'node', CLI, 'remove', 'design.penpot'], { encoding: 'utf8', cwd: d.root, env: d.env });
+  // y: diff shown, block gone, tool none, nothing else touched
+  let d = setup(PEN); let before = d.snap();
+  let r = go(null, d, 'y');
+  let txt = fs.readFileSync(d.cfg, 'utf8');
+  say(r.status === 0 && /penpot: removed\n$/.test(r.stdout.replace(/\r/g, '')), 'CB-15 remove y: exit 0, "penpot: removed"', r.stdout);
+  say(/- {3}tool: penpot/.test(r.stdout) && /\+ {3}tool: none/.test(r.stdout) && /- {5}project_name: "Demo"/.test(r.stdout), 'CB-15 remove shows the config diff before the y', r.stdout);
+  say(txt === 'schema: 1\nproject:\n  code: DEM\n  title: "Demo"\ndesign:\n  tool: none\n', 'CB-15 remove: design.tool none, design.penpot block gone, rest identical', txt);
+  say(!fs.existsSync(d.log) && d.snap() === before, 'CB-15 remove: Docker shim zero calls; user-scope files and install fixture unchanged', d.snap().slice(0, 200));
+  say(/~\/\.config\/penpot\/dem\.token/.test(r.stdout) && /remain|stays|left/i.test(r.stdout), 'CB-15 remove prints what remains (user-scope files, install, volumes)', r.stdout);
+  const v = cli(['validate', '--root', REPO, d.cfg]);
+  say(v.status === 0, 'CB-15 remove result passes the validator', v.stdout);
+  // n: unchanged
+  d = setup(PEN); before = fs.readFileSync(d.cfg, 'utf8');
+  r = go(null, d, 'n');
+  say(r.status === 1 && fs.readFileSync(d.cfg, 'utf8') === before && !fs.existsSync(d.log), 'CB-15 remove declined: exit 1, config byte-identical', 'rc=' + r.status + ' ' + r.stdout.slice(-80));
+  // no terminal
+  d = setup(PEN); before = fs.readFileSync(d.cfg, 'utf8');
+  r = go(null, d, 'none');
+  say(r.status === 3 && /REFUSED: needs your terminal/.test(r.stdout) && fs.readFileSync(d.cfg, 'utf8') === before, 'CB-15 remove no tty: exit 3, unchanged', 'rc=' + r.status + ' ' + r.stdout.slice(0, 80));
+  // already none / absent
+  for (const [label, text] of [['none', 'schema: 1\nproject:\n  code: DEM\ndesign:\n  tool: none\n'], ['no design key', 'schema: 1\nproject:\n  code: DEM\n']]) {
+    d = setup(text); before = fs.readFileSync(d.cfg, 'utf8');
+    r = go(null, d, 'y');
+    say(r.status === 1 && /ERR exists\n?$/.test(r.stdout.replace(/\r/g, '')) && fs.readFileSync(d.cfg, 'utf8') === before, 'CB-15 remove on ' + label + ': exit 1 ERR exists, unchanged', 'rc=' + r.status + ' ' + r.stdout.slice(0, 80));
+  }
+}
+
 const cmd = process.argv[2];
-({ reject, perf, floor, profiles, onboard, matrix, reconfigure })[cmd]();
+({ reject, perf, floor, profiles, onboard, matrix, reconfigure, design, remove })[cmd]();
 process.exitCode = fails ? 1 : 0;
