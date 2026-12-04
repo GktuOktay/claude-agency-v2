@@ -74,3 +74,8 @@ Description: the Penpot branch; `up` and `link` run only in the CEO's terminal. 
 - Creating Penpot accounts, registration policy beyond the official pinned flags; Penpot upgrades beyond a `pin.json` change; Cloudflare-exposed or shared Penpot.
 - The live link of this repository's project (CEO runs `link` or `add` after merge; needs his token); migrating old `proje-masasi` Penpot data; TabTab-side Penpot link behavior.
 - Any change to 0016 beyond the cap, AC-38 wording and the §7.7 row already made there.
+
+## N-8 W-1 row: full Task and Read cells (moved verbatim by Delta 2; W-1 is delivered)
+
+- Task: W-1 Pin and probes (network, one run; output redacted: no `.env` value, no rendered config text): P-1 official compose at tag 2.17.2: sha256, images, services, published ports, volumes, privileged/docker.sock/bind mounts, any `latest`; real `docker compose config` asserting every binding loopback with the `!override` file; minimum Compose version. P-2 Penpot identity endpoint, expected status and marker, version field. P-3 token API: header form, profile call, default team, project list and create, 401/404/timeout/5xx behavior, token expiry. P-4 first profile and registration need. P-5 the existing install's file set (never open its `.env`); hashes before and after. P-6 MCP server name and the `penpotapp/mcp` image. P-7 manifest-list digests of every image (checked against the running install's RepoDigests)
+- Read: `help.penpot.app` self-host Docker guide, https://github.com/penpot/penpot (`docker/images/` at the tag), `~/Desktop/Projects/penpot/docker-compose*.yaml` (not `.env`), `docs/kanit/0016-ekler.md` 7.1, 7.7, `specs/draft/0020-tool-update-watch.md` manifest line
