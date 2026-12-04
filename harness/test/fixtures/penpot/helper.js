@@ -87,12 +87,12 @@ function run(s, args, o) {
   });
 }
 
-function serve(handler) {
+function serve(handler, port) {
   return new Promise((resolve) => {
     const sock = new Set();
     const srv = http.createServer(handler);
     srv.on('connection', (c) => { sock.add(c); c.on('close', () => sock.delete(c)); });
-    srv.listen(0, '127.0.0.1', () => resolve({
+    srv.listen(port || 0, '127.0.0.1', () => resolve({
       url: 'http://127.0.0.1:' + srv.address().port, port: srv.address().port,
       close: () => { for (const c of sock) c.destroy(); srv.close(); },
     }));
@@ -432,7 +432,7 @@ const PROJ = '33333333-4444-4555-8666-777777777777';
 const SEQ = path.join(__dirname, 'pty-seq.py');
 
 // fake Penpot: cfg overrides per endpoint {status, body (object|string), hang, redirect}
-function fakePenpot(cfg) {
+function fakePenpot(cfg, port) {
   const c = cfg || {};
   const reqs = [];
   const reply = (res, spec, dflt) => {
@@ -461,7 +461,7 @@ function fakePenpot(cfg) {
       if (u === '/elsewhere') return reply(res, null, { body: {} });
       res.writeHead(404); res.end('{}');
     });
-  }).then((srv) => { srv.reqs = reqs; return srv; });
+  }, port).then((srv) => { srv.reqs = reqs; return srv; });
 }
 
 function cfgDir(s) { return path.join(s.home, '.config', 'penpot'); }
@@ -676,6 +676,133 @@ parts.static = async () => {
     ['compose', '-f', 'docker-compose.yaml', '-f', 'docker-compose.export.yaml', 'up', '-d'], ['compose', '-f', 'docker-compose.yaml', 'ps']];
   for (const a of yes) check('allowlist allows: ' + a.join(' '), I.allowed(a) === true);
   check('cmpVersion', I.cmpVersion('v2.24.4', '2.24.4') === 0 && I.cmpVersion('2.20.0', '2.24.4') < 0 && I.cmpVersion('5.7.0', '2.24.4') > 0);
+};
+
+// ---- add (spec 0019 W-5: CB-14) and settings denies (CB-12) ----
+const ACLI = path.join(ROOT, 'harness', 'bin', 'agency-config.js');
+const projText = (tool) => 'schema: 1\nproject:\n  code: DEM\n  title: "Demo"\n' + (tool ? 'design:\n  tool: ' + tool + '\n' : '');
+function addProject(s, tool) {
+  fs.mkdirSync(path.join(s.root, '.agency'), { recursive: true });
+  fs.writeFileSync(path.join(s.root, '.agency', 'project.yml'), projText(tool));
+}
+const projFile = (s) => path.join(s.root, '.agency', 'project.yml');
+// run `add design.penpot`; script = [[pattern, reply], ...] on a pty, or null for no terminal
+function runAdd(s, args, script, o) {
+  const opt = o || {};
+  const env = Object.assign({}, process.env, {
+    PATH: s.bin + path.delimiter + process.env.PATH, HOME: s.home, SHIM_LOG: s.log,
+    PENPOT_SETUP_DEFAULT_URL: opt.url || 'http://127.0.0.1:1', PENPOT_SETUP_TIMEOUT_MS: '1500', PENPOT_ADD_WAIT_MS: '8000',
+  }, opt.env || {});
+  delete env.PENPOT_HOME;
+  if (opt.env && opt.env.PENPOT_HOME) env.PENPOT_HOME = opt.env.PENPOT_HOME;
+  const none = script === null;
+  const cmd = none ? 'node' : 'python3';
+  const argv = none ? [ACLI, 'add', 'design.penpot'].concat(args || []) : [SEQ, JSON.stringify(script), 'node', ACLI, 'add', 'design.penpot'].concat(args || []);
+  return new Promise((resolve) => {
+    const c = spawn(cmd, argv, { env, cwd: s.root, detached: none, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    c.stdout.on('data', (d) => { out += d; });
+    c.stderr.on('data', (d) => { err += d; });
+    c.on('close', (code) => resolve({ code, out: out.replace(/\r/g, ''), err }));
+  });
+}
+const Y1 = [['token (hidden): ', CANARY], ['[y/N] ', 'y']];
+const countY = (r) => (r.out.match(/\[y\/N\]/g) || []).length;
+// start a fake Penpot on `port` once the docker shim has run `up -d` (flag file)
+function penpotAfterUp(flag, port) {
+  const holder = { srv: null };
+  const t = setInterval(async () => {
+    if (!holder.srv && fs.existsSync(flag)) { holder.srv = 'starting'; holder.srv = await fakePenpot({}, port); }
+  }, 50);
+  holder.stop = () => { clearInterval(t); if (holder.srv && holder.srv.close) holder.srv.close(); };
+  return holder;
+}
+
+parts.add = async () => {
+  let s; let srv; let r; let before;
+  // reachable: one y covers the plan; link stores; config written
+  s = scratch(); sttyShim(s); addProject(s, 'none'); srv = await fakePenpot({});
+  r = await runAdd(s, [], Y1, { url: srv.url });
+  let cfg = fs.readFileSync(projFile(s), 'utf8');
+  check('add reachable: exit 0, last line "penpot: added"', r.code === 0 && /penpot: added\n$/.test(r.out), r.out + r.code);
+  check('add reachable: exactly one [y/N]', countY(r) === 1, String(countY(r)));
+  check('add reachable: plan shows detect result and config diff before the y', /penpot: reachable http:\/\/127\.0\.0\.1:\d+ unknown[\s\S]*\+ {3}penpot:[\s\S]*\[y\/N\]/.test(r.out), r.out);
+  check('add reachable: config has tool penpot + project_name, no url/id/token', /design:\n {2}tool: penpot\n {2}penpot:\n {4}project_name: "Demo"\n$/.test(cfg) && !/url|project_id|token|127\.0\.0\.1/.test(cfg), cfg);
+  check('add reachable: user files stored, no docker call', fs.existsSync(path.join(cfgDir(s), 'dem.token')) && fs.existsSync(path.join(cfgDir(s), 'dem.project')) && logLines(s).length === 0);
+  check('add reachable: token canary not in output', !(r.out + r.err).includes(CANARY) && !cfg.includes(CANARY));
+  srv.close();
+  // no design key at all behaves like none
+  s = scratch(); sttyShim(s); addProject(s, null); srv = await fakePenpot({});
+  r = await runAdd(s, [], Y1, { url: srv.url });
+  check('add with no design key: ok, one design block', r.code === 0 && (fs.readFileSync(projFile(s), 'utf8').match(/^design:/gm) || []).length === 1, r.out);
+  srv.close();
+  // declined
+  s = scratch(); sttyShim(s); addProject(s, 'none'); srv = await fakePenpot({}); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, [], [['token (hidden): ', CANARY], ['[y/N] ', 'n']], { url: srv.url });
+  check('add declined: exit 1 ERR declined, config byte-identical, no user files, no Penpot write', r.code === 1 && /ERR declined\n$/.test(r.out) && fs.readFileSync(projFile(s), 'utf8') === before && snap(s) === 'absent' && !srv.reqs.some((q) => q.auth || q.method === 'POST' && q.path.includes('create')), r.out);
+  srv.close();
+  // no terminal
+  s = scratch(); addProject(s, 'none'); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, [], null, {});
+  check('add no tty: exit 3 REFUSED, config unchanged, no docker', r.code === 3 && /REFUSED: needs your terminal\n$/.test(r.out) && fs.readFileSync(projFile(s), 'utf8') === before && logLines(s).length === 0, r.out);
+  // already penpot
+  s = scratch(); addProject(s, null); fs.writeFileSync(projFile(s), projText(null) + 'design:\n  tool: penpot\n  penpot:\n    project_name: "Demo"\n'); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, [], Y1, {});
+  check('add already penpot: exit 1 ERR exists, unchanged', r.code === 1 && /ERR exists\n$/.test(r.out) && fs.readFileSync(projFile(s), 'utf8') === before, r.out);
+  // failed link step (profile 401): config and user files byte-identical
+  s = scratch(); sttyShim(s); addProject(s, 'none'); srv = await fakePenpot({ profile: { status: 401 } }); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, [], Y1, { url: srv.url });
+  check('add failed link: exit 1 ERR token_invalid, config unchanged, user dir untouched', r.code === 1 && /ERR token_invalid\n$/.test(r.out) && fs.readFileSync(projFile(s), 'utf8') === before && snap(s) === 'absent' && !tmpLeft(s), r.out);
+  srv.close();
+  // not a Penpot: stops before the token prompt
+  s = scratch(); addProject(s, 'none'); srv = await serve((q, p) => { p.writeHead(200); p.end('{}'); }); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, [], [], { url: srv.url });
+  check('add not_penpot: exit 1, no prompt, unchanged', r.code === 1 && /ERR not_penpot\n$/.test(r.out) && !/token \(hidden\)/.test(r.out) && fs.readFileSync(projFile(s), 'utf8') === before, r.out);
+  srv.close();
+  // stopped install: plan includes the consent screen; one y; docker up; then link; config written
+  s = scratch(); sttyShim(s); addProject(s, 'none');
+  const dir = existingFiles(s, {}); const flag = path.join(s.root, 'up.flag'); const port = await closedPort();
+  const w = penpotAfterUp(flag, port);
+  r = await runAdd(s, [], Y1, { url: 'http://127.0.0.1:' + port, env: { PENPOT_HOME: dir, SHIM_CONFIG: writeConfig(s, 'c', goodConfig(dir)), SHIM_UP_FLAG: flag } });
+  w.stop();
+  check('add stopped: exit 0, penpot: added, one y', r.code === 0 && /penpot: added\n$/.test(r.out) && countY(r) === 1, r.out);
+  check('add stopped: consent screen (Images/Ports/Volumes) inside the plan, before the y', /penpot: installed-not-running[\s\S]*Images:[\s\S]*Ports:[\s\S]*Volumes:[\s\S]*\[y\/N\]/.test(r.out), r.out);
+  check('add stopped: docker up -d ran after the y', logLines(s).some((l) => l === dir + '|compose -f docker-compose.yaml up -d'), logLines(s).join('\n'));
+  check('add stopped: config tool penpot', /tool: penpot/.test(fs.readFileSync(projFile(s), 'utf8')));
+  // stopped and declined: docker never started
+  s = scratch(); addProject(s, 'none'); const dir2 = existingFiles(s, {}); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, [], [['token (hidden): ', CANARY], ['[y/N] ', 'n']], { url: 'http://127.0.0.1:' + await closedPort(), env: { PENPOT_HOME: dir2, SHIM_CONFIG: writeConfig(s, 'c', goodConfig(dir2)) } });
+  check('add stopped declined: ERR declined, no up -d, config + user dir identical', r.code === 1 && /ERR declined\n$/.test(r.out) && !logLines(s).some((l) => l.includes(' up ')) && fs.readFileSync(projFile(s), 'utf8') === before && snap(s) === 'absent', r.out);
+  // absent: fresh install from a fake loopback base; one y
+  const goodBody = COMPOSE_TEXT + '# official stand-in\n';
+  const pinF = (sc) => { const pp = JSON.parse(JSON.stringify(PIN)); pp.compose.sha256 = crypto.createHash('sha256').update(goodBody).digest('hex'); const f = path.join(sc.root, 'pin.json'); fs.writeFileSync(f, JSON.stringify(pp)); return f; };
+  const base = await serve((q, p) => { if (q.url === '/penpot/penpot/' + PIN.version + '/docker/images/docker-compose.yaml') { p.writeHead(200); p.end(goodBody); } else { p.writeHead(404); p.end(); } });
+  s = scratch(); sttyShim(s); addProject(s, 'none');
+  const flag3 = path.join(s.root, 'up.flag'); const port3 = await closedPort(); const w3 = penpotAfterUp(flag3, port3);
+  r = await runAdd(s, ['--base-url', base.url], Y1, { url: 'http://127.0.0.1:' + port3, env: { PENPOT_PIN_FILE: pinF(s), SHIM_CONFIG: writeConfig(s, 'g', goodConfig(null)), SHIM_UP_FLAG: flag3 } });
+  w3.stop(); base.close();
+  check('add absent: exit 0, penpot: added, one y', r.code === 0 && /penpot: added\n$/.test(r.out) && countY(r) === 1, r.out);
+  check('add absent: install created, config penpot', fs.existsSync(path.join(s.home, '.local', 'share', 'penpot', PIN.version, 'docker-compose.yaml')) && /tool: penpot/.test(fs.readFileSync(projFile(s), 'utf8')));
+  // absent and declined: install dir removed, nothing written
+  const base2 = await serve((q, p) => { p.writeHead(200); p.end(goodBody); });
+  s = scratch(); addProject(s, 'none'); before = fs.readFileSync(projFile(s), 'utf8');
+  r = await runAdd(s, ['--base-url', base2.url], [['token (hidden): ', CANARY], ['[y/N] ', 'n']], { url: 'http://127.0.0.1:' + await closedPort(), env: { PENPOT_PIN_FILE: pinF(s), SHIM_CONFIG: writeConfig(s, 'g', goodConfig(null)) } });
+  base2.close();
+  check('add absent declined: ERR declined, install dir gone, config + user dir identical', r.code === 1 && /ERR declined\n$/.test(r.out) && !fs.existsSync(path.join(s.home, '.local', 'share', 'penpot', PIN.version)) && fs.readFileSync(projFile(s), 'utf8') === before && snap(s) === 'absent', r.out);
+};
+
+parts.settings = async () => {
+  const st = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude', 'settings.json'), 'utf8'));
+  const deny = (st.permissions && st.permissions.deny) || [];
+  for (const tool of ['Read', 'Edit', 'Write', 'Grep', 'Glob']) {
+    for (const pat of ['~/.config/penpot/**', '**/penpot/.env', '**/penpot/docker-compose*.yaml']) check('CB-12 deny ' + tool + '(' + pat + ')', deny.includes(tool + '(' + pat + ')'));
+  }
+  for (const c of ['node harness/bin/penpot-setup.js up*', 'node harness/bin/penpot-setup.js link*', 'node harness/bin/agency-config.js add*', 'node harness/bin/agency-config.js remove*', 'node harness/bin/agency-config.js apply*', '*~/.config/penpot*']) {
+    check('CB-12 deny Bash(' + c + ')', deny.includes('Bash(' + c + ')'));
+  }
+  check('CB-12 detect stays allowed (no deny names detect)', !deny.some((d) => /penpot-setup\.js detect/.test(d)));
+  const rd = fs.readFileSync(path.join(ROOT, 'harness', 'README.md'), 'utf8');
+  check('CB-12 README gap text present (Bilinen bosluklar)', /Penpot[^\n]*Bash deny[^\n]*(accident|kaza)/i.test(rd) && /penpot\/\.env/.test(rd));
 };
 
 const name = process.argv[2];

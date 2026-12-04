@@ -532,6 +532,55 @@ function design() {
   }
 }
 
+// ------------------------------------------------------------------ spec 0019 remove (CB-15)
+function remove() {
+  const PTYRUN = path.join(__dirname, 'pty-run.py');
+  const PEN = 'schema: 1\nproject:\n  code: DEM\n  title: "Demo"\ndesign:\n  tool: penpot\n  penpot:\n    project_name: "Demo"\n';
+  const setup = (text) => {
+    const root = fs.mkdtempSync(path.join(T, 'rm-'));
+    const home = path.join(root, 'home');
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(path.join(root, '.agency'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.config', 'penpot'), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(home, '.local', 'share', 'penpot', '2.16'), { recursive: true });
+    fs.mkdirSync(bin);
+    const log = path.join(root, 'calls.log');
+    for (const n of ['docker', 'curl', 'wget']) fs.writeFileSync(path.join(bin, n), '#!/bin/sh\necho "' + n + ' $*" >> ' + log + '\nexit 1\n', { mode: 0o755 });
+    for (const f of ['dem.token', 'dem.url', 'dem.project']) fs.writeFileSync(path.join(home, '.config', 'penpot', f), 'x-' + f + '\n', { mode: 0o600 });
+    fs.writeFileSync(path.join(home, '.local', 'share', 'penpot', '2.16', 'docker-compose.yaml'), 'services: {}\n');
+    fs.writeFileSync(path.join(root, '.agency', 'project.yml'), text);
+    const env = Object.assign({}, process.env, { HOME: home, PATH: bin + path.delimiter + process.env.PATH });
+    const snap = () => execFileSync('find', [home, '-type', 'f', '-exec', 'sh', '-c', 'for f; do echo "$f"; cat "$f"; done', 'x', '{}', '+'], { encoding: 'utf8' });
+    return { root, home, log, env, snap, cfg: path.join(root, '.agency', 'project.yml') };
+  };
+  const go = (m, d, mode) => spawnSync('python3', [PTYRUN, mode, 'node', CLI, 'remove', 'design.penpot'], { encoding: 'utf8', cwd: d.root, env: d.env });
+  // y: diff shown, block gone, tool none, nothing else touched
+  let d = setup(PEN); let before = d.snap();
+  let r = go(null, d, 'y');
+  let txt = fs.readFileSync(d.cfg, 'utf8');
+  say(r.status === 0 && /penpot: removed\n$/.test(r.stdout.replace(/\r/g, '')), 'CB-15 remove y: exit 0, "penpot: removed"', r.stdout);
+  say(/- {3}tool: penpot/.test(r.stdout) && /\+ {3}tool: none/.test(r.stdout) && /- {5}project_name: "Demo"/.test(r.stdout), 'CB-15 remove shows the config diff before the y', r.stdout);
+  say(txt === 'schema: 1\nproject:\n  code: DEM\n  title: "Demo"\ndesign:\n  tool: none\n', 'CB-15 remove: design.tool none, design.penpot block gone, rest identical', txt);
+  say(!fs.existsSync(d.log) && d.snap() === before, 'CB-15 remove: Docker shim zero calls; user-scope files and install fixture unchanged', d.snap().slice(0, 200));
+  say(/~\/\.config\/penpot\/dem\.token/.test(r.stdout) && /remain|stays|left/i.test(r.stdout), 'CB-15 remove prints what remains (user-scope files, install, volumes)', r.stdout);
+  const v = cli(['validate', '--root', REPO, d.cfg]);
+  say(v.status === 0, 'CB-15 remove result passes the validator', v.stdout);
+  // n: unchanged
+  d = setup(PEN); before = fs.readFileSync(d.cfg, 'utf8');
+  r = go(null, d, 'n');
+  say(r.status === 1 && fs.readFileSync(d.cfg, 'utf8') === before && !fs.existsSync(d.log), 'CB-15 remove declined: exit 1, config byte-identical', 'rc=' + r.status + ' ' + r.stdout.slice(-80));
+  // no terminal
+  d = setup(PEN); before = fs.readFileSync(d.cfg, 'utf8');
+  r = go(null, d, 'none');
+  say(r.status === 3 && /REFUSED: needs your terminal/.test(r.stdout) && fs.readFileSync(d.cfg, 'utf8') === before, 'CB-15 remove no tty: exit 3, unchanged', 'rc=' + r.status + ' ' + r.stdout.slice(0, 80));
+  // already none / absent
+  for (const [label, text] of [['none', 'schema: 1\nproject:\n  code: DEM\ndesign:\n  tool: none\n'], ['no design key', 'schema: 1\nproject:\n  code: DEM\n']]) {
+    d = setup(text); before = fs.readFileSync(d.cfg, 'utf8');
+    r = go(null, d, 'y');
+    say(r.status === 1 && /ERR exists\n?$/.test(r.stdout.replace(/\r/g, '')) && fs.readFileSync(d.cfg, 'utf8') === before, 'CB-15 remove on ' + label + ': exit 1 ERR exists, unchanged', 'rc=' + r.status + ' ' + r.stdout.slice(0, 80));
+  }
+}
+
 const cmd = process.argv[2];
-({ reject, perf, floor, profiles, onboard, matrix, reconfigure, design })[cmd]();
+({ reject, perf, floor, profiles, onboard, matrix, reconfigure, design, remove })[cmd]();
 process.exitCode = fails ? 1 : 0;

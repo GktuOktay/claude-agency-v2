@@ -45,7 +45,7 @@ function projectCode(flag) {
         if (/^project:\s*$/.test(line)) { inProject = true; continue; }
         if (/^\S/.test(line)) inProject = false;
         const m = inProject && /^\s+code:\s*["']?([^"'\s#]*)/.exec(line);
-        if (m) return m[1];
+        if (m) return m[1].toLowerCase(); // project.code is upper case (agency schema); the path code is lower case
       }
       return null;
     }
@@ -81,7 +81,14 @@ function identityOk(r) {
 async function detect(argv) {
   const o = parseArgs(argv, false);
   if (!o) return say(2, USAGE);
-  const res = resolveUrl(projectCode(o.code));
+  const r = await detectCore(projectCode(o.code));
+  return say(r.code, r.line);
+}
+
+// detectCore: {code, line}; writes nothing, opens no token or .env file.
+async function detectCore(codeIn) {
+  const say = (code, line) => ({ code, line });
+  const res = resolveUrl(codeIn);
   if (res.err) return say(res.err[0], res.err[1]);
   if (!res.url) return say(1, 'ERR url_invalid');
   const r = await U.get(res.url, { path: PIN.identity.path, headers: PIN.identity.headers, timeoutMs: 1000, maxBytes: 64 * 1024 });
@@ -158,4 +165,5 @@ async function main(argv) {
   return say(2, USAGE);
 }
 
-main(process.argv.slice(2)).catch(() => say(4, 'ERR policy'));
+module.exports = { detectCore, resolveUrl, CODE_RE };
+if (require.main === module) main(process.argv.slice(2)).catch(() => say(4, 'ERR policy'));

@@ -1,6 +1,6 @@
 #!/bin/sh
 # harness/test/agency.sh: config floor, validator, catalog, questionnaire, profiles, reconfigure
-# (spec 0016, AC-25, AC-26, AC-35, AC-38, AC-41; spec 0019 CB-8, CB-9, CB-13, PB-2, PB-3). No network, no Docker; temp dirs only.
+# (spec 0016, AC-25, AC-26, AC-35, AC-38, AC-41; spec 0019 CB-8, CB-9, CB-13, CB-15, PB-2, PB-3). No network, no Docker; temp dirs only.
 # Needs node and python3 (python3 drives a real pty for the /dev/tty cases).
 set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -8,7 +8,7 @@ H="$HERE/fixtures/agency/helper.js"
 # the real-terminal cases must not see a leaked test override
 unset COMPANY_TEST_MODE AGENCY_TEST_TTY
 pass=0; fail=0
-for part in reject perf floor profiles onboard matrix reconfigure design; do
+for part in reject perf floor profiles onboard matrix reconfigure design remove; do
   echo "--- $part"
   out=$(node "$H" "$part" 2>&1); rc=$?
   printf '%s\n' "$out"

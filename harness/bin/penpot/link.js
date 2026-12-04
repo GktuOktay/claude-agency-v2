@@ -137,7 +137,7 @@ function store(dir, files) {
 
 // opts: {url (parsed by url.js), code, projectName}. Returns {code, line}.
 async function link(opts) {
-  const tty = openTty();
+  const tty = opts.tty !== undefined ? opts.tty : openTty();
   if (tty === null) return { code: 3, line: 'REFUSED: needs your terminal' };
   try {
     const url = opts.url;
@@ -158,7 +158,7 @@ async function link(opts) {
     try { if (fs.lstatSync(dir).isSymbolicLink()) throw new Fail('symlink', 4); } catch (e) { if (e instanceof Fail) throw e; dirExists = false; }
     let token = dirExists ? tokenFromFile(path.join(dir, opts.code + '.token'), dir) : null;
     const fromFile = token !== null;
-    if (!fromFile) token = promptHidden(tty);
+    if (!fromFile) token = opts.token !== undefined ? opts.token : promptHidden(tty);
     if (!token || token.length > 4096 || /[^\x21-\x7e]/.test(token)) throw new Fail('token_invalid');
     // (3) profile: 200, JSON, canonical UUID id other than the anonymous zero UUID
     const pr = await call(url, 'GET', PIN.auth.profile_call, token);
@@ -201,4 +201,11 @@ async function link(opts) {
   }
 }
 
-module.exports = { link, ZERO };
+// hasToken: true when a valid token file (mode 600 in dir 700) exists for the code; throws Fail on a bad mode or symlink.
+function hasToken(code) {
+  const dir = path.join(I.home(), '.config', 'penpot');
+  try { if (fs.lstatSync(dir).isSymbolicLink()) throw new Fail('symlink', 4); } catch (e) { if (e instanceof Fail) throw e; return false; }
+  return tokenFromFile(path.join(dir, code + '.token'), dir) !== null;
+}
+
+module.exports = { link, ZERO, hasToken, promptHidden, Fail };

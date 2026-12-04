@@ -150,6 +150,8 @@ function readLine(fd) {
     s += c;
   }
 }
+// GATE: set by `up` when the caller (agency-config add) owns the single confirmation; it gets the consent lines.
+let GATE = null;
 function consent(tty, info) {
   const L = ['', 'Penpot: start containers', 'Install: ' + tilde(info.dir), 'Compose files: ' + info.files.join(', ')];
   L.push('Images: ' + (info.facts.images.join(', ') || '-'));
@@ -158,6 +160,7 @@ function consent(tty, info) {
   for (const w of info.warnings) L.push('WARNING: ' + w);
   if (info.existing) L.push('Existing install: trusted as it is, no pin check.');
   L.push('');
+  if (GATE) return GATE(L) === true;
   fs.writeSync(tty, L.join('\n') + '\n');
   fs.writeSync(tty, 'Start containers? [y/N] ');
   const a = readLine(tty).trim().toLowerCase();
@@ -207,7 +210,8 @@ async function up(opts) {
     base = U.parseUrl(opts.baseUrl);
     if (!base || !base.loopback) return out(1, 'ERR url_invalid');
   }
-  const tty = openTty();
+  GATE = typeof opts.gate === 'function' ? opts.gate : null;
+  const tty = opts.tty !== undefined ? opts.tty : openTty();
   if (tty === null) return out(3, 'REFUSED: needs your terminal');
   const okLine = 'penpot: up ' + sanitize(opts.url);
   const existing = findInstall();

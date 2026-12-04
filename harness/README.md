@@ -221,6 +221,10 @@ harness/bin/secret-names.js => harness/test/lint-rules.sh harness/test/guard.sh
 harness/bin/desk-parity.js => harness/bin/desk-parity.js harness/test/guard.sh
 harness/bin/graph-refresh.sh => harness/test/graph-refresh.sh
 harness/bin/agency-config.js => harness/test/agency.sh harness/test/guard.sh harness/test/host-gate.sh harness/test/fixtures/desk/detector.test.js
+harness/bin/penpot-setup.js => harness/test/agency.sh
+harness/bin/penpot/install.js => harness/test/agency.sh
+harness/bin/penpot/link.js => harness/test/agency.sh
+harness/bin/penpot/url.js => harness/test/agency.sh
 harness/bin/desk/common.js => harness/test/desk.sh harness/test/guard.sh
 harness/bin/desk/local.js => harness/test/desk.sh harness/test/guard.sh harness/test/host-gate.sh harness/test/lint-rules.sh harness/test/run.sh harness/bin/desk-parity.js
 harness/bin/desk/tabtab.js => harness/test/desk.sh harness/test/fixtures/desk/detector.test.js harness/bin/desk-parity.js
@@ -308,6 +312,13 @@ Ana makinedeki hook'lar kazayı ve dürüst hatayı durdurur; kararlı bir ajan�
 | G-35 | Kaynak: B34 (d), (e), çalıştırılmadı. Kökteki `"type": "module"` bir `package.json` kancaları ES modülüne çevirip kilitleyebilir; etkin spec düzenli dosya ya da boyut denetimi olmadan okunur (bir FIFO kancayı asabilir). | Kurtarma yolu R. |
 | G-36 | Kaynak: B35. Atılabilir Android anahtar parolasının izinli yolu yoktur; `rn-engineering` içindeki noktalı adlı önek biçimi değişkeni ayarlamayabilir (BA okuması, çalıştırılmadı); komutta yazılı bir imza parolası reddedilmez. | Yalnız debug derlemeleri. |
 | G-37 | Kaynak: B36. 0008 §6.6 `devops-sre` için spawn başına 4.090 tahmini token der; 0008 sonrası ölçüm 4.132'dir (`docs/kanit/0008-qa.md:41`); hiçbir denetim iki rakamı da tutmaz. | `devops-sre`'ye dokunan sonraki spec kendi rakamını yazar. |
+
+### Penpot kurulumu (spec 0019)
+
+- Test: `harness/test/penpot.sh` (sahte Penpot, docker shim, geçici `$HOME`; `check` içinde `agency tests` adımında `agency.sh` ile birlikte koşar).
+- Komutlar: `node harness/bin/penpot-setup.js detect|up|link` ve `node harness/bin/agency-config.js add design.penpot` / `remove design.penpot` yalnız CEO'nun terminalinde çalışır (`/dev/tty` yoksa çıkış 3). `add` tek bir plan ve tek bir `y` ister (algılama sonucu, gerekiyorsa onay ekranı, bağlama adımları, yapılandırma farkı); jeton istemi gizlidir ve plandan önce gelir. `remove` yalnız `design.tool: none` yazar ve `design.penpot` bloğunu siler; Docker'a, Penpot kurulumuna ve `~/.config/penpot/<kod>.*` dosyalarına dokunmaz. Yalnız `detect` ajan oturumlarına açıktır.
+- Ayar dosyası şunları reddeder: `~/.config/penpot/**`, `**/penpot/.env`, `**/penpot/docker-compose*.yaml` için `Read`, `Edit`, `Write`, `Grep`, `Glob`; `Bash` için `node harness/bin/penpot-setup.js up*`, `link*`, `node harness/bin/agency-config.js add*`, `remove*`, `apply*` ve `~/.config/penpot` adını anan her komut.
+- Bilinen boşluk (CB-12): Penpot için `Bash deny` kalıpları kazayı durdurur, kararlı bir ajanı durdurmaz (değişkenle kurulan yollar, başka yorumlayıcılar). Kurulumun kendi `penpot/.env` dosyası `~/.config` dışındadır; koruması dosya deny kuralı ile 600 moddur.
 
 ### G-8 ayrıntısı
 
