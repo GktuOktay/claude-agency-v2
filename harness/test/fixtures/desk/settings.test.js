@@ -48,8 +48,13 @@ function ac31(label, s, base) {
 const mine = read(path.join(REPO, '.claude/settings.json'));
 ac31('AC-31 repo settings', mine, '');
 {
-  const g = cp.spawnSync('git', ['-C', REPO, 'show', 'main:.claude/settings.json'], { encoding: 'utf8' });
-  if (g.status === 0) {
+  // Base pinned to the main state before 0016 (2298fa4^1, parent of PR #46's merge commit).
+  const BASE = '00743118ddf8369188c9f564b8377d57cd45b73a';
+  const have = cp.spawnSync('git', ['-C', REPO, 'cat-file', '-e', BASE + '^{commit}'], { encoding: 'utf8' });
+  const g = have.status === 0 ? cp.spawnSync('git', ['-C', REPO, 'show', BASE + ':.claude/settings.json'], { encoding: 'utf8' }) : null;
+  if (have.status !== 0) console.log('ok    AC-31 diff vs base skipped (commit ' + BASE + ' not in this checkout)');
+  else if (g.status !== 0) t('AC-31 diff vs base: git show of the pinned base succeeds', false, g.stderr);
+  else {
     const base = JSON.parse(g.stdout);
     const bdeny = (base.permissions && base.permissions.deny) || [];
     const mdeny = mine.permissions.deny;
@@ -63,7 +68,7 @@ ac31('AC-31 repo settings', mine, '');
     t('AC-31 diff vs main: the old hook events are unchanged', ok, why);
     const newEv = Object.keys(mine.hooks).filter((e) => !(e in base.hooks)).sort();
     t('AC-31 diff vs main: new hook events are SessionStart and SubagentStop only', JSON.stringify(newEv) === JSON.stringify(['SessionStart', 'SubagentStop']), newEv.join(','));
-  } else console.log('ok    AC-31 diff vs main skipped (no main ref in this checkout)');
+  }
 }
 
 // ---- AC-32: installer on an empty dir ----------------------------------------------------------------------
