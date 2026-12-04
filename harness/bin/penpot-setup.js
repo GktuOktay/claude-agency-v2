@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+'use strict';
+// harness/bin/penpot-setup.js: Penpot setup command (spec 0019).
+//   node harness/bin/penpot-setup.js detect [--code <code>]
+//   node harness/bin/penpot-setup.js up [--code <code>] [--base-url <loopback url>]
+// One line on stdout. Exit: 0 ok, 1 failure (nothing changed), 2 usage, 3 needs the CEO's terminal, 4 refused locally.
+// `detect` is the only subcommand an agent session may run: it writes nothing and never opens a token or .env file.
+
+const fs = require('fs');
+const path = require('path');
+const U = require('./penpot/url.js');
+const I = require('./penpot/install.js');
+
+const PIN = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'penpot', 'pin.json'), 'utf8'));
+const CODE_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const USAGE = 'usage: penpot-setup.js detect|up [--code <code>] [--base-url <url>]';
+const DEFAULT_URL = 'http://localhost:9001';
+
+function say(code, line) {
+  process.stdout.write(line + '\n');
+  process.exitCode = code;
+}
+
+function parseArgs(argv, allowBase) {
+  const o = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--code' && i + 1 < argv.length) o.code = argv[++i];
+    else if (a === '--base-url' && allowBase && i + 1 < argv.length) o.baseUrl = argv[++i];
+    else return null;
+  }
+  return o;
+}
+
+// project code: --code, else `code:` under `project:` in the nearest .agency/project.yml (plain line scan).
+function projectCode(flag) {
+  if (flag !== undefined) return flag;
+  let dir = process.cwd();
+  for (let i = 0; i < 12; i++) {
+    const r = I.readCapped(path.join(dir, '.agency', 'project.yml'), 64 * 1024);
+    if (r.state === 'ok') {
+      let inProject = false;
+      for (const line of r.text.split('\n')) {
+        if (/^project:\s*$/.test(line)) { inProject = true; continue; }
+        if (/^\S/.test(line)) inProject = false;
+        const m = inProject && /^\s+code:\s*["']?([^"'\s#]*)/.exec(line);
+        if (m) return m[1];
+      }
+      return null;
+    }
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return null;
+}
+
+// resolveUrl: ~/.config/penpot/<code>.url if present (only the .url file is opened), else the default.
+function resolveUrl(code) {
+  const def = process.env.PENPOT_SETUP_DEFAULT_URL || DEFAULT_URL;
+  if (code === null) return { url: U.parseUrl(def), fromFile: false };
+  if (!CODE_RE.test(code)) return { err: [4, 'ERR code_invalid'] };
+  const file = path.join(I.home(), '.config', 'penpot', code + '.url');
+  const r = I.readCapped(file, 4096);
+  if (r.state === 'none') return { url: U.parseUrl(def), fromFile: false };
+  if (r.state === 'symlink') return { err: [4, 'ERR symlink'] };
+  const p = U.parseUrl(r.text.trim());
+  return p ? { url: p, fromFile: true } : { err: [1, 'ERR url_invalid'] };
+}
+
+function identityOk(r) {
+  if (r.error || r.status !== 200 || r.tooBig) return false;
+  try {
+    const j = JSON.parse(r.body.toString('utf8'));
+    const m = PIN.identity.marker;
+    return !!j && j.id === m.id && j.fullname === m.fullname;
+  } catch (e) { return false; }
+}
+
+async function detect(argv) {
+  const o = parseArgs(argv, false);
+  if (!o) return say(2, USAGE);
+  const res = resolveUrl(projectCode(o.code));
+  if (res.err) return say(res.err[0], res.err[1]);
+  if (!res.url) return say(1, 'ERR url_invalid');
+  const r = await U.get(res.url, { path: PIN.identity.path, headers: PIN.identity.headers, timeoutMs: 1000, maxBytes: 64 * 1024 });
+  if (r.error === 'timeout') return say(1, 'ERR timeout');
+  if (r.error === 'refused') {
+    if (res.fromFile) return say(1, 'ERR unreachable');
+    const dir = I.findInstall();
+    return dir ? say(0, 'penpot: installed-not-running ' + I.sanitize(I.tilde(dir))) : say(0, 'penpot: absent');
+  }
+  if (r.error) return say(1, 'ERR unreachable');
+  if (!identityOk(r)) return say(1, 'ERR not_penpot');
+  return say(0, 'penpot: reachable ' + I.sanitize(res.url.href) + ' unknown');
+}
+
+async function up(argv) {
+  const o = parseArgs(argv, true);
+  if (!o) return say(2, USAGE);
+  const res = resolveUrl(projectCode(o.code));
+  if (res.err) return say(res.err[0], res.err[1]);
+  if (!res.url) return say(1, 'ERR url_invalid');
+  const r = await I.up({ baseUrl: o.baseUrl, url: res.url.href });
+  return say(r.code, r.line);
+}
+
+async function main(argv) {
+  const cmd = argv[0];
+  if (cmd === 'detect') return detect(argv.slice(1));
+  if (cmd === 'up') return up(argv.slice(1));
+  return say(2, USAGE);
+}
+
+main(process.argv.slice(2)).catch(() => say(4, 'ERR policy'));
