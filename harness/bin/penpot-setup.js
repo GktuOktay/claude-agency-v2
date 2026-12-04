@@ -57,8 +57,9 @@ function projectCode(flag) {
 }
 
 // resolveUrl: ~/.config/penpot/<code>.url if present (only the .url file is opened), else the default.
-function resolveUrl(code) {
-  const def = process.env.PENPOT_SETUP_DEFAULT_URL || DEFAULT_URL;
+// o.defaultUrl is a module-call argument for tests; no environment variable is read (spec 0019 CB-17).
+function resolveUrl(code, o) {
+  const def = (o && typeof o.defaultUrl === 'string' && o.defaultUrl) || DEFAULT_URL;
   if (code === null) return { url: U.parseUrl(def), fromFile: false };
   if (!CODE_RE.test(code)) return { err: [4, 'ERR code_invalid'] };
   const file = path.join(I.home(), '.config', 'penpot', code + '.url');
@@ -78,17 +79,17 @@ function identityOk(r) {
   } catch (e) { return false; }
 }
 
-async function detect(argv) {
+async function detect(argv, mo) {
   const o = parseArgs(argv, false);
   if (!o) return say(2, USAGE);
-  const r = await detectCore(projectCode(o.code));
+  const r = await detectCore(projectCode(o.code), mo);
   return say(r.code, r.line);
 }
 
 // detectCore: {code, line}; writes nothing, opens no token or .env file.
-async function detectCore(codeIn) {
+async function detectCore(codeIn, mo) {
   const say = (code, line) => ({ code, line });
-  const res = resolveUrl(codeIn);
+  const res = resolveUrl(codeIn, mo);
   if (res.err) return say(res.err[0], res.err[1]);
   if (!res.url) return say(1, 'ERR url_invalid');
   const r = await U.get(res.url, { path: PIN.identity.path, headers: PIN.identity.headers, timeoutMs: 1000, maxBytes: 64 * 1024 });
@@ -103,13 +104,13 @@ async function detectCore(codeIn) {
   return say(0, 'penpot: reachable ' + I.sanitize(res.url.href) + ' unknown');
 }
 
-async function up(argv) {
+async function up(argv, mo) {
   const o = parseArgs(argv, true);
   if (!o) return say(2, USAGE);
-  const res = resolveUrl(projectCode(o.code));
+  const res = resolveUrl(projectCode(o.code), mo);
   if (res.err) return say(res.err[0], res.err[1]);
   if (!res.url) return say(1, 'ERR url_invalid');
-  const r = await I.up({ baseUrl: o.baseUrl, url: res.url.href });
+  const r = await I.up({ baseUrl: o.baseUrl, url: res.url.href, pinFile: mo && mo.pinFile });
   return say(r.code, r.line);
 }
 
@@ -137,7 +138,7 @@ function projectName() {
   return null;
 }
 
-async function link(argv) {
+async function link(argv, mo) {
   const o = parseArgs(argv, true);
   if (!o) return say(2, USAGE);
   const code = projectCode(o.code);
@@ -146,24 +147,25 @@ async function link(argv) {
   if (o.baseUrl) {
     url = U.parseUrl(o.baseUrl);
   } else {
-    const res = resolveUrl(code);
+    const res = resolveUrl(code, mo);
     if (res.err) return say(res.err[0], res.err[1]);
     url = res.url;
   }
   if (!url) return say(1, 'ERR url_invalid');
   const name = projectName();
   if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) return say(1, 'ERR project_name_missing');
-  const r = await L.link({ url, code, projectName: name });
+  const r = await L.link({ url, code, projectName: name, timeoutMs: mo && mo.timeoutMs });
   return say(r.code, r.line);
 }
 
-async function main(argv) {
+// mo: module-call options for tests {defaultUrl, pinFile, timeoutMs}; the CLI entry passes none.
+async function main(argv, mo) {
   const cmd = argv[0];
-  if (cmd === 'detect') return detect(argv.slice(1));
-  if (cmd === 'up') return up(argv.slice(1));
-  if (cmd === 'link') return link(argv.slice(1));
+  if (cmd === 'detect') return detect(argv.slice(1), mo);
+  if (cmd === 'up') return up(argv.slice(1), mo);
+  if (cmd === 'link') return link(argv.slice(1), mo);
   return say(2, USAGE);
 }
 
-module.exports = { detectCore, resolveUrl, CODE_RE };
+module.exports = { detectCore, resolveUrl, CODE_RE, main };
 if (require.main === module) main(process.argv.slice(2)).catch(() => say(4, 'ERR policy'));

@@ -12,6 +12,7 @@ const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const CLI = path.join(ROOT, 'harness', 'bin', 'penpot-setup.js');
+const DRV = path.join(__dirname, 'driver.js');
 const PTY = path.resolve(__dirname, '..', 'agency', 'pty-run.py');
 const SHIM = path.join(__dirname, 'docker-shim.sh');
 const PIN = JSON.parse(fs.readFileSync(path.join(ROOT, 'harness', 'penpot', 'pin.json'), 'utf8'));
@@ -70,13 +71,16 @@ function run(s, args, o) {
   const opt = o || {};
   const env = Object.assign({}, process.env, {
     PATH: s.bin + path.delimiter + process.env.PATH, HOME: s.home, SHIM_LOG: s.log,
-    PENPOT_SETUP_DEFAULT_URL: opt.defaultUrl || 'http://127.0.0.1:1',
   }, opt.env || {});
   delete env.PENPOT_HOME;
   if (opt.env && opt.env.PENPOT_HOME) env.PENPOT_HOME = opt.env.PENPOT_HOME;
+  // seams go as a module-call argument through driver.js (CB-17); opt.raw runs the real CLI with the env untouched
+  const pinFile = env.PENPOT_PIN_FILE;
+  if (!opt.raw) delete env.PENPOT_PIN_FILE;
+  const seam = opt.raw ? [CLI] : [DRV, 'setup', JSON.stringify({ defaultUrl: opt.defaultUrl || 'http://127.0.0.1:1', pinFile })];
   const mode = opt.mode || null;
   const cmd = mode ? 'python3' : 'node';
-  const argv = mode ? [PTY, mode, 'node', CLI].concat(args) : [CLI].concat(args);
+  const argv = mode ? [PTY, mode, 'node'].concat(seam, args) : seam.concat(args);
   const t0 = Date.now();
   return new Promise((resolve) => {
     const c = spawn(cmd, argv, { env, cwd: opt.cwd || s.root, detached: !mode, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -493,11 +497,10 @@ function runLink(s, srv, args, script, o) {
   const opt = o || {};
   const env = Object.assign({}, process.env, {
     PATH: s.bin + path.delimiter + process.env.PATH, HOME: s.home, SHIM_LOG: s.log,
-    PENPOT_SETUP_DEFAULT_URL: srv ? srv.url : 'http://127.0.0.1:1', PENPOT_SETUP_TIMEOUT_MS: String(opt.timeoutMs || 1500),
   });
   delete env.PENPOT_HOME;
   return new Promise((resolve) => {
-    const c = spawn('python3', [SEQ, JSON.stringify(script || []), 'node', CLI, 'link', '--code', 'dem'].concat(args || []), { env, cwd: s.root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const c = spawn('python3', [SEQ, JSON.stringify(script || []), 'node', DRV, 'setup', JSON.stringify({ defaultUrl: srv ? srv.url : 'http://127.0.0.1:1', timeoutMs: opt.timeoutMs || 1500 }), 'link', '--code', 'dem'].concat(args || []), { env, cwd: s.root, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; let err = '';
     c.stdout.on('data', (d) => { out += d; });
     c.stderr.on('data', (d) => { err += d; });
@@ -691,13 +694,15 @@ function runAdd(s, args, script, o) {
   const opt = o || {};
   const env = Object.assign({}, process.env, {
     PATH: s.bin + path.delimiter + process.env.PATH, HOME: s.home, SHIM_LOG: s.log,
-    PENPOT_SETUP_DEFAULT_URL: opt.url || 'http://127.0.0.1:1', PENPOT_SETUP_TIMEOUT_MS: '1500', PENPOT_ADD_WAIT_MS: '8000',
   }, opt.env || {});
   delete env.PENPOT_HOME;
   if (opt.env && opt.env.PENPOT_HOME) env.PENPOT_HOME = opt.env.PENPOT_HOME;
+  const pinFile = env.PENPOT_PIN_FILE;
+  delete env.PENPOT_PIN_FILE;
+  const seam = [DRV, 'config', JSON.stringify({ defaultUrl: opt.url || 'http://127.0.0.1:1', timeoutMs: 1500, waitMs: 8000, pinFile })];
   const none = script === null;
   const cmd = none ? 'node' : 'python3';
-  const argv = none ? [ACLI, 'add', 'design.penpot'].concat(args || []) : [SEQ, JSON.stringify(script), 'node', ACLI, 'add', 'design.penpot'].concat(args || []);
+  const argv = none ? seam.concat(['add', 'design.penpot'], args || []) : [SEQ, JSON.stringify(script), 'node'].concat(seam, ['add', 'design.penpot'], args || []);
   return new Promise((resolve) => {
     const c = spawn(cmd, argv, { env, cwd: s.root, detached: none, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; let err = '';
@@ -791,18 +796,123 @@ parts.add = async () => {
   check('add absent declined: ERR declined, install dir gone, config + user dir identical', r.code === 1 && /ERR declined\n$/.test(r.out) && !fs.existsSync(path.join(s.home, '.local', 'share', 'penpot', PIN.version)) && fs.readFileSync(projFile(s), 'utf8') === before && snap(s) === 'absent', r.out);
 };
 
+// ---- settings denies (CB-12, Delta 2) ----
+const TOOLS = ['Read', 'Edit', 'Write', 'Grep', 'Glob'];
+const FILE_PATS = ['~/.config/penpot/**', '~/.local/share/penpot/**', '~/Desktop/Projects/penpot/**', '//**/penpot/**/.env', '//**/penpot/**/docker-compose*.yaml'];
+const BASH_PATS = ['node harness/bin/penpot-setup.js up*', 'node harness/bin/penpot-setup.js link*', 'node harness/bin/agency-config.js add*', 'node harness/bin/agency-config.js remove*', 'node harness/bin/agency-config.js apply*',
+  '*~/.config/penpot*', '*~/.local/share/penpot*', '*Projects/penpot*', '*penpot/.env*'];
+// pattern-level matcher for Claude Code's documented path rules: `~/` is $HOME, `//` is the filesystem root, gitignore-style `**`.
+// It does NOT run the permission engine. cwd is the repo root; a relative pattern is cwd-relative (gitignore-style anywhere is not assumed).
+function globRe(g) {
+  let re = '';
+  for (let i = 0; i < g.length; i++) {
+    if (g.startsWith('**/', i)) { re += '(?:.*/)?'; i += 2; } else if (g.startsWith('**', i)) { re += '.*'; i += 1; } else if (g[i] === '*') re += '[^/]*';
+    else re += g[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp('^' + re + '$');
+}
+function patMatches(pat, abs, home) {
+  let g;
+  if (pat.startsWith('~/')) g = home + '/' + pat.slice(2);
+  else if (pat.startsWith('//')) g = pat.slice(1);
+  else g = ROOT + '/' + pat.replace(/^\.\//, '');
+  return globRe(g).test(abs);
+}
+const innerOf = (e) => { const m = /^(\w+)\((.*)\)$/.exec(e); return m ? { tool: m[1], pat: m[2] } : null; };
+
 parts.settings = async () => {
-  const st = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude', 'settings.json'), 'utf8'));
+  const home = os.homedir();
+  const raw = fs.readFileSync(path.join(ROOT, '.claude', 'settings.json'), 'utf8');
+  const st = JSON.parse(raw);
   const deny = (st.permissions && st.permissions.deny) || [];
-  for (const tool of ['Read', 'Edit', 'Write', 'Grep', 'Glob']) {
-    for (const pat of ['~/.config/penpot/**', '**/penpot/.env', '**/penpot/docker-compose*.yaml']) check('CB-12 deny ' + tool + '(' + pat + ')', deny.includes(tool + '(' + pat + ')'));
+  checkDeny('real settings', deny, home);
+  // the CEO's apply script (kept outside the repo): when its path is given it must produce the same state on a copy, twice
+  const scr = process.env.PENPOT_TEST_APPLY_SCRIPT;
+  if (scr && fs.existsSync(scr)) {
+    const s = scratch();
+    const f = path.join(s.root, 'copy.json');
+    fs.writeFileSync(f, raw);
+    const { spawnSync } = require('child_process');
+    const r1 = spawnSync('sh', [scr, f], { encoding: 'utf8' });
+    const once = fs.readFileSync(f, 'utf8');
+    const r2 = spawnSync('sh', [scr, f], { encoding: 'utf8' });
+    check('CB-12 apply script: runs, then is idempotent', r1.status === 0 && r2.status === 0 && once === fs.readFileSync(f, 'utf8') && /already applied/.test(r2.stdout), r1.stderr + r2.stdout);
+    checkDeny('apply script output', (JSON.parse(once).permissions || {}).deny || [], home);
   }
-  for (const c of ['node harness/bin/penpot-setup.js up*', 'node harness/bin/penpot-setup.js link*', 'node harness/bin/agency-config.js add*', 'node harness/bin/agency-config.js remove*', 'node harness/bin/agency-config.js apply*', '*~/.config/penpot*']) {
-    check('CB-12 deny Bash(' + c + ')', deny.includes('Bash(' + c + ')'));
-  }
-  check('CB-12 detect stays allowed (no deny names detect)', !deny.some((d) => /penpot-setup\.js detect/.test(d)));
   const rd = fs.readFileSync(path.join(ROOT, 'harness', 'README.md'), 'utf8');
   check('CB-12 README gap text present (Bilinen bosluklar)', /Penpot[^\n]*Bash deny[^\n]*(accident|kaza)/i.test(rd) && /penpot\/\.env/.test(rd));
+  check('CB-12 README S-02 (pty / prefix) and S-04 (loopback identity) residual text', /S-02/.test(rd) && /pty/.test(rd) && /S-04/.test(rd) && /127\.0\.0\.1:9001/.test(rd));
+  check('CB-12 README N-1/N-2 residual text and pattern-level note', /PENPOT_HOME/.test(rd) && /compose\.yaml/.test(rd) && /APFS/.test(rd) && /(pattern|kalıp)[^\n]*(permission engine|izin motoru)/i.test(rd));
+  const line = (rd.split('\n').find((l) => l.startsWith('- Ayar dosyası şunları reddeder')) || '');
+  // the list is the first sentence of that line; tool names are not entries
+  const toks = new Set((line.split('. ')[0].match(/`[^`]+`/g) || []).map((t) => t.slice(1, -1)).filter((t) => !TOOLS.concat('Bash').includes(t)));
+  const want = new Set(FILE_PATS.concat(BASH_PATS.map((p) => 'Bash(' + p + ')')));
+  check('CB-12 README deny list equals the settings entries', toks.size === want.size && [...want].every((w) => toks.has(w)), [...toks].join(' | '));
+};
+function checkDeny(label, deny, home) {
+  for (const tool of TOOLS) for (const p of FILE_PATS) check('CB-12 [' + label + '] deny ' + tool + '(' + p + ')', deny.includes(tool + '(' + p + ')'));
+  for (const c of BASH_PATS) check('CB-12 [' + label + '] deny Bash(' + c + ')', deny.includes('Bash(' + c + ')'));
+  check('CB-12 [' + label + '] no cwd-relative **/penpot/ file entry remains', !deny.some((d) => /^(Read|Edit|Write|Grep|Glob)\(\*\*\/penpot\//.test(d)));
+  check('CB-12 [' + label + '] detect stays allowed (no deny names detect)', !deny.some((d) => /penpot-setup\.js detect/.test(d)));
+  const should = ['~/Desktop/Projects/penpot/.env', '~/Desktop/Projects/penpot/docker-compose.export.yaml', '~/.local/share/penpot/2.17.2/.env', '/opt/x/penpot/sub/docker-compose.yaml', '~/.config/penpot/demo.token'];
+  const abs = (p) => (p.startsWith('~/') ? home + '/' + p.slice(2) : p);
+  for (const tool of TOOLS) {
+    const pats = deny.map(innerOf).filter((x) => x && x.tool === tool).map((x) => x.pat);
+    for (const p of should) check('CB-12 [' + label + '] ' + tool + ' ' + p + ' matches a deny entry', pats.some((x) => patMatches(x, abs(p), home)));
+    check('CB-12 [' + label + '] ' + tool + ' control ~/Desktop/Projects/other/.env matches none', !pats.some((x) => patMatches(x, home + '/Desktop/Projects/other/.env', home)));
+  }
+  const bpats = deny.map(innerOf).filter((x) => x && x.tool === 'Bash').map((x) => x.pat);
+  const bmatch = (pat, cmd) => globRe(pat.replace(/^\*/, '**').replace(/\*$/, '**')).test(cmd) || new RegExp('^' + pat.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$').test(cmd);
+  for (const [pat, cmd] of [['*~/.local/share/penpot*', 'cat ~/.local/share/penpot/2.17.2/.env'], ['*Projects/penpot*', 'ls ~/Desktop/Projects/penpot'], ['*penpot/.env*', 'cat /x/penpot/.env']]) {
+    check('CB-12 [' + label + '] Bash entry ' + pat + ' exists and matches "' + cmd + '"', bpats.includes(pat) && bmatch(pat, cmd));
+  }
+}
+
+// ---- CB-17: no environment seams; pin version shape ----
+parts.seams = async () => {
+  // static: no PENPOT_ env read except PENPOT_HOME
+  const files = ['harness/bin/penpot-setup.js', 'harness/bin/penpot/install.js', 'harness/bin/penpot/link.js', 'harness/bin/penpot/url.js', 'harness/bin/agency-config.js'];
+  const src = files.map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  const envReads = (src.match(/process\.env\.PENPOT_\w+/g) || []).filter((x) => x !== 'process.env.PENPOT_HOME');
+  check('CB-17 static: no process.env.PENPOT_ read except PENPOT_HOME', envReads.length === 0, envReads.join(','));
+  const noCom = src.replace(/\/\/[^\n]*/g, '');
+  check('CB-17 static: no env read of the seam names', !/PENPOT_PIN_FILE|PENPOT_SETUP_|PENPOT_ADD_WAIT/.test(noCom));
+  check('CB-17 static: env not indexed by name', !/process\.env\[/.test(noCom.replace(/process\.env\[(['"])(?!PENPOT_)/g, '')));
+
+  // hostile env: behaves as without it
+  const goodBody = COMPOSE_TEXT + '# official stand-in\n';
+  const tagPath = '/penpot/penpot/' + PIN.version + '/docker/images/docker-compose.yaml';
+  let hits = 0;
+  const rec = await serve((q, r) => { hits++; r.writeHead(404); r.end(); });
+  const base = await serve((q, r) => { r.writeHead(q.url === tagPath ? 200 : 404); r.end(q.url === tagPath ? goodBody : ''); });
+  let s = scratch();
+  const hostilePin = JSON.parse(JSON.stringify(PIN));
+  hostilePin.compose.sha256 = crypto.createHash('sha256').update(goodBody).digest('hex');
+  const hp = path.join(s.root, 'hostile-pin.json');
+  fs.writeFileSync(hp, JSON.stringify(hostilePin));
+  const hostile = { PENPOT_PIN_FILE: hp, PENPOT_SETUP_DEFAULT_URL: rec.url, PENPOT_SETUP_TIMEOUT_MS: '100', PENPOT_ADD_WAIT_MS: '1' };
+  let r = await run(s, ['up', '--base-url', base.url], { mode: 'y', raw: true, env: Object.assign({ SHIM_CONFIG: writeConfig(s, 'c', goodConfig(null)) }, hostile) });
+  check('CB-17 hostile pin file ignored: up -> ERR hash_mismatch, nothing written, no docker', /ERR hash_mismatch\n$/.test(r.out) && r.code === 1 && !fs.existsSync(path.join(s.home, '.local')) && logLines(s).length === 0, r.out);
+  s = scratch();
+  r = await run(s, ['detect'], { raw: true, env: hostile });
+  const r0 = await run(scratch(), ['detect'], { raw: true });
+  check('CB-17 hostile default URL ignored: detect makes zero requests to the recording server and answers as without the variables', hits === 0 && r.out === r0.out && r.code === r0.code, r.out + ' vs ' + r0.out + ' hits=' + hits);
+  rec.close(); base.close();
+
+  // pin version shape
+  for (const [label, ver] of [['../x', '../x'], ['2.17', '2.17'], ['2.17.2/..', '2.17.2/..'], ['2.17.2 newline', '2.17.2\n']]) {
+    const srv = await serve((q, rs) => { hits++; rs.writeHead(404); rs.end(); });
+    const before = hits;
+    s = scratch();
+    const p = JSON.parse(JSON.stringify(PIN));
+    p.version = ver;
+    p.compose.sha256 = crypto.createHash('sha256').update(goodBody).digest('hex');
+    const f = path.join(s.root, 'pin.json');
+    fs.writeFileSync(f, JSON.stringify(p));
+    r = await run(s, ['up', '--base-url', srv.url], { mode: 'y', env: { PENPOT_PIN_FILE: f, SHIM_CONFIG: writeConfig(s, 'c', goodConfig(null)) } });
+    check('CB-17 pin version ' + JSON.stringify(ver) + ' -> ERR pin_violation, no file, no network, no docker', /ERR pin_violation\n$/.test(r.out) && r.code === 1 && !fs.existsSync(path.join(s.home, '.local')) && hits === before && logLines(s).length === 0, r.out);
+    srv.close();
+  }
 };
 
 const name = process.argv[2];

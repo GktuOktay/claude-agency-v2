@@ -744,9 +744,10 @@ async function cmdAdd(target, root, opts) {
   checkText(newText, root);
   const out = (s) => fs.writeSync(tty.w, s);
   // 1. detect (reads only)
-  const det = await PS.detectCore(code);
+  const mo = { defaultUrl: opts.defaultUrl, pinFile: opts.pinFile, timeoutMs: opts.timeoutMs }; // module-call seams for tests (CB-17); never the environment
+  const det = await PS.detectCore(code, mo);
   if (det.code !== 0) { console.log(det.line); return det.code; }
-  const res = PS.resolveUrl(code);
+  const res = PS.resolveUrl(code, mo);
   if (res.err || !res.url) { console.log('ERR url_invalid'); return 1; }
   // 2. token (hidden prompt; held in memory; nothing is sent or written yet)
   let token;
@@ -764,19 +765,19 @@ async function cmdAdd(target, root, opts) {
     return /^[yY]$/.test(a);
   };
   if (/^penpot: (installed-not-running|absent)/.test(det.line)) {
-    const r = await I.up({ baseUrl: opts.baseUrl, url: res.url.href, tty: tty.w, gate });
+    const r = await I.up({ baseUrl: opts.baseUrl, url: res.url.href, tty: tty.w, gate, pinFile: opts.pinFile });
     if (r.code !== 0) { console.log(r.line); return r.code; }
-    const waitMs = Number(process.env.PENPOT_ADD_WAIT_MS) > 0 ? Number(process.env.PENPOT_ADD_WAIT_MS) : 180000;
+    const waitMs = Number(opts.waitMs) > 0 ? Number(opts.waitMs) : 180000;
     const t0 = Date.now();
-    let d2 = await PS.detectCore(code);
+    let d2 = await PS.detectCore(code, mo);
     while (!/^penpot: reachable/.test(d2.line) && Date.now() - t0 < waitMs) {
       await new Promise((ok) => setTimeout(ok, 1000));
-      d2 = await PS.detectCore(code);
+      d2 = await PS.detectCore(code, mo);
     }
     if (!/^penpot: reachable/.test(d2.line)) { console.log('ERR timeout'); return 1; }
   } else if (!gate(null)) { console.log('ERR declined'); return 1; }
   // 4. link, then the config; a failed step leaves both untouched
-  const lr = await L.link({ url: res.url, code, projectName: name, tty: tty.w, token });
+  const lr = await L.link({ url: res.url, code, projectName: name, tty: tty.w, token, timeoutMs: opts.timeoutMs });
   if (lr.code !== 0) { console.log(lr.line); return lr.code; }
   writeAtomic(target, newText);
   console.log('penpot: added');
@@ -790,7 +791,8 @@ function usage() {
   return 2;
 }
 
-function main(argv) {
+// mo: module-call seams for tests {defaultUrl, pinFile, timeoutMs, waitMs}; the CLI entry passes none (CB-17).
+function main(argv, mo) {
   const cmd = argv[0];
   const opt = { root: DEFAULT_ROOT, json: false, accept: false, files: [] };
   for (let i = 1; i < argv.length; i++) {
@@ -865,7 +867,7 @@ function main(argv) {
       if (opt.files.length !== 1 || opt.files[0] !== 'design.penpot') return usage();
       const tgt = opt.target || path.join(process.cwd(), '.agency', 'project.yml');
       if (cmd === 'remove') return cmdRemove(tgt, opt.root);
-      return cmdAdd(tgt, opt.root, { baseUrl: opt.baseUrl }).catch((e) => asyncFail(e, tgt));
+      return cmdAdd(tgt, opt.root, Object.assign({}, mo || {}, { baseUrl: opt.baseUrl })).catch((e) => asyncFail(e, tgt));
     }
     return usage();
   } catch (e) {

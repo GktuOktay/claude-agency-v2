@@ -169,10 +169,11 @@ function consent(tty, info) {
 }
 
 // ---- fresh install helpers ----
-function loadPin(usePinOverride) {
-  const file = usePinOverride && process.env.PENPOT_PIN_FILE ? process.env.PENPOT_PIN_FILE : PIN_FILE;
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+// pinFile is a module-call argument for tests (honoured only with a loopback --base-url); no environment variable (CB-17)
+function loadPin(pinFile) {
+  return JSON.parse(fs.readFileSync(pinFile || PIN_FILE, 'utf8'));
 }
+const VERSION_RE = /^\d+\.\d+\.\d+$/;
 function symlinkInPath() {
   let p = home();
   for (const seg of ['.local', 'share', 'penpot']) {
@@ -216,7 +217,7 @@ async function up(opts) {
   const okLine = 'penpot: up ' + sanitize(opts.url);
   const existing = findInstall();
   if (existing) return upExisting(existing, tty, out, okLine);
-  return upFresh(base, tty, out, okLine);
+  return upFresh(base, tty, out, okLine, base ? opts.pinFile : null);
 }
 
 function upExisting(dir, tty, out, okLine) {
@@ -234,9 +235,10 @@ function upExisting(dir, tty, out, okLine) {
   return out(0, okLine);
 }
 
-async function upFresh(base, tty, out, okLine) {
+async function upFresh(base, tty, out, okLine, pinFile) {
   let pin;
-  try { pin = loadPin(!!base); } catch (e) { return out(4, 'ERR policy'); }
+  try { pin = loadPin(pinFile); } catch (e) { return out(4, 'ERR policy'); }
+  if (!pin || typeof pin.version !== 'string' || !VERSION_RE.test(pin.version)) return out(1, 'ERR pin_violation');
   if (symlinkInPath()) return out(4, 'ERR symlink');
   const body = await download(base, pin);
   if (!body) return out(1, 'ERR hash_mismatch');

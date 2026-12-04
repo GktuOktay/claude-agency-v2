@@ -16,8 +16,9 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RPC = '/api/rpc/command/';
 const MAXB = 1024 * 1024;
-// test seam: PENPOT_SETUP_TIMEOUT_MS shortens the per-call timeout (default 5000 ms)
-const timeoutMs = () => { const n = Number(process.env.PENPOT_SETUP_TIMEOUT_MS); return n >= 100 && n <= 60000 ? n : 5000; };
+// test seam: link({timeoutMs}) shortens the per-call timeout (default 5000 ms); a module-call argument, never the environment (CB-17)
+let TIMEOUT = 5000;
+const timeoutMs = () => TIMEOUT;
 
 class Fail extends Error { constructor(code, exit) { super(code); this.code = code; this.exit = exit || 1; } }
 
@@ -137,6 +138,7 @@ function store(dir, files) {
 
 // opts: {url (parsed by url.js), code, projectName}. Returns {code, line}.
 async function link(opts) {
+  TIMEOUT = (typeof opts.timeoutMs === 'number' && opts.timeoutMs >= 100 && opts.timeoutMs <= 60000) ? opts.timeoutMs : 5000;
   const tty = opts.tty !== undefined ? opts.tty : openTty();
   if (tty === null) return { code: 3, line: 'REFUSED: needs your terminal' };
   try {

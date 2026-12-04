@@ -7,7 +7,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 H="$HERE/fixtures/penpot/helper.js"
 unset COMPANY_TEST_MODE AGENCY_TEST_TTY PENPOT_HOME PENPOT_SETUP_DEFAULT_URL PENPOT_PIN_FILE
 pass=0; fail=0
-for part in url detect up_existing up_fresh link link_url static add settings; do
+for part in url detect up_existing up_fresh link link_url static add settings seams; do
   echo "--- $part"
   out=$(node "$H" "$part" 2>&1); rc=$?
   printf '%s\n' "$out"
