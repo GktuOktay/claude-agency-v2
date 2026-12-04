@@ -10,10 +10,11 @@ const fs = require('fs');
 const path = require('path');
 const U = require('./penpot/url.js');
 const I = require('./penpot/install.js');
+const L = require('./penpot/link.js');
 
 const PIN = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'penpot', 'pin.json'), 'utf8'));
 const CODE_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const USAGE = 'usage: penpot-setup.js detect|up [--code <code>] [--base-url <url>]';
+const USAGE = 'usage: penpot-setup.js detect|up|link [--code <code>] [--base-url <url>]';
 const DEFAULT_URL = 'http://localhost:9001';
 
 function say(code, line) {
@@ -105,10 +106,55 @@ async function up(argv) {
   return say(r.code, r.line);
 }
 
+// design.penpot.project_name from the nearest .agency/project.yml (plain line scan).
+function projectName() {
+  let dir = process.cwd();
+  for (let i = 0; i < 12; i++) {
+    const r = I.readCapped(path.join(dir, '.agency', 'project.yml'), 64 * 1024);
+    if (r.state === 'ok') {
+      let inDesign = false; let inPen = false;
+      for (const line of r.text.split('\n')) {
+        if (/^design:\s*$/.test(line)) { inDesign = true; inPen = false; continue; }
+        if (/^\S/.test(line)) { inDesign = false; inPen = false; }
+        if (inDesign && /^ {2}penpot:\s*$/.test(line)) { inPen = true; continue; }
+        if (inDesign && /^ {2}\S/.test(line)) inPen = false;
+        const m = inPen && /^ {4}project_name:\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s#]+))\s*$/.exec(line);
+        if (m) return m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] !== undefined ? m[2] : m[3]);
+      }
+      return null;
+    }
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return null;
+}
+
+async function link(argv) {
+  const o = parseArgs(argv, true);
+  if (!o) return say(2, USAGE);
+  const code = projectCode(o.code);
+  if (code === null || !CODE_RE.test(code)) return say(4, 'ERR code_invalid');
+  let url;
+  if (o.baseUrl) {
+    url = U.parseUrl(o.baseUrl);
+  } else {
+    const res = resolveUrl(code);
+    if (res.err) return say(res.err[0], res.err[1]);
+    url = res.url;
+  }
+  if (!url) return say(1, 'ERR url_invalid');
+  const name = projectName();
+  if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) return say(1, 'ERR project_name_missing');
+  const r = await L.link({ url, code, projectName: name });
+  return say(r.code, r.line);
+}
+
 async function main(argv) {
   const cmd = argv[0];
   if (cmd === 'detect') return detect(argv.slice(1));
   if (cmd === 'up') return up(argv.slice(1));
+  if (cmd === 'link') return link(argv.slice(1));
   return say(2, USAGE);
 }
 

@@ -425,6 +425,243 @@ parts.up_fresh = async () => {
   srv.close();
 };
 
+// ---- link (spec 0019 W-3: CB-7, CB-16) ----
+const UID = '11111111-2222-4333-8444-555555555555';
+const TEAM = '22222222-3333-4444-8555-666666666666';
+const PROJ = '33333333-4444-4555-8666-777777777777';
+const SEQ = path.join(__dirname, 'pty-seq.py');
+
+// fake Penpot: cfg overrides per endpoint {status, body (object|string), hang, redirect}
+function fakePenpot(cfg) {
+  const c = cfg || {};
+  const reqs = [];
+  const reply = (res, spec, dflt) => {
+    const sp = spec || dflt;
+    if (sp.hang) return;
+    const h = { 'Content-Type': 'application/json' };
+    if (sp.redirect) h.Location = sp.redirect;
+    res.writeHead(sp.status || 200, h);
+    res.end(typeof sp.body === 'string' ? sp.body : JSON.stringify(sp.body === undefined ? {} : sp.body));
+  };
+  return serve((req, res) => {
+    const u = req.url.split('?')[0];
+    const rec = { method: req.method, path: req.url, auth: req.headers.authorization || null };
+    reqs.push(rec);
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      rec.body = body;
+      if (u === '/api/rpc/command/get-profile') {
+        if (!req.headers.authorization) return reply(res, c.identity, { body: PIN.identity.marker });
+        return reply(res, c.profile, { body: { id: UID, fullname: 'Real User' } });
+      }
+      if (u === '/api/rpc/command/get-teams') return reply(res, c.teams, { body: [{ id: 'ffffffff-0000-4000-8000-000000000000', isDefault: false }, { id: TEAM, isDefault: true }] });
+      if (u === '/api/rpc/command/get-projects') return reply(res, c.projects, { body: [] });
+      if (u === '/api/rpc/command/create-project') return reply(res, c.create, { body: { id: PROJ, name: 'Demo' } });
+      if (u === '/elsewhere') return reply(res, null, { body: {} });
+      res.writeHead(404); res.end('{}');
+    });
+  }).then((srv) => { srv.reqs = reqs; return srv; });
+}
+
+function cfgDir(s) { return path.join(s.home, '.config', 'penpot'); }
+function writeProject(s, name) {
+  fs.mkdirSync(path.join(s.root, '.agency'), { recursive: true });
+  fs.writeFileSync(path.join(s.root, '.agency', 'project.yml'), 'project:\n  code: dem\ndesign:\n  tool: penpot\n  penpot:\n    project_name: "' + (name || 'Demo') + '"\n');
+}
+function seedUser(s, o) {
+  const d = cfgDir(s);
+  fs.mkdirSync(d, { recursive: true, mode: 0o700 }); fs.chmodSync(d, 0o700);
+  if (o && o.token) { fs.writeFileSync(path.join(d, 'dem.token'), o.token + '\n', { mode: 0o600 }); fs.chmodSync(path.join(d, 'dem.token'), o.tokenMode || 0o600); }
+  if (o && o.old) {
+    fs.writeFileSync(path.join(d, 'dem.url'), (o.url || 'http://127.0.0.1:9') + '\n', { mode: 0o600 });
+    fs.writeFileSync(path.join(d, 'dem.project'), 'old-project-id\n', { mode: 0o600 });
+  }
+}
+// state of the user-scope dir: modes, names and bytes (temp files included)
+function snap(s) {
+  const d = cfgDir(s);
+  if (!fs.existsSync(d)) return 'absent';
+  return tree(d) + '\n' + allText(d);
+}
+function sttyShim(s) {
+  fs.writeFileSync(path.join(s.bin, 'stty'), '#!/bin/sh\n{ echo "ARGV $*"; env; } >> "' + path.join(s.root, 'stty.log') + '"\nexec /bin/stty "$@"\n');
+  fs.chmodSync(path.join(s.bin, 'stty'), 0o755);
+}
+// link on a real pty; script = [[pattern, reply], ...]
+function runLink(s, srv, args, script, o) {
+  const opt = o || {};
+  const env = Object.assign({}, process.env, {
+    PATH: s.bin + path.delimiter + process.env.PATH, HOME: s.home, SHIM_LOG: s.log,
+    PENPOT_SETUP_DEFAULT_URL: srv ? srv.url : 'http://127.0.0.1:1', PENPOT_SETUP_TIMEOUT_MS: String(opt.timeoutMs || 1500),
+  });
+  delete env.PENPOT_HOME;
+  return new Promise((resolve) => {
+    const c = spawn('python3', [SEQ, JSON.stringify(script || []), 'node', CLI, 'link', '--code', 'dem'].concat(args || []), { env, cwd: s.root, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    c.stdout.on('data', (d) => { out += d; });
+    c.stderr.on('data', (d) => { err += d; });
+    c.on('close', (code) => resolve({ code, out: out.replace(/\r/g, ''), err }));
+  });
+}
+const TOK = [['token (hidden): ', CANARY]];
+const readIf = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+const noLeak = (r, s) => !(r.out + r.err).includes(CANARY) && !readIf(s.log).includes(CANARY) && !readIf(path.join(s.root, 'stty.log')).includes(CANARY);
+const tmpLeft = (s) => fs.existsSync(cfgDir(s)) && fs.readdirSync(cfgDir(s)).filter((n) => n.startsWith('.')).length > 0;
+
+parts.link = async () => {
+  let s; let srv; let r; let before;
+  // happy path: prompt token, zero projects -> create
+  s = scratch(); sttyShim(s); writeProject(s); srv = await fakePenpot({});
+  r = await runLink(s, srv, [], TOK);
+  const d = cfgDir(s);
+  check('link ok: exit 0 and linked line', r.code === 0 && /penpot: linked http:\/\/127\.0\.0\.1:\d+ project created Demo\n/.test(r.out), r.out);
+  check('link ok: token, url, project stored mode 600, dir 700', fs.existsSync(d) && (fs.statSync(d).mode & 0o777) === 0o700 && ['dem.token', 'dem.url', 'dem.project'].every((n) => fs.existsSync(path.join(d, n)) && (fs.statSync(path.join(d, n)).mode & 0o777) === 0o600), snap(s));
+  check('link ok: token file holds canary, project file the id', readIf(path.join(d, 'dem.token')).trim() === CANARY && readIf(path.join(d, 'dem.project')).trim() === PROJ);
+  check('link ok: canary absent from stdout, stderr, argv/env log, other files', noLeak(r, s) && !readIf(path.join(d, 'dem.url')).includes(CANARY) && !readIf(path.join(d, 'dem.project')).includes(CANARY));
+  check('link ok: stty shim ran (argv/env log exists)', fs.existsSync(path.join(s.root, 'stty.log')));
+  check('link ok: no temp file left', !tmpLeft(s));
+  const order = srv.reqs.map((q) => q.path.split('?')[0].replace('/api/rpc/command/', '') + (q.auth ? '+' : '-'));
+  check('link order: identity (no auth) -> profile -> teams -> projects -> create', order.join(' ') === 'get-profile- get-profile+ get-teams+ get-projects+ create-project+', order.join(' '));
+  check('link auth header form Token <token>; create body carries team and name', srv.reqs.length === 5 && srv.reqs[1].auth === 'Token ' + CANARY && JSON.parse(srv.reqs[4].body).name === 'Demo' && JSON.parse(srv.reqs[4].body)['team-id'] === TEAM);
+  srv.close();
+
+  // token file path: mode 644 refused, token never sent
+  s = scratch(); writeProject(s); srv = await fakePenpot({}); seedUser(s, { token: CANARY, tokenMode: 0o644, old: true, url: srv.url }); before = snap(s);
+  r = await runLink(s, srv, [], []);
+  check('link token mode 644 -> ERR token_mode, files byte-identical, token not sent', /ERR token_mode\n$/.test(r.out) && snap(s) === before && !srv.reqs.some((q) => q.auth) && noLeak(r, s), r.out);
+  srv.close();
+  // directory not 700
+  s = scratch(); writeProject(s); seedUser(s, { token: CANARY }); fs.chmodSync(cfgDir(s), 0o755); srv = await fakePenpot({});
+  r = await runLink(s, srv, [], []);
+  check('link dir mode 755 -> ERR token_mode', /ERR token_mode\n$/.test(r.out) && !srv.reqs.some((q) => q.auth), r.out);
+  srv.close();
+  // token file reused: success, file untouched
+  s = scratch(); writeProject(s); seedUser(s, { token: CANARY }); srv = await fakePenpot({ projects: { body: [{ id: PROJ, name: 'Demo' }] } });
+  r = await runLink(s, srv, [], []);
+  check('link token from file + one project -> reused, no create call', r.code === 0 && /project reused Demo\n$/.test(r.out) && !srv.reqs.some((q) => q.path.includes('create-project')) && readIf(path.join(cfgDir(s), 'dem.token')).trim() === CANARY && noLeak(r, s), r.out);
+  srv.close();
+
+  // failure matrix: name, cfg, expected ERR; each run with a prompted token and with a token file
+  const T = (st, b) => ({ status: st, body: b });
+  const matrix = [
+    ['identity: other JSON', { identity: T(200, { id: 'x', fullname: 'y' }) }, 'not_penpot'],
+    ['identity: HTML 200', { identity: T(200, '<html></html>') }, 'not_penpot'],
+    ['identity: 404', { identity: T(404, {}) }, 'not_penpot'],
+    ['identity: redirect not followed', { identity: { status: 301, redirect: '/elsewhere', body: {} } }, 'not_penpot'],
+    ['profile 401', { profile: T(401, {}) }, 'token_invalid'],
+    ['profile anonymous zero UUID', { profile: T(200, { id: '00000000-0000-0000-0000-000000000000', fullname: 'Anonymous User' }) }, 'token_invalid'],
+    ['profile 200 without id', { profile: T(200, { fullname: 'x' }) }, 'token_invalid'],
+    ['profile 200 id not a UUID', { profile: T(200, { id: 'abc' }) }, 'token_invalid'],
+    ['profile 200 non-JSON', { profile: T(200, 'nope') }, 'token_invalid'],
+    ['profile 403 (unnamed)', { profile: T(403, {}) }, 'token_invalid'],
+    ['profile redirect not followed', { profile: { status: 302, redirect: '/elsewhere', body: {} } }, 'token_invalid'],
+    ['profile 404', { profile: T(404, {}) }, 'endpoint_missing'],
+    ['profile 500', { profile: T(500, {}) }, 'server_error'],
+    ['profile timeout', { profile: { hang: true } }, 'timeout'],
+    ['get-teams 401', { teams: T(401, {}) }, 'token_invalid'],
+    ['get-teams 404', { teams: T(404, {}) }, 'endpoint_missing'],
+    ['get-teams 503', { teams: T(503, {}) }, 'server_error'],
+    ['get-teams non-JSON', { teams: T(200, 'x') }, 'server_error'],
+    ['get-teams timeout', { teams: { hang: true } }, 'timeout'],
+    ['project list 401', { projects: T(401, {}) }, 'token_invalid'],
+    ['project list 404', { projects: T(404, {}) }, 'endpoint_missing'],
+    ['project list 500', { projects: T(500, {}) }, 'server_error'],
+    ['project list non-JSON', { projects: T(200, 'x') }, 'server_error'],
+    ['project list timeout', { projects: { hang: true } }, 'timeout'],
+    ['two same-name projects', { projects: T(200, [{ id: PROJ, name: 'Demo' }, { id: UID, name: 'Demo' }]) }, 'ambiguous_project'],
+    ['create-project 401', { create: T(401, {}) }, 'token_invalid'],
+    ['create-project 404', { create: T(404, {}) }, 'endpoint_missing'],
+    ['create-project 500', { create: T(500, {}) }, 'server_error'],
+    ['create-project non-JSON', { create: T(200, 'x') }, 'server_error'],
+    ['create-project timeout', { create: { hang: true } }, 'timeout'],
+  ];
+  for (const [name, cfg, want] of matrix) {
+    for (const mode of ['prompt', 'file']) {
+      s = scratch(); sttyShim(s); writeProject(s); srv = await fakePenpot(cfg);
+      if (mode === 'file') seedUser(s, { token: CANARY, old: true, url: srv.url }); else fs.mkdirSync(cfgDir(s), { recursive: true, mode: 0o700 });
+      before = snap(s);
+      const ident = /^identity/.test(name);
+      r = await runLink(s, srv, [], mode === 'prompt' && !ident ? TOK : []);
+      const re = new RegExp('ERR ' + want + '\\n$');
+      const tag = 'link ' + name + ' (' + mode + ')';
+      check(tag + ' -> ERR ' + want + ', exit 1', re.test(r.out) && r.code === 1, r.out);
+      check(tag + ': files byte-identical, no temp, canary absent', snap(s) === before && !tmpLeft(s) && noLeak(r, s), snap(s));
+      if (ident) check(tag + ': token never read or sent', !srv.reqs.some((q) => q.auth) && !/token/i.test(r.out.replace(/ERR not_penpot/, '')), r.out);
+      if (/redirect not followed/.test(name)) check(tag + ': target never requested', !srv.reqs.some((q) => q.path === '/elsewhere'));
+      if (want === 'ambiguous_project') check(tag + ': create never called', !srv.reqs.some((q) => q.path.includes('create-project')));
+      srv.close();
+    }
+  }
+  // token not stored before steps 3 and 4 pass: at get-projects the dir is still empty
+  s = scratch(); writeProject(s); fs.mkdirSync(cfgDir(s), { recursive: true, mode: 0o700 });
+  let seenAtProjects = null;
+  srv = await serve((req, res) => {
+    const u = req.url.split('?')[0];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    if (u === '/api/rpc/command/get-profile') return res.end(JSON.stringify(req.headers.authorization ? { id: UID } : PIN.identity.marker));
+    if (u === '/api/rpc/command/get-teams') return res.end(JSON.stringify([{ id: TEAM, isDefault: true }]));
+    if (u === '/api/rpc/command/get-projects') { seenAtProjects = fs.readdirSync(cfgDir(s)).length; return res.end('[]'); }
+    return res.end(JSON.stringify({ id: PROJ, name: 'Demo' }));
+  });
+  r = await runLink(s, srv, [], TOK);
+  check('link: nothing in user dir while steps 3 and 4 run', seenAtProjects === 0 && r.code === 0, seenAtProjects + ' ' + r.out);
+  srv.close();
+
+  // failed rename in step 5: dem.project is a directory
+  s = scratch(); sttyShim(s); writeProject(s); srv = await fakePenpot({});
+  fs.mkdirSync(path.join(cfgDir(s), 'dem.project'), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(cfgDir(s), 'dem.url'), 'http://127.0.0.1:9\n', { mode: 0o600 });
+  before = snap(s);
+  r = await runLink(s, srv, [], TOK);
+  check('link failed rename -> ERR, files byte-identical, no temp, canary absent', /(^|\n)ERR /.test(r.out) && r.code !== 0 && snap(s) === before && !tmpLeft(s) && noLeak(r, s), r.out + snap(s));
+  srv.close();
+
+  // control chars and 200 chars in a Penpot response are cut
+  s = scratch(); writeProject(s); srv = await fakePenpot({ create: { body: { id: PROJ, name: 'A\u0007\u001b[31m' + 'x'.repeat(200) } } });
+  r = await runLink(s, srv, [], TOK);
+  const nm = (/project created (.*)\n$/.exec(r.out) || [])[1];
+  check('link: response name cut to 80 chars, no control characters', r.code === 0 && nm !== undefined && nm.length <= 80 && !/[\u0000-\u001f\u007f]/.test(nm), JSON.stringify(r.out));
+  srv.close();
+  // expiry
+  s = scratch(); writeProject(s); srv = await fakePenpot({ profile: { body: { id: UID, expiresAt: '2027-01-01T00:00:00Z' } } });
+  r = await runLink(s, srv, [], TOK);
+  check('link: expiry printed when Penpot returns one', / expires 2027-01-01T00:00:00Z\n$/.test(r.out), r.out);
+  srv.close();
+  // no terminal
+  s = scratch(); writeProject(s); srv = await fakePenpot({});
+  r = await run(s, ['link', '--code', 'dem'], { mode: 'none', defaultUrl: srv.url });
+  check('link without terminal -> REFUSED exit 3, nothing sent', /REFUSED: needs your terminal\n$/.test(r.out) && r.code === 3 && srv.reqs.length === 0 && !fs.existsSync(cfgDir(s)), r.out);
+  srv.close();
+};
+
+parts.link_url = async () => {
+  let s; let srv; let r;
+  srv = await fakePenpot({});
+  const bad = ['http://localhost.evil.com', 'http://user@localhost', 'http://user:pw@127.0.0.1:1', 'http://localhost:0', 'http://localhost:65536', 'http://127.0.0.1:1/?q=1', 'http://127.0.0.1:1/#f', 'http://127.0.0.1:1/x', 'https://localhost', 'http://example.com', 'ftp://localhost'];
+  for (const u of bad) {
+    s = scratch(); writeProject(s);
+    r = await runLink(s, srv, ['--base-url', u], TOK);
+    check('link url ' + u + ' -> ERR url_invalid, nothing written, nothing sent', /ERR url_invalid\n$/.test(r.out) && !fs.existsSync(cfgDir(s)) && srv.reqs.length === 0 && noLeak(r, s), r.out);
+  }
+  // bad .url file
+  s = scratch(); writeProject(s); fs.mkdirSync(cfgDir(s), { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(cfgDir(s), 'dem.url'), 'http://user@localhost/\n', { mode: 0o600 });
+  r = await runLink(s, srv, [], TOK);
+  check('link bad dem.url file -> ERR url_invalid', /ERR url_invalid\n$/.test(r.out) && srv.reqs.length === 0, r.out);
+  // https remote: typed confirmation required before anything is written or sent
+  s = scratch(); writeProject(s);
+  r = await runLink(s, srv, ['--base-url', 'https://penpot.invalid'], [['confirm: ', 'no']]);
+  check('link https remote, wrong confirmation -> ERR confirm_declined, host shown, nothing written', /penpot\.invalid/.test(r.out) && /ERR confirm_declined\n$/.test(r.out) && !fs.existsSync(cfgDir(s)), r.out);
+  check('link https remote, wrong confirmation: no token prompt', !/token \(hidden\)/.test(r.out));
+  s = scratch(); writeProject(s);
+  r = await runLink(s, srv, ['--base-url', 'https://penpot.invalid'], [['confirm: ', 'penpot.invalid']]);
+  check('link https remote, typed confirmation -> proceeds to the call (unreachable), nothing written, no token prompt', /ERR (unreachable|timeout)\n$/.test(r.out) && !fs.existsSync(cfgDir(s)) && !/token \(hidden\)/.test(r.out), r.out);
+  s = scratch(); writeProject(s);
+  r = await runLink(s, srv, [], TOK);
+  check('link loopback http: no host confirmation asked', r.code === 0 && !/confirm/.test(r.out), r.out);
+  srv.close();
+};
+
 parts.static = async () => {
   const src = ['harness/bin/penpot-setup.js', 'harness/bin/penpot/install.js', 'harness/bin/penpot/url.js'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   const strip = src.replace(/\/\/[^\n]*/g, '');
