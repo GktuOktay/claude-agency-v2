@@ -3,7 +3,7 @@
 // harness/bin/agency-config.js: project config validator, effective view, onboarding init,
 // answers, apply (spec 0016, AC-25, AC-26, AC-35, AC-38, AC-41; format: appendix 7.1, 7.7).
 //
-// Commands: validate <file>... | effective [--json] <project.yml> | init (--answers <file|-> | --accept-all)
+// Commands: add|remove design.penpot (spec 0019) | validate <file>... | effective [--json] <project.yml> | init (--answers <file|-> | --accept-all)
 //           [--repo-name N] [--taken A,B] [--out F] | answers <project.yml> | apply <draft> [--target F]
 // Exit: 0 ok, 1 rejected (one line "<reason-code> <file>:<line>"), 2 usage, 3 REFUSED (no terminal), 4 needs_mapping.
 // No dependency: the YAML subset parser is in this file and fails closed.
@@ -239,6 +239,33 @@ function check(node, d, file, lines, p) {
 
 const inSet = (set) => (x) => set.has(x);
 
+// Spec 0019 CB-8: design.tool penpot|none (absent = none); design.penpot.project_name required with penpot,
+// a penpot block without tool penpot is rejected; no other key (no url, no project_id, no token).
+function designSchema() {
+  const shape = { t: 'map', keys: {
+    tool: { t: 'enum', vals: ['penpot', 'none'] },
+    penpot: { t: 'map', keys: { project_name: { t: 'str', max: 80, re: /^[^\x00-\x1f\x7f]+$/ } } },
+  } };
+  return {
+    t: 'custom',
+    fn: (node, file, lines, p) => {
+      check(node, shape, file, lines, p);
+      const hasBlock = node.penpot !== undefined;
+      if (hasBlock && node.tool !== 'penpot') throw rej('design_block_mismatch', file, lines[p + '.penpot'] || lines[p]);
+      if (node.tool === 'penpot' && (!hasBlock || node.penpot.project_name === undefined)) throw rej('missing_key', file, lines[p] || 1);
+    },
+  };
+}
+
+// <code> is used in a path (~/.config/penpot/<code>...): lowercase alnum and '-', 1..32, no dots or slashes.
+function validPathCode(c) { return typeof c === 'string' && /^[a-z0-9][a-z0-9-]{0,31}$/.test(c); }
+
+// Spec 0019 CB-9: recommended design answer (used by "Accept all"; an unanswered question stays none).
+function recommendDesign(surface, stacks) {
+  const ui = ['web', 'mobile', 'both'].includes(surface) || (stacks || []).some((s) => ['react', 'rn', 'flutter', 'swift'].includes(s));
+  return ui ? 'penpot' : 'none';
+}
+
 function schemas(core) {
   const units = inSet(core.units);
   const stacksOk = (s) => core.stacks.has(s) || /^other-[a-z0-9]{1,20}$/.test(s);
@@ -264,10 +291,7 @@ function schemas(core) {
         gates: { t: 'map', keys: { add: { t: 'map', keys: { lane1: unitList, lane2: unitList, lane3: unitList } } } },
         models,
         envelope: { t: 'map', keys: { add: { t: 'list', ok: (a) => FLOOR.BASE_ENVELOPE.includes(a) || FLOOR.OPTIONAL_ENVELOPE.includes(a) } } },
-        design: { t: 'map', keys: {
-          tool: { t: 'enum', vals: ['penpot', 'none'] },
-          penpot: { t: 'map', keys: { project_name: { t: 'str', max: 80 } } },
-        } },
+        design: designSchema(),
       },
     },
     profile: { t: 'map', keys: { schema: sch, units: { t: 'map', keys: { enable: unitList, disable: unitList } }, models, lanes } },
@@ -512,6 +536,7 @@ function buildInit(answersIn, root, opts) {
     if (d.multi) val = [...new Set(val)];
     a[id] = val;
   }
+  if (opts.acceptAll && answersIn.design === undefined) a.design = recommendDesign(a.surface, a.stacks);
   let title = answersIn.title;
   if (title !== undefined && (typeof title !== 'string' || title.length === 0 || title.length > 80 || /[\x00-\x1f\x7f]/.test(title))) throw rej('bad_answer', 'title', 0);
   let code = answersIn.code;
@@ -655,14 +680,119 @@ function cmdApply(draft, target, root, opener) {
   return 0;
 }
 
+// ---------------------------------------------------------------- add / remove design.penpot (spec 0019 CB-14, CB-15)
+
+// Replace the top-level `design:` block (or append one) with `block`; the rest of the file stays byte-identical.
+function replaceDesign(text, block) {
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  const i = lines.findIndex((l) => /^design:\s*$/.test(l));
+  const add = block.replace(/\n$/, '').split('\n');
+  if (i < 0) return lines.concat(add).join('\n') + '\n';
+  let j = i + 1;
+  while (j < lines.length && (lines[j] === '' || /^\s/.test(lines[j]))) j++;
+  return lines.slice(0, i).concat(add, lines.slice(j)).join('\n') + '\n';
+}
+
+function checkText(text, root) { // the result must pass the validator before anything is shown or written
+  const tmp = path.join(require('os').tmpdir(), 'agency-edit-' + process.pid + '.yml');
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  try { effectiveOf(tmp, 'project', root); } catch (e) { if (e instanceof Reject) e.file = 'result'; throw e; } finally { fs.unlinkSync(tmp); }
+}
+
+function writeAtomic(target, text) {
+  const tmp = target + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, text, { mode: 0o644 });
+  fs.renameSync(tmp, target);
+}
+
+function designState(target) {
+  const { value: v } = readParsed(target);
+  return { v, tool: (v.design && v.design.tool) || 'none', text: fs.readFileSync(target, 'utf8') };
+}
+
+function cmdRemove(target, root, opener) {
+  const st = designState(target);
+  if (st.tool !== 'penpot') { console.log('ERR exists'); return 1; } // nothing to remove
+  const tty = openTerminal(opener);
+  if (!tty) { console.log('REFUSED: needs your terminal'); return 3; }
+  const newText = replaceDesign(st.text, 'design:\n  tool: none\n');
+  checkText(newText, root);
+  const say = (s) => fs.writeSync(tty.w, s);
+  const code = String((st.v.project && st.v.project.code) || '').toLowerCase();
+  say('Changes to ' + target + ':\n' + lineDiff(st.text.split('\n'), newText.split('\n')).join('\n') + '\nRemove design.penpot? [y/N] ');
+  if (!/^[yY]$/.test(readLine(tty.r).trim())) { say('\n'); console.log('ERR declined'); return 1; }
+  writeAtomic(target, newText);
+  say('\nLeft in place (nothing was started, stopped or deleted):\n  the Penpot install and its Docker volumes\n  ~/.config/penpot/' + code + '.token\n  ~/.config/penpot/' + code + '.url\n  ~/.config/penpot/' + code + '.project\n');
+  console.log('penpot: removed');
+  return 0;
+}
+
+async function cmdAdd(target, root, opts) {
+  const st = designState(target);
+  if (st.tool === 'penpot') { console.log('ERR exists'); return 1; }
+  const tty = openTerminal(opts.opener);
+  if (!tty) { console.log('REFUSED: needs your terminal'); return 3; }
+  const PS = require('./penpot-setup.js');
+  const I = require('./penpot/install.js');
+  const L = require('./penpot/link.js');
+  const p = st.v.project || {};
+  const code = String(p.code || '').toLowerCase();
+  if (!PS.CODE_RE.test(code)) { console.log('ERR code_invalid'); return 4; }
+  const name = p.title !== undefined ? p.title : p.code;
+  const newText = replaceDesign(st.text, 'design:\n  tool: penpot\n  penpot:\n    project_name: ' + q(name) + '\n');
+  checkText(newText, root);
+  const out = (s) => fs.writeSync(tty.w, s);
+  // 1. detect (reads only)
+  const mo = { defaultUrl: opts.defaultUrl, pinFile: opts.pinFile, timeoutMs: opts.timeoutMs }; // module-call seams for tests (CB-17); never the environment
+  const det = await PS.detectCore(code, mo);
+  if (det.code !== 0) { console.log(det.line); return det.code; }
+  const res = PS.resolveUrl(code, mo);
+  if (res.err || !res.url) { console.log('ERR url_invalid'); return 1; }
+  // 2. token (hidden prompt; held in memory; nothing is sent or written yet)
+  let token;
+  try { if (!L.hasToken(code)) token = L.promptHidden(tty.w); } catch (e) { if (e instanceof L.Fail) { console.log('ERR ' + e.code); return e.exit; } throw e; }
+  if (token !== undefined && (!token || token.length > 4096 || /[^\x21-\x7e]/.test(token))) { console.log('ERR token_invalid'); return 1; }
+  // 3. one plan, one confirmation
+  const diff = lineDiff(st.text.split('\n'), newText.split('\n'));
+  const gate = (consentLines) => {
+    out('\nPlan: add design.penpot to ' + target + '\nDetect: ' + det.line + '\n');
+    if (consentLines) out(consentLines.join('\n') + '\n');
+    out('Link: check the Penpot identity and the token, find or create the project ' + q(name) + ' in the default team, store ~/.config/penpot/' + code + '.url and .project' + (token !== undefined ? ' and .token' : '') + ' (mode 600)\n');
+    out('Config changes:\n' + diff.join('\n') + '\nProceed? [y/N] ');
+    const a = readLine(tty.r).trim();
+    out('\n');
+    return /^[yY]$/.test(a);
+  };
+  if (/^penpot: (installed-not-running|absent)/.test(det.line)) {
+    const r = await I.up({ baseUrl: opts.baseUrl, url: res.url.href, tty: tty.w, gate, pinFile: opts.pinFile });
+    if (r.code !== 0) { console.log(r.line); return r.code; }
+    const waitMs = Number(opts.waitMs) > 0 ? Number(opts.waitMs) : 180000;
+    const t0 = Date.now();
+    let d2 = await PS.detectCore(code, mo);
+    while (!/^penpot: reachable/.test(d2.line) && Date.now() - t0 < waitMs) {
+      await new Promise((ok) => setTimeout(ok, 1000));
+      d2 = await PS.detectCore(code, mo);
+    }
+    if (!/^penpot: reachable/.test(d2.line)) { console.log('ERR timeout'); return 1; }
+  } else if (!gate(null)) { console.log('ERR declined'); return 1; }
+  // 4. link, then the config; a failed step leaves both untouched
+  const lr = await L.link({ url: res.url, code, projectName: name, tty: tty.w, token, timeoutMs: opts.timeoutMs });
+  if (lr.code !== 0) { console.log(lr.line); return lr.code; }
+  writeAtomic(target, newText);
+  console.log('penpot: added');
+  return 0;
+}
+
 // ---------------------------------------------------------------- CLI
 
 function usage() {
-  console.error('usage: agency-config.js validate <file>... | effective [--json] <project.yml> | init (--answers <file|-> | --accept-all) [--repo-name N] [--taken A,B] [--out F] | answers <project.yml> | apply <draft> [--target F]   (all take [--root DIR])');
+  console.error('usage: agency-config.js validate <file>... | effective [--json] <project.yml> | init (--answers <file|-> | --accept-all) [--repo-name N] [--taken A,B] [--out F] | answers <project.yml> | apply <draft> [--target F] | add design.penpot [--target F] [--base-url URL] | remove design.penpot [--target F]   (all take [--root DIR])');
   return 2;
 }
 
-function main(argv) {
+// mo: module-call seams for tests {defaultUrl, pinFile, timeoutMs, waitMs}; the CLI entry passes none (CB-17).
+function main(argv, mo) {
   const cmd = argv[0];
   const opt = { root: DEFAULT_ROOT, json: false, accept: false, files: [] };
   for (let i = 1; i < argv.length; i++) {
@@ -677,6 +807,7 @@ function main(argv) {
     else if (x === '--taken') opt.taken = val().split(',').filter(Boolean);
     else if (x === '--out') opt.out = val();
     else if (x === '--target') opt.target = val();
+    else if (x === '--base-url') opt.baseUrl = val();
     else if (x.startsWith('--')) return usage();
     else opt.files.push(x);
   }
@@ -700,7 +831,7 @@ function main(argv) {
         try { ans = JSON.parse(fs.readFileSync(opt.answers === '-' ? 0 : opt.answers, 'utf8')); } catch (e) { throw rej('answers_unreadable', opt.answers, 1); }
         if (!isObj(ans)) throw rej('answers_unreadable', opt.answers, 1);
       }
-      const text = buildInit(ans, opt.root, { repo: opt.repo !== undefined ? opt.repo : path.basename(process.cwd()), taken: opt.taken });
+      const text = buildInit(ans, opt.root, { repo: opt.repo !== undefined ? opt.repo : path.basename(process.cwd()), taken: opt.taken, acceptAll: opt.accept });
       // the result must pass the validator before it leaves this command
       const tmp = path.join(require('os').tmpdir(), 'agency-init-' + process.pid + '.yml');
       fs.writeFileSync(tmp, text, { mode: 0o600 });
@@ -732,6 +863,12 @@ function main(argv) {
       if (opt.files.length !== 1) return usage();
       return cmdApply(opt.files[0], opt.target || path.join(process.cwd(), '.agency', 'project.yml'), opt.root);
     }
+    if (cmd === 'add' || cmd === 'remove') {
+      if (opt.files.length !== 1 || opt.files[0] !== 'design.penpot') return usage();
+      const tgt = opt.target || path.join(process.cwd(), '.agency', 'project.yml');
+      if (cmd === 'remove') return cmdRemove(tgt, opt.root);
+      return cmdAdd(tgt, opt.root, Object.assign({}, mo || {}, { baseUrl: opt.baseUrl })).catch((e) => asyncFail(e, tgt));
+    }
     return usage();
   } catch (e) {
     if (e instanceof Reject) { console.log(e.code + ' ' + e.file + ':' + e.line); return 1; }
@@ -743,5 +880,14 @@ function main(argv) {
   }
 }
 
-module.exports = { parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply };
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
+module.exports = { validPathCode, recommendDesign, parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply };
+// add is async: failures print the same lines as the sync path and fail closed
+function asyncFail(e, tgt) {
+  if (e instanceof Reject) { console.log(e.code + ' ' + e.file + ':' + e.line); return 1; }
+  console.log('ERR policy');
+  return 4;
+}
+if (require.main === module) {
+  const rc = main(process.argv.slice(2));
+  if (rc && typeof rc.then === 'function') rc.then((c) => { process.exitCode = c; }); else process.exitCode = rc;
+}

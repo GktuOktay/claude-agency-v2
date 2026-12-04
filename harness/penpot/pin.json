@@ -1,0 +1,36 @@
+{
+  "version": "2.17.2",
+  "compose": {
+    "url": "https://raw.githubusercontent.com/penpot/penpot/2.17.2/docker/images/docker-compose.yaml",
+    "sha256": "79330b4445d6c6dba6918d222d342a365710ba90b6bb8a8eae3d333155b0cf5e"
+  },
+  "min_compose_version": "2.24.4",
+  "images": {
+    "penpot-frontend": "penpotapp/frontend:2.17.2@sha256:94fa2864d8fc0cd62245af95c03cca89306a7fd23c206a98a3e9dc9a376ea27e",
+    "penpot-backend": "penpotapp/backend:2.17.2@sha256:770b55f6e51bfcee49152b30858ca6a47143256de8d43953a50b952b5c60bb55",
+    "penpot-exporter": "penpotapp/exporter:2.17.2@sha256:72a8061e88069b9baf0767bc11fbf3310d2527bb5964ca084cf8c844d84306c8",
+    "penpot-mcp": "penpotapp/mcp:2.17.2@sha256:84f3f07ead11745ad95c2c1db90d33d00c550cff76844791ca4389d307f1be37",
+    "penpot-postgres": "postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd",
+    "penpot-valkey": "valkey/valkey:8.1@sha256:5032c4dd7abe08d6fd9382054608183e2bf1f7e3895ef619b8784698454325f7",
+    "penpot-mailcatch": "sj26/mailcatcher:v0.11.0@sha256:572048324658d2198e0a96785cca4f0260f2c4cadb2cb057bd837b9ee0c60533"
+  },
+  "identity": {
+    "method": "GET",
+    "path": "/api/rpc/command/get-profile",
+    "headers": { "Accept": "application/json" },
+    "status": 200,
+    "marker": { "id": "00000000-0000-0000-0000-000000000000", "fullname": "Anonymous User" },
+    "note": "Unauthenticated body is the anonymous profile. Home page / also returns 200 text/html with title 'Penpot | Full-stack design'. No version field exposed on this endpoint."
+  },
+  "auth": {
+    "header": "Authorization: Token <token>",
+    "header_basis": "Penpot access-token docs; not verified against a real token in W-1 (none was available to the probe)",
+    "profile_call": "/api/rpc/command/get-profile",
+    "warning": "An unrecognised token on get-profile returns 200 with the anonymous profile, not 401. Token validation must treat the zero UUID id as token_invalid, or use get-teams (401 observed)."
+  },
+  "existing_install": {
+    "dir": "~/Desktop/Projects/penpot",
+    "compose_files": ["docker-compose.yaml", "docker-compose.export.yaml"],
+    "note": "File set read from the running containers' compose labels. Default set (docker-compose.yaml + docker-compose.override.yaml) fails: service penpot-frontend depends on undefined service penpot-exporter."
+  }
+}
