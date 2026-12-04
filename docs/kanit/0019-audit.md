@@ -20,3 +20,13 @@ Verdict: FIX REQUIRED — one blocker, evidence only (PB-1). No security escalat
 | 6 | Info | local main ref | stale vs origin/main | noise |
 
 Next round: re-check PB-1 only; a docs-only commit does not void other gates.
+
+## Round 2 — head 0472ca63dd3ae991ee693a5d68a5f673e848f076   Verdict: CLEAN
+Scope: re-check of finding 1 (PB-1) only; diff f14a292..0472ca6 = docs/kanit/0019-audit.md, docs/kanit/0019-pb1.md (docs only, other gates not voided).
+Evidence: docs/kanit/0019-pb1.md (CEO-run `shasum -a 256`, after W-1..W-7) vs docs/kanit/0019-probes.md:10-12 (before) — all 3 prefixes/suffixes match. Auditor re-hash not possible (permission denied outside repo); CEO run accepted as the requested evidence. Repo scan: no code path stops/downs/kills the penpot install (penpot-setup.js:165 'up' only; visual-check.sh:24 kills its own container). Detect on host: `installed-not-running` (round 1 observation).
+| # | Severity | File:line | Finding | Triage | Reason | Action |
+|---|---|---|---|---|---|---|
+| 1 | High (evidence) | docs/kanit/0019-pb1.md:1-3 | PB-1 install files unchanged after all work | closed | hashes match before-run prefixes; no repo stop path | none |
+| 1a | Low | docs/kanit/0019-probes.md:14 | 2026-12-04T19:02Z stop cause not stated (backend exit 143 unexplained) | defer | not caused by 0019 code (scan); files unchanged; matches documented frontend OOM loop | CEO: if wanted, raise install mem_limit outside 0019 |
+Scorecard: rounds 2; findings real 1 (closed), deferred 1, noise 0; regression none; escaped defects none.
+Resource notes: prefix-only "before" hashes in probes; future probes should record full sha256.
