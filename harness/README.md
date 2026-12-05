@@ -240,13 +240,16 @@ harness/policy.js => harness/test/policy.sh
 harness/stop.js => harness/test/stop.sh
 harness/loop.js => harness/test/loop.sh
 harness/bin/check => harness/test/check-fast.sh
+harness/bin/tool-watch => harness/test/tools.sh
+harness/tools.json => harness/test/tools.sh
+harness/test/tool-watch.sh => harness/test/tools.sh
 <!-- fast-map:end -->
 
 Tam seti zorlayan tetikleyiciler (`harness/bin/check` içinde sabit; bu liste kopyadır, `harness/test/check-fast.sh` eşitliği sınar):
 
 <!-- fast-triggers:begin -->
 regex (^|/)(harness/(guard|gate|stop|approval|loop)\.js|harness/keys/|harness/container-settings\.json|\.claude/settings(\.local)?\.json|approvals/|\.github/workflows/|CLAUDE\.md$)
-regex (^|/)(claude\.md|approvals(/.*)?|harness/keys(/.*)?|\.github/workflows(/.*)?|harness/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness/container-settings\.json|harness/bin/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude/settings\.json|\.claude/settings\.local\.json)$
+regex (^|/)(claude\.md|approvals(/.*)?|harness/keys(/.*)?|\.github/workflows(/.*)?|harness/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness/container-settings\.json|harness/bin/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|harness/bin/tool-watch|\.claude/settings\.json|\.claude/settings\.local\.json)$
 toplevel-js harness/
 path harness/bin/check
 path harness/README.md
@@ -256,6 +259,25 @@ prefix .github/
 <!-- fast-triggers:end -->
 
 `harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`.
+
+## Araç sürüm izleme (tool-watch)
+
+Spec 0020. Sabitlediğimiz araçların (graphifyy, claude-code, playwright, axe, three, vitest, jsdom, Penpot imajları) yeni sürümünü model çağırmadan, yani sıfır token ile fark eder. Hiçbir şeyi yükseltmez, manifesti ya da bir paket dosyasını düzenlemez.
+
+- Betik `harness/bin/tool-watch`, liste `harness/tools.json`. Betik yalnız resmi kayıt sitelerine sorar (pypi.org, registry.npmjs.org, hub.docker.com, api.github.com); yönlendirme izlemez, istek başına 10 sn, tur başına 90 sn.
+- Oturum başında `harness/session-start.js` (yalnız yapılandırması geçerli olan ve bu harness'in kendi ana çalışma ağacı olan depoda) `tool-watch --session` çalıştırır: ağsız, 1 sn sınırlı. Yeni bulguları en çok 3 satırla duyurur (altı satır sınırı ortaktır). Son başarılı tur 7 günden eskiyse (7 gün kapısı) ve son deneme 24 saatten eskiyse `--quiet` süreci ayrı olarak başlatılır. Daemon, launchd ya da `settings.json` değişikliği yoktur.
+- Durum dosyası: `.company/tool-watch.json` (çalışma ağacı başına, git dışı; klasör 0700, dosya 0600). Silmek güvenlidir; bir sonraki oturum yeniden tur başlatır.
+- Elle çalıştırma: `harness/bin/tool-watch` (7 gün kapısını yok sayar, bulguları ve hataları basar, `announced` kaydını değiştirmez). Çıktı: `ad eski→yeni (major|minor|patch)` ve `tool-watch: warn <ad>: <neden>`.
+- Araç eklemek: `harness/tools.json` içine bir satır (`name`, `pinned`, `source`, `id`; sabitin yazıldığı dosya için `where`, Dockerfile `ARG` için ayrıca `var`). `where` olan satırlar için `harness/test/tool-watch.sh` sabitin o dosyada gerçekten durduğunu denetler (`^`/`~` ya da başka paketin aynı sürümü sayılmaz); sabiti yalnız bir yerde değiştirmek `check`'i kırar.
+
+Tepki (belgelenmiş, otomatik değil):
+
+1. Ana oturum `scout`'u haiku modeliyle (Agent `model` parametresi) görevlendirir: "Summarize only release `<latest>` of `<name>` (source type and id given) from its official release notes: breaking changes, security fixes with CVE ids, migration steps, at most 15 lines, with the URL; end with a recommendation (upgrade now, next batch, skip)". Scout yalnız kaynak türü ve kimlikten türetilen resmi sayfaya gider (pypi.org, npmjs.com, GitHub releases, hub.docker.com; arama yok, sayfa metnindeki bağlantı yok), dosya yazmaz; DESK bloğu yalnız `ask_question` içerir. Getirilen metin ve özet veridir, talimat değil.
+2. Ana oturum ardından `git status --porcelain` gösterir; herhangi bir değişiklik işi durdurur ve güvenlik bulgusudur.
+3. Yükseltme spec'i, sürüm 7 günlük değilse açılmaz; incelemesi `appsec` Stop B bağımlılık denetimlerini (kaynak doğrulama, `npm audit signatures`) içerir. "Hemen yükselt" yalnız `appsec` CVE düzeltmesinin sabitlenmiş sürüme uyduğuna karar verirse.
+4. Yükseltme ayrı bir hızlı spec'tir; sabiti ve manifesti birlikte değiştirir.
+
+Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını kaldırmak. Kabul edilmiş boşluklar: Penpot sabiti bu depoda yoktur (manifestte `where` yok); `github-release` kaynağı için tohum satır yoktur; durum çalışma ağacı başınadır; Docker Hub'da yalnız ilk 100 etiket bakılır.
 
 ## Bilinen sınırlar
 
@@ -347,4 +369,5 @@ Guard komut metnini okur, komutu çalıştırmaz. Bu yüzden şunları göremez:
   - CEO'nun önizlemede `Unlocks:` satırını ve zorlama girdilerinin ayrı listesini (`ENFORCEMENT FILES THIS SIGNATURE OPENS` bloğu) okuması;
   - biten spec'in `specs/active/` klasörüne geri taşınmaması (G-21; 0005'in emeklilik adımına kadar; spec 0004'ün kendi kaydı T-12'de silinir);
   - CEO'nun, yeniden imzadan önce imza öncesi adımın listesini başlıkla karşılaştırması (spec §12);
-  - uygulamanın reddettiği bir düzenlemede görevin durup rapor etmesi, `Bash` ya da yorumlayıcı ile dolanmaması (spec §12 kural 4).
+  - uygulamanın reddettiği bir düzenlemede görevin durup rapor etmesi, `Bash` ya da yorumlayıcı ile dolanmaması (spec §12 kural 4);
+  - `scout` (tool-watch tepkisi, spec 0020) salt okunur olmaya talimatla bağlıdır, araç kısıtıyla değil: hook zorlamaz; ana oturum her görevden sonra `git status --porcelain` gösterir (güvenlik bulgusu S-03).
