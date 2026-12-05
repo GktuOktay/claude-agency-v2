@@ -271,7 +271,7 @@ Ana makinedeki hook'lar kazayı ve dürüst hatayı durdurur; kararlı bir ajan�
 
 | No | Boşluk | Bugünkü önlem |
 |---|---|---|
-| G-1 | Hook'lar çalışma ağacından yüklenir. `gate.js`, `guard.js`, `policy.js` ya da `stop.js` üzerindeki bir değişiklik bir sonraki çağrıda etkili olur; bağlı bir çalışma ağacı (worktree) kendi kopyasını çalıştırır. | 2. satır algıladığı düzenlemede sorar; imzalı spec'in `Unlocks:` satırı dosyayı tam yoluyla adlandırıyorsa sormaz: o düzenleme geçer ve arada insan olmadan bir sonraki çağrıda etkili olur. İnceleyen birim 2. satır farklarına bakar. Ana oturum her zorlama dosyası farkını commit öncesinde CEO'ya gösterir (yalnız talimat); fark, düzenleme çoktan yürürlükteyken gösterilir, yani çalışanı değil commit edileni sınırlar. Her görev sonunda AC-18'in iki git komutu, adı geçen zorlama dosyalarının görev commit'leri dışında değişmediğini denetler. |
+| G-1 | Hook'lar çalışma ağacından yüklenir. `gate.js`, `guard.js`, `policy.js` ya da `stop.js` üzerindeki bir değişiklik bir sonraki çağrıda etkili olur; bağlı bir çalışma ağacı (worktree) kendi kopyasını çalıştırır. | 2. satır algıladığı düzenlemede sorar; imzalı spec'in `Unlocks:` satırı dosyayı tam yoluyla adlandırıyorsa sormaz: o düzenleme geçer ve arada insan olmadan bir sonraki çağrıda etkili olur. İnceleyen birim 2. satır farklarına bakar. Zorlama dosyası farkı commit öncesinde CEO'ya ayrıca gösterilmez (spec 0024; gösterim düzenleme yürürlüğe girdikten sonra olurdu): fark lane 3 `appsec` incelemesinden ve `main` birleştirme koşullarından (`CLAUDE.md` kural 4) geçer. Her görev sonunda AC-18'in iki git komutu, adı geçen zorlama dosyalarının görev commit'leri dışında değişmediğini denetler. |
 | G-2 | Sözdizimi hatalı ya da diskte bulunmayan bir hook giriş dosyası 1 koduyla çıkar; uygulama bunu engel saymaz. | Kapı ve guard komutlarında `\|\| exit 2` eki (ana makinede T-1'de gözlendi; konteynerdeki Claude Code sürümünde gözlenmedi). `stop`, `loop` ve `notify` bilerek sarılmaz. Ayar satırını silmek 2. satır düzenlemesidir. |
 | G-3 | Satır içi yorumlayıcı yazmaları tanınmaz: `node -e`, `python -c`, `perl -e`, `ruby -e`, iç yönlendirmeli `awk`, `osascript`, geçici dizinden çalıştırılan betikler, `bash -c "<yazan komut>"`. | Yok. |
 | G-4 | İmza ve anahtar erişimi şu yollarla görülmez: bir yorumlayıcı, `appr*.sh` kalıbı, imza betiğinin kopyası ya da sembolik bağı. `approval.js sign` komutu `--expect` olmadan önizlemeye bağlı değildir. | Yok. |
@@ -322,7 +322,7 @@ Ana makinedeki hook'lar kazayı ve dürüst hatayı durdurur; kararlı bir ajan�
 - Kabul edilen artık risk (CB-12, S-02): yalnız-terminal kapısı (`/dev/tty`, çıkış 3), komutu sahte terminal altında (`script`, Python `pty`) ya da Bash deny kalıplarının eşleşmediği bir ön ekle çalıştıran bir ajanca aşılabilir. S-04: CB-7 adım 1 kimlik denetimi, geri döngü adresindeki sunucunun gerçek Penpot olduğunu kanıtlayamaz; başka bir yerel kullanıcı 127.0.0.1:9001 portunu önce bağlayabilir.
 - Artık risk (N-1, N-2): `$PENPOT_HOME` reddedilen yolların dışındaysa ya da compose adı `docker-compose*.yaml` değilse (`compose.yaml`, `.yml`) deny kalıpları kapsamaz; büyük-küçük harf varyantları ve simgesel bağlantılı yollar büyük-küçük harfe duyarsız APFS'te kalıpla eşleşmeyebilir (motor davranışı doğrulanmadı).
 - Deny sınaması (`harness/test/penpot.sh`) kalıp düzeyindedir: Claude Code'un belgelenmiş yol kurallarını (`~/` ev dizini, `//` kök, `**`) taklit eder; Claude Code izin motorunu çalıştırmaz.
-- Ayar girdilerini CEO uygular: ajan `.claude/settings.json` dosyasına yazamaz. Delta 2 girdileri, jq tabanlı ve tekrar çalıştırılabilir bir betikle (CEO'nun kendi terminalinde) eklenir: `sh <betik> .claude/settings.json`.
+- Ayar girdilerini yalnız CEO uygular; ajan `.claude/settings.json` dosyasına hiçbir zaman yazmaz (kendi izin yapılandırmasını değiştiremez). Ayar yaması kuralı: `.claude/rules/routing.md`, "Settings patch" satırı (spec 0024).
 
 ### G-8 ayrıntısı
 
@@ -345,7 +345,6 @@ Guard komut metnini okur, komutu çalıştırmaz. Bu yüzden şunları göremez:
 - Yalnız talimatla korunanlar (hook yoktur):
   - birimin kendi kılavuzuna uyması;
   - CEO'nun önizlemede `Unlocks:` satırını ve zorlama girdilerinin ayrı listesini (`ENFORCEMENT FILES THIS SIGNATURE OPENS` bloğu) okuması;
-  - ana oturumun her zorlama dosyası farkını commit öncesinde CEO'ya göstermesi (`docs/KARARLAR.md`, 2026-11-22; fark, düzenleme yürürlüğe girdikten sonra gösterilir, G-1);
   - biten spec'in `specs/active/` klasörüne geri taşınmaması (G-21; 0005'in emeklilik adımına kadar; spec 0004'ün kendi kaydı T-12'de silinir);
   - CEO'nun, yeniden imzadan önce imza öncesi adımın listesini başlıkla karşılaştırması (spec §12);
   - uygulamanın reddettiği bir düzenlemede görevin durup rapor etmesi, `Bash` ya da yorumlayıcı ile dolanmaması (spec §12 kural 4).

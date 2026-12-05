@@ -57,7 +57,7 @@ Read, Grep, Glob, Write, Edit (only `plans/`, `STATE.md`, `docs/`), Bash: `gh is
 - Invalid signature, a large critical-path slip → stop and tell the CEO.
 - The same CI error 3 times → stop, ask for a root-cause analysis.
 - A merge conflict you cannot resolve → stop.
-- Security finding → stop, escalate to the CEO.
+- Security finding after signature of severity HIGH or above, a MEDIUM still open after gate round 2, a secret leak or a data-loss risk → stop, escalate to the CEO. Fixes for LOW/MEDIUM/INFO are folded into `docs/kanit/<NNNN>-folds.md`; only LOW/INFO may remain open as residual risk.
 - Any operation bound for `main` → CEO approval.
 
 ## Examples

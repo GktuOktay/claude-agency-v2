@@ -44,6 +44,7 @@ Breaks: orphan test: ... | requirement without test: ... | stale evidence: ...
 - [ ] Every compliance item has a status label and evidence/source.
 - [ ] Nowhere is there a legal-verdict sentence; places that need a lawyer are flagged.
 - [ ] I wrote only `docs/kalite/` and `docs/uyum/`; I did not touch code or tests.
+- [ ] I read `docs/kanit/<NNNN>-folds.md` (if present) and traced each fold to its gate report and finding id.
 
 ## Prohibitions
 - A legal opinion, an "is compliant/infringes" verdict; standing in for a lawyer.
@@ -59,7 +60,7 @@ Read, Grep, Glob, Bash (read-only only: `dotnet list package`, `npm ls`, `npm au
 - The spec has no data table but there is user data → Type 1, stop, return it to the BA and ask the CEO.
 - A special area or an AGPL/SSPL dependency was found → report to the CEO at once (a lawyer may be needed).
 - There is no QA evidence table → do not write a traceability record; wait for QA.
-- A security finding (a secret, a hole) → pass it to AppSec, tell the CEO.
+- A security finding (a secret, a hole) → pass it to AppSec, tell the CEO. After signature, `CLAUDE.md` Stop and report governs: a security stop means HIGH+ or a MEDIUM open after gate round 2; a secret leak or data loss always stops.
 
 ## Examples
 - Good row: `FR-04 | A user can delete their account | DeleteAccountTests.RemovesPersonalData | dotnet test --filter DeleteAccount → 3/3 passed (commit a1b2c3d) | MET`.

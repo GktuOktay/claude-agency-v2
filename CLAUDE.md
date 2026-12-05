@@ -25,9 +25,10 @@ Pipeline weight matches job risk (`.claude/rules/routing.md`): lane 0 (chat/triv
 - **Type 2:** invisible implementation detail → decide, do not ask; write `Ruling: <decision> — <why> — <cost if wrong>`.
 - **Type 3:** visible but small and cheap to undo → decide, do not ask; list under "Assumptions".
 - Rulings and Assumptions are shown together in the end-of-job report. After signature they go to `docs/kanit/<NNNN>-teslim.md`, never into the signed spec.
+- **Folds after signature:** severity is CRITICAL, HIGH, MEDIUM, LOW or INFO (HIGH+ = HIGH or CRITICAL); if units rate a finding differently, the higher rating wins. A LOW, MEDIUM or INFO finding, a tightened criterion or an added test case never edits the signed spec: `business-analyst` or the gate unit that raised it (never the engineer) adds it to `docs/kanit/<NNNN>-folds.md` as `Fold: <finding id> — <gate report path> — <what tightens> — <AC or section>`. Folds only add; on conflict the signed spec wins; a folds file on `main` before its delivery merges is void and an audit finding. QA, `appsec`, `internal-auditor` and `quality-office` read it as binding. A change that grows `Unlocks:` or the work-packet files, changes the lane, removes or loosens a criterion, or answers a HIGH+ finding by changing scope changes the signed spec (rule 1: delta plan and re-sign).
 
 ## Stop and report
-3 failed attempts · quota exhausted · spec gap · security finding · action outside the envelope. Update `STATE.md` before stopping.
+3 failed attempts · quota exhausted · spec gap · security finding (after signature: HIGH+ or a MEDIUM open after gate round 2) · secret leak · data-loss risk · action outside the envelope. Update `STATE.md` before stopping.
 
 ## Language and stack
 - **Language:** talk to the CEO in Turkish. Everything a model reads (this file, agents, skills, rules, templates, eval sets) is written in English, as are code, identifiers and protocol fields (`Status:`, `Approved by / on:`). Human-facing documents (`docs/`, `README.md`, the intro page) stay Turkish. Chat mode: `.claude/rules/terse-mode.md`.
