@@ -34,9 +34,8 @@ function toolWatchLines(top, C, used) {
   try {
     const script = path.join(__dirname, 'bin', 'tool-watch');
     const manifest = path.join(__dirname, 'tools.json');
-    const DB = (m) => fs.appendFileSync('/private/tmp/claude-501/s/508906949750/scratchpad/dbg.txt', 'EARLY ' + m + ' ' + ROOT + ' ' + top + '\n');
-    if (!fs.existsSync(script) || !fs.existsSync(manifest)) { DB('nofile'); return []; }
-    if (C.mainWorktree(top) !== C.mainWorktree(ROOT)) { DB('wt ' + C.mainWorktree(top) + ' ' + C.mainWorktree(ROOT)); return []; }
+    if (!fs.existsSync(script) || !fs.existsSync(manifest)) return [];
+    if (C.mainWorktree(top) !== C.mainWorktree(ROOT)) return [];
     let n = Math.min(3, MAX_LINES - used.length);
     while (n >= 2 && Buffer.byteLength(used.join('\n') + '\n') + n * (MAXLINE + 1) > MAX_BYTES) n--;
     if (n < 2) n = 0;
@@ -47,7 +46,6 @@ function toolWatchLines(top, C, used) {
       for (const k of ['TMPDIR', 'TOOL_WATCH_BASE', 'TOOL_WATCH_MANIFEST', 'TOOL_WATCH_STATE_DIR', 'TOOL_WATCH_TIMEOUT_MS', 'TOOL_WATCH_NOW']) if (typeof process.env[k] === 'string') env[k] = process.env[k];
     }
     const r = cp.spawnSync(process.execPath, [script, '--session', '--lines', String(n)], { shell: false, cwd: ROOT, timeout: 1000, killSignal: 'SIGKILL', encoding: 'utf8', env: env });
-    fs.appendFileSync('/private/tmp/claude-501/s/508906949750/scratchpad/dbg.txt', 'DBG ' + ROOT + ' ' + n + ' ' + (r && r.status) + ' ' + (r && r.error) + ' ' + (r && r.stdout) + '\n');
     if (!r || typeof r.stdout !== 'string') return [];
     const lineOk = (l) => l.length <= MAXLINE && (l === HEADER || G1.test(l) || G2.test(l) || G3.test(l));
     return r.stdout.split('\n').filter(lineOk).slice(0, n);
