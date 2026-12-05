@@ -38,7 +38,7 @@ Treating the graph as evidence · building at the project root · semantic extra
 `graphify` (`query`, `explain`, `path`, `affected`, `god-nodes`, `update`) via `Bash` on the host; `Read` for the report. Not in the container image (ENV-10): there, read `graph.json` read-only or ask the Chief of Staff for a query.
 
 ## Stop and escalate
-Stale or broken graph → use the source, ask for `update`. Quota overrun → ask the CEO. A secret file in the graph → security finding: stop and report.
+Stale or broken graph → use the source, ask for `update`. Quota overrun → ask the CEO. A secret file in the graph → security finding: stop and report. After signature, `CLAUDE.md` Stop and report governs: a security stop means HIGH+ or a MEDIUM open after gate round 2; a secret leak or data loss always stops.
 
 ## Examples
 - Good: "`affected "OrderService"` → 6 files; `ReportJob.cs` INFERRED, verified at `ReportJob.cs:41`; added to the plan."

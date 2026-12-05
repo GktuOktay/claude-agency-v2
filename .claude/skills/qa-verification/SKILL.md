@@ -39,6 +39,7 @@ UI gallery: state → path
 - [ ] For a bug, a failing test was written first.
 - [ ] Outputs were shown in the chat; no output file was put in the repo.
 - [ ] A quick green was not counted as evidence; the full profile was used.
+- [ ] I read `docs/kanit/<NNNN>-folds.md` (if present) as binding, tested each fold, and reported as a finding any fold that removes or loosens a criterion, changes the lane, grows `Unlocks:` or the work-packet files, lacks its gate report path and finding id, or was written by the engineer.
 
 ## Prohibitions
 - Writing production code or making a fix.
