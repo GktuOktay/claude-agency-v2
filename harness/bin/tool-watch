@@ -214,7 +214,6 @@ function prepDir() {
     else if (st.isSymbolicLink() || !st.isDirectory()) return false;
     const st2 = fs.lstatSync(STATE_DIR);
     if (st2.isSymbolicLink() || !st2.isDirectory()) return false;
-    try { fs.chmodSync(STATE_DIR, 0o700); } catch { /* ignore */ }
     fs.accessSync(STATE_DIR, fs.constants.W_OK);
     for (const f of [STATE_FILE, LOCK_FILE]) { const s = lst(f); if (s && s.isSymbolicLink()) return false; }
     return true;
@@ -243,7 +242,7 @@ function takeLock() {
 const nowRealMs = () => Date.now(); // lock age is wall clock, never the test clock
 function dropLock() { try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ } }
 
-function validIso(s) { return typeof s === "string" && ISO_RE.test(s) && iso(Date.parse(s)) === s; }
+function validIso(s) { try { return typeof s === "string" && ISO_RE.test(s) && iso(Date.parse(s)) === s; } catch { return false; } }
 // returns a validated state (names not in the manifest dropped) or null (no state)
 function readState(names) {
   let raw;
@@ -450,6 +449,7 @@ async function main() {
   process.stderr.write("usage: tool-watch [--quiet | --session --lines <0|2|3>]\n");
   return 0;
 }
+if (require.main !== module) module.exports = { SEAM, G1, G2, G3, HEADER, BUSY, loadManifest, cmpClass }; // read by harness/test/tool-watch.sh
 if (require.main === module) {
   main().then((c) => process.exit(c), () => process.exit(0));
   process.on("uncaughtException", () => process.exit(0));

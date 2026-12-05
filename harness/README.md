@@ -240,13 +240,16 @@ harness/policy.js => harness/test/policy.sh
 harness/stop.js => harness/test/stop.sh
 harness/loop.js => harness/test/loop.sh
 harness/bin/check => harness/test/check-fast.sh
+harness/bin/tool-watch => harness/test/tools.sh
+harness/tools.json => harness/test/tools.sh
+harness/test/tool-watch.sh => harness/test/tools.sh
 <!-- fast-map:end -->
 
 Tam seti zorlayan tetikleyiciler (`harness/bin/check` içinde sabit; bu liste kopyadır, `harness/test/check-fast.sh` eşitliği sınar):
 
 <!-- fast-triggers:begin -->
 regex (^|/)(harness/(guard|gate|stop|approval|loop)\.js|harness/keys/|harness/container-settings\.json|\.claude/settings(\.local)?\.json|approvals/|\.github/workflows/|CLAUDE\.md$)
-regex (^|/)(claude\.md|approvals(/.*)?|harness/keys(/.*)?|\.github/workflows(/.*)?|harness/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness/container-settings\.json|harness/bin/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude/settings\.json|\.claude/settings\.local\.json)$
+regex (^|/)(claude\.md|approvals(/.*)?|harness/keys(/.*)?|\.github/workflows(/.*)?|harness/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness/container-settings\.json|harness/bin/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|harness/bin/tool-watch|\.claude/settings\.json|\.claude/settings\.local\.json)$
 toplevel-js harness/
 path harness/bin/check
 path harness/README.md
