@@ -23,7 +23,7 @@ const ASK_MODES = Object.freeze(["default", "plan", "acceptEdits"]);
 // full case fold (`foldCase`). policy.sh asserts the two sources are equal.
 const ENFORCEMENT = /(^|\/)(harness\/(guard|gate|stop|approval|loop)\.js|harness\/keys\/|harness\/container-settings\.json|\.claude\/settings(\.local)?\.json|approvals\/|\.github\/workflows\/|CLAUDE\.md$)/i;
 // Row 2 members that hold anywhere on disk, tested on the case-folded (`foldCase`) absolute POSIX path.
-const ANYWHERE = /(^|\/)(claude\.md|approvals(\/.*)?|harness\/keys(\/.*)?|\.github\/workflows(\/.*)?|harness\/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness\/container-settings\.json|harness\/bin\/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|\.claude\/settings\.json|\.claude\/settings\.local\.json)$/;
+const ANYWHERE = /(^|\/)(claude\.md|approvals(\/.*)?|harness\/keys(\/.*)?|\.github\/workflows(\/.*)?|harness\/(approval|gate|guard|loop|notify|policy|stop|session-start|desk-hook|desk-floor|agency-floor)\.js|harness\/container-settings\.json|harness\/bin\/(approve|ceo-keygen|company-run|install-project|install-global)\.sh|harness\/bin\/tool-watch|\.claude\/settings\.json|\.claude\/settings\.local\.json)$/;
 const CFG_TREES = new Set(["agents", "skills", "rules", "commands", "hooks", "plugins"]);
 
 const LABELS = { 1: "hard-deny", 2: "enforcement", 4: "product-config", 5: "free", 6: "code", 7: "outside" };
