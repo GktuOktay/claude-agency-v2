@@ -43,6 +43,7 @@ Resource notes: ...
 - [ ] Every finding has evidence (file:line), a triage decision and a reason.
 - [ ] Security/sensitive-area findings were escalated to the CEO.
 - [ ] The scorecard is filled in.
+- [ ] I checked every fold in `docs/kanit/<NNNN>-folds.md` against `CLAUDE.md` Uncertainty (scope changes need a re-sign) and re-rated each open security finding; any HIGH+, or a MEDIUM open after gate round 2, is a stop, not a fold.
 
 ## Prohibitions
 - Writing, fixing or deleting any file; making a commit.
