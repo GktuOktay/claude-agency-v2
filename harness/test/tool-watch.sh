@@ -547,6 +547,14 @@ const p95 = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.mi
     const ctx = { root: REPO, mainRoot: REPO, mode: "host", cfgDirs: [], home: null, platform: process.platform };
     t("CB-12 policy classifies harness/bin/tool-watch as enforcement (row 2)", 2, policy.classify(path.join(REPO, "harness/bin/tool-watch"), ctx).row);
     t("CB-12 harness/tools.json stays an ordinary path (not enforcement)", true, policy.classify(path.join(REPO, "harness/tools.json"), ctx).row !== 2);
+    const rd = fs.readFileSync(path.join(HARNESS, "README.md"), "utf8");
+    const sec = rd.includes("## Araç sürüm izleme (tool-watch)") ? rd.split("## Araç sürüm izleme (tool-watch)")[1].split(/\n## /)[0] : "";
+    t("CB-11 README has the section 'Araç sürüm izleme (tool-watch)'", true, sec.length > 0);
+    for (const [label, rx] of [["no tokens, 7-day gate", /7 gün/], ["state file", /\.company\/tool-watch\.json/], ["manual run", /harness\/bin\/tool-watch/], ["how to add a tool (where, var)", /`where`[\s\S]*`var`/],
+      ["scout brief on haiku", /scout[\s\S]*haiku/], ["scout brief wording", /Summarize only release/], ["official URL only", /pypi\.org[\s\S]*npmjs\.com[\s\S]*hub\.docker\.com/], ["no files written", /dosya yazmaz/],
+      ["ask_question", /ask_question/], ["data, never instruction", /veridir, talimat değil/], ["appsec", /appsec/], ["7-day rule before an upgrade spec", /7 günlük değilse/], ["git status --porcelain", /git status --porcelain/], ["separate spec", /ayrı (bir )?(hızlı )?spec/]])
+      t("CB-11 README section mentions " + label, true, rx.test(sec));
+    t("CB-11 README known-gaps table has the scout read-only-by-instruction line", true, /scout[^\n]*salt okunur[^\n]*talimatla/.test(rd.split("## Bilinen boşluklar")[1] || ""));
     const lenv = Object.assign({}, process.env); delete lenv.COMPANY_LINT_ROOT;
     const lint = spawnSync(process.execPath, [path.join(HARNESS, "bin", "lint.js")], { env: lenv, encoding: "utf8" });
     t("PB-1 lint.js green", 0, lint.status);
