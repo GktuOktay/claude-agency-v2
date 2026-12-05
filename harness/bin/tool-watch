@@ -1,0 +1,456 @@
+#!/usr/bin/env node
+// harness/bin/tool-watch (spec 0020): notice new releases of the tools we pin. Zero model calls, zero dependencies.
+//   tool-watch                    manual run: always fetches, prints one line per outdated tool and per failed lookup
+//   tool-watch --quiet            same lookup and state write, no output
+//   tool-watch --session --lines n   session start (n = 0, 2 or 3): no network; announces new findings, starts --quiet detached when due
+// It never upgrades, never edits the manifest and never calls a package manager. Script and manifest live in this directory.
+"use strict";
+const https = require("https");
+const http = require("http"); // loopback test seam only (COMPANY_TEST_MODE=1 and a 127.0.0.1 base)
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+const child_process = require("child_process");
+
+// grammar:begin (copied literally into harness/session-start.js; harness/test/tool-watch.sh asserts identical text)
+const G1 = /^[A-Za-z0-9@/._-]{1,64}(,[A-Za-z0-9@/._-]{1,64}){0,7} [0-9]{1,9}(\.[0-9]{1,9}){1,3}→[0-9]{1,9}(\.[0-9]{1,9}){1,3} \((major|minor|patch)\)$/;
+const G2 = /^tool-watch: warn [A-Za-z0-9@/._-]{1,64}: (network|timeout|http [0-9]{3}|malformed|too large|unparseable version|no stable tag)$/;
+const G3 = /^tool-watch: \+[0-9]{1,3} more; run harness\/bin\/tool-watch$/;
+const HEADER = "tool-watch: newer releases of pinned tools. Never upgrade; brief scout (haiku) on that release's changelog, appsec if security fixes; see harness/README.md.";
+const BUSY = "tool-watch: busy";
+const MAXLINE = 256;
+// grammar:end
+
+delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+
+const V_RE = /^[0-9]{1,9}(\.[0-9]{1,9}){1,3}$/;
+const N_RE = /^[A-Za-z0-9@/._-]{1,64}$/;
+const ISO_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/;
+const REASON_RE = /^(network|timeout|http [0-9]{3}|malformed|too large|unparseable version|no stable tag)$/;
+const SOURCES = ["pypi", "npm", "docker-hub", "github-release"];
+const ID_RE = {
+  pypi: /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+  npm: /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/,
+  "docker-hub": /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/,
+  "github-release": /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9._-]+$/,
+};
+const MAX_BODY = 2 * 1024 * 1024;
+const MAX_FILE = 256 * 1024;
+const DAY = 86400000;
+
+const SELF = (() => { try { return fs.realpathSync(__filename); } catch { return path.resolve(__filename); } })();
+const HARNESS = path.dirname(path.dirname(SELF));
+const ROOT = path.dirname(HARNESS);
+const TEST = process.env.COMPANY_TEST_MODE === "1";
+
+// ---- test seam (COMPANY_TEST_MODE=1 only; a failed check ignores that variable) ------------------------------------------------
+function realUnder(p, base) {
+  try {
+    if (typeof p !== "string" || !path.isAbsolute(p) || p.includes("\0")) return null;
+    let cur = path.resolve(p); const rest = [];
+    for (;;) {
+      try { cur = fs.realpathSync(cur); break; }
+      catch (e) { if (e.code !== "ENOENT") return null; rest.unshift(path.basename(cur)); const up = path.dirname(cur); if (up === cur) return null; cur = up; }
+    }
+    const full = path.join(cur, ...rest);
+    const b = fs.realpathSync(base);
+    return full === b || full.startsWith(b + path.sep) ? full : null;
+  } catch { return null; }
+}
+const SEAM = { base: null, manifest: null, stateDir: null, timeoutMs: null, now: null };
+if (TEST) {
+  const b = process.env.TOOL_WATCH_BASE;
+  if (typeof b === "string" && /^http:\/\/127\.0\.0\.1:[0-9]{2,5}$/.test(b)) SEAM.base = b;
+  let tmp = null; try { tmp = fs.realpathSync(os.tmpdir()); } catch { tmp = null; }
+  if (tmp) {
+    SEAM.manifest = realUnder(process.env.TOOL_WATCH_MANIFEST, tmp);
+    SEAM.stateDir = realUnder(process.env.TOOL_WATCH_STATE_DIR, tmp);
+  }
+  const t = process.env.TOOL_WATCH_TIMEOUT_MS;
+  if (typeof t === "string" && /^[0-9]{1,5}$/.test(t) && Number(t) >= 1 && Number(t) <= 60000) SEAM.timeoutMs = Number(t);
+  const n = process.env.TOOL_WATCH_NOW;
+  if (typeof n === "string" && ISO_RE.test(n) && !Number.isNaN(Date.parse(n))) SEAM.now = n;
+}
+const REQ_MS = SEAM.timeoutMs || 10000;
+const RUN_MS = REQ_MS * 9; // 90 s per run at the default 10 s per request
+const MANIFEST_FILE = SEAM.manifest || path.join(HARNESS, "tools.json");
+const STATE_DIR = SEAM.stateDir || path.join(ROOT, ".company");
+const STATE_FILE = path.join(STATE_DIR, "tool-watch.json");
+const LOCK_FILE = path.join(STATE_DIR, "tool-watch.lock");
+
+const nowMs = () => (SEAM.now ? Date.parse(SEAM.now) : Date.now());
+const iso = (ms) => new Date(ms).toISOString().replace(/\.[0-9]{3}Z$/, "Z");
+
+// ---- output (every printed line passes its grammar) ----------------------------------------------------------------------------
+function lineOk(l) { return typeof l === "string" && l.length <= MAXLINE && (G1.test(l) || G2.test(l) || G3.test(l) || l === HEADER || l === BUSY); }
+function emit(lines) {
+  const out = lines.filter(lineOk);
+  if (!out.length) return;
+  const buf = Buffer.from(out.join("\n") + "\n", "utf8");
+  let off = 0, spins = 0;
+  while (off < buf.length && spins < 1000) {
+    try { off += fs.writeSync(1, buf, off, buf.length - off); }
+    catch (e) { if (e.code === "EAGAIN") { spins++; continue; } return; }
+  }
+}
+
+// ---- manifest (CB-1) -----------------------------------------------------------------------------------------------------------
+const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+const hasKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
+function whereOk(w) {
+  if (typeof w !== "string" || w.length < 1 || w.length > 200 || w.includes("\0") || path.isAbsolute(w) || w.startsWith("/") || w.includes("\\")) return false;
+  const segs = w.split("/");
+  if (segs.some((s) => s === "" || s === "." || s === ".." || !/^[A-Za-z0-9._@-]+$/.test(s))) return false;
+  try { return !fs.lstatSync(path.join(ROOT, w)).isSymbolicLink(); }
+  catch (e) { return e.code === "ENOENT"; }
+}
+// returns { tools } or { bad: "<problem class>" }
+function loadManifest() {
+  let raw;
+  try {
+    const st = fs.statSync(MANIFEST_FILE);
+    if (!st.isFile() || st.size > MAX_FILE) return { bad: "unreadable" };
+    raw = fs.readFileSync(MANIFEST_FILE, "utf8");
+  } catch { return { bad: "unreadable" }; }
+  let j;
+  try { j = JSON.parse(raw); } catch { return { bad: "bad json" }; }
+  if (!isObj(j) || !hasKeys(j, ["tools"]) || !Array.isArray(j.tools)) return { bad: "shape" };
+  if (j.tools.length > 50) return { bad: "too many tools" };
+  const seen = new Set(); const tools = [];
+  for (const t of j.tools) {
+    if (!isObj(t) || !hasKeys(t, ["name", "pinned", "source", "id", "where", "var"])) return { bad: "tool shape" };
+    if (typeof t.name !== "string" || !N_RE.test(t.name) || t.name === "manifest" || seen.has(t.name)) return { bad: "name" };
+    if (typeof t.pinned !== "string" || !V_RE.test(t.pinned)) return { bad: "pinned" };
+    if (typeof t.source !== "string" || !SOURCES.includes(t.source)) return { bad: "source" };
+    if (typeof t.id !== "string" || !ID_RE[t.source].test(t.id) || (t.source === "npm" && t.id.length > 214) || t.id.split("/").some((s) => s === "." || s === "..")) return { bad: "id" };
+    if ("where" in t && !whereOk(t.where)) return { bad: "where" };
+    if ("var" in t && (typeof t.var !== "string" || !/^[A-Z][A-Z0-9_]{0,63}$/.test(t.var) || !("where" in t))) return { bad: "var" };
+    seen.add(t.name);
+    tools.push({ name: t.name, pinned: t.pinned, source: t.source, id: t.id });
+  }
+  return { tools };
+}
+
+// ---- version compare (CB-3) ----------------------------------------------------------------------------------------------------
+function cmpClass(pinned, latest) {
+  const a = pinned.split(".").map(Number), b = latest.split(".").map(Number);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (y > x) return i === 0 ? "major" : i === 1 ? "minor" : "patch";
+    if (y < x) return null;
+  }
+  return null;
+}
+const cmpNum = (p, q) => {
+  const a = p.split(".").map(Number), b = q.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; }
+  return 0;
+};
+
+// ---- registries (CB-2) ---------------------------------------------------------------------------------------------------------
+const seg = (s) => encodeURIComponent(s).replace(/%40/g, "@");
+function endpoint(t) {
+  switch (t.source) {
+    case "pypi": return { host: "pypi.org", p: "/pypi/" + seg(t.id) + "/json" };
+    case "npm": return { host: "registry.npmjs.org", p: "/-/package/" + t.id.split("/").map(seg).join("%2F") + "/dist-tags" };
+    case "docker-hub": return { host: "hub.docker.com", p: "/v2/repositories/" + t.id.split("/").map(seg).join("/") + "/tags?page_size=100&ordering=last_updated" };
+    default: return { host: "api.github.com", p: "/repos/" + t.id.split("/").map(seg).join("/") + "/releases/latest" };
+  }
+}
+// one GET; resolves { body } or { reason }
+function get(t, budgetMs) {
+  return new Promise((resolve) => {
+    const ep = endpoint(t);
+    let done = false, req = null, timer = null;
+    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); try { if (req) req.destroy(); } catch { /* ignore */ } resolve(r); };
+    timer = setTimeout(() => fin({ reason: "timeout" }), Math.max(1, Math.min(REQ_MS, budgetMs)));
+    const opts = { method: "GET", path: ep.p, agent: false, headers: { "User-Agent": "company-tool-watch/1", Accept: "application/json" } };
+    let mod = https;
+    if (SEAM.base) { const u = new URL(SEAM.base); mod = http; opts.hostname = u.hostname; opts.port = u.port; }
+    else { opts.hostname = ep.host; opts.port = 443; opts.rejectUnauthorized = true; }
+    try {
+      req = mod.request(opts, (res) => {
+        const code = res.statusCode || 0;
+        if (code < 200 || code > 299) { res.resume(); return fin({ reason: "http " + String(code).padStart(3, "0").slice(0, 3) }); }
+        const chunks = []; let n = 0;
+        res.on("data", (c) => { n += c.length; if (n > MAX_BODY) return fin({ reason: "too large" }); chunks.push(c); });
+        res.on("end", () => fin({ body: Buffer.concat(chunks).toString("utf8") }));
+        res.on("error", () => fin({ reason: "network" }));
+        res.on("aborted", () => fin({ reason: "network" }));
+      });
+      req.on("error", () => fin({ reason: "network" }));
+      req.end();
+    } catch { fin({ reason: "network" }); }
+  });
+}
+function latestOf(t, body) {
+  let j; try { j = JSON.parse(body); } catch { return { reason: "malformed" }; }
+  let v;
+  if (t.source === "pypi") { if (!isObj(j) || !isObj(j.info) || typeof j.info.version !== "string") return { reason: "malformed" }; v = j.info.version; }
+  else if (t.source === "npm") { if (!isObj(j) || typeof j.latest !== "string") return { reason: "malformed" }; v = j.latest; }
+  else if (t.source === "github-release") { if (!isObj(j) || typeof j.tag_name !== "string") return { reason: "malformed" }; v = j.tag_name.replace(/^v/, ""); }
+  else {
+    if (!isObj(j) || !Array.isArray(j.results)) return { reason: "malformed" };
+    let best = null;
+    for (const r of j.results) {
+      if (!isObj(r) || typeof r.name !== "string") return { reason: "malformed" };
+      if (/^[0-9]+\.[0-9]+\.[0-9]+$/.test(r.name) && V_RE.test(r.name) && (best === null || cmpNum(r.name, best) > 0)) best = r.name;
+    }
+    if (best === null) return { reason: "no stable tag" };
+    v = best;
+  }
+  return V_RE.test(v) ? { latest: v } : { reason: "unparseable version" };
+}
+
+// ---- state (CB-5) --------------------------------------------------------------------------------------------------------------
+const lst = (p) => { try { return fs.lstatSync(p); } catch (e) { if (e.code === "ENOENT") return null; throw e; } };
+// ok: directory exists (created 0700), not a symlink, writable. Anything else: false (refuse silently).
+function prepDir() {
+  try {
+    const st = lst(STATE_DIR);
+    if (st === null) fs.mkdirSync(STATE_DIR, { mode: 0o700 });
+    else if (st.isSymbolicLink() || !st.isDirectory()) return false;
+    const st2 = fs.lstatSync(STATE_DIR);
+    if (st2.isSymbolicLink() || !st2.isDirectory()) return false;
+    try { fs.chmodSync(STATE_DIR, 0o700); } catch { /* ignore */ }
+    fs.accessSync(STATE_DIR, fs.constants.W_OK);
+    for (const f of [STATE_FILE, LOCK_FILE]) { const s = lst(f); if (s && s.isSymbolicLink()) return false; }
+    return true;
+  } catch { return false; }
+}
+// "held": we hold it; "busy": younger than 5 minutes; null: refused or failed
+function takeLock() {
+  const tryOpen = () => {
+    const fd = fs.openSync(LOCK_FILE, "wx", 0o600);
+    try { fs.writeSync(fd, String(process.pid) + "\n"); } finally { fs.closeSync(fd); }
+  };
+  try { tryOpen(); return "held"; }
+  catch (e) {
+    if (e.code !== "EEXIST") return null;
+    try {
+      const st = fs.lstatSync(LOCK_FILE);
+      if (st.isSymbolicLink() || !st.isFile()) return null;
+      if (nowRealMs() - st.mtimeMs < 5 * 60000) return "busy";
+      const stale = LOCK_FILE + ".stale." + crypto.randomBytes(8).toString("hex");
+      fs.renameSync(LOCK_FILE, stale);
+      try { fs.unlinkSync(stale); } catch { /* ignore */ }
+      tryOpen(); return "held";
+    } catch { return null; }
+  }
+}
+const nowRealMs = () => Date.now(); // lock age is wall clock, never the test clock
+function dropLock() { try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ } }
+
+function validIso(s) { return typeof s === "string" && ISO_RE.test(s) && iso(Date.parse(s)) === s; }
+// returns a validated state (names not in the manifest dropped) or null (no state)
+function readState(names) {
+  let raw;
+  try {
+    const st = fs.lstatSync(STATE_FILE);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_FILE) return null;
+    raw = fs.readFileSync(STATE_FILE, "utf8");
+  } catch { return null; }
+  let j; try { j = JSON.parse(raw); } catch { return null; }
+  const known = new Set(names);
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  if (!isObj(j) || !hasKeys(j, ["v", "lastAttempt", "lastSuccess", "tools", "announced"])) return null;
+  if (j.v !== 1 || !validIso(j.lastAttempt) || ("lastSuccess" in j && !validIso(j.lastSuccess))) return null;
+  if (!isObj(j.tools) || !isObj(j.announced) || !hasKeys(j.announced, ["found", "warned"]) || !isObj(j.announced.found) || !isObj(j.announced.warned)) return null;
+  const out = { v: 1, lastAttempt: j.lastAttempt, tools: {}, announced: { found: {}, warned: {} } };
+  if ("lastSuccess" in j) out.lastSuccess = j.lastSuccess;
+  for (const k of Object.keys(j.tools)) {
+    const e = j.tools[k];
+    if (!known.has(k)) continue;
+    if (!isObj(e) || !hasKeys(e, ["latest", "reason"])) return null;
+    if ("latest" in e && (typeof e.latest !== "string" || !V_RE.test(e.latest))) return null;
+    if ("reason" in e && (typeof e.reason !== "string" || !REASON_RE.test(e.reason))) return null;
+    out.tools[k] = {}; if (own(e, "latest")) out.tools[k].latest = e.latest; if (own(e, "reason")) out.tools[k].reason = e.reason;
+  }
+  for (const k of Object.keys(j.announced.found)) {
+    const x = j.announced.found[k];
+    if (!known.has(k)) continue;
+    if (typeof x !== "string" || !V_RE.test(x)) return null;
+    out.announced.found[k] = x;
+  }
+  for (const k of Object.keys(j.announced.warned)) {
+    const x = j.announced.warned[k];
+    if (!known.has(k)) continue;
+    if (!(x === "never" || validIso(x))) return null;
+    out.announced.warned[k] = x;
+  }
+  return out;
+}
+function writeState(s) {
+  const o = { v: 1, lastAttempt: s.lastAttempt };
+  if (s.lastSuccess) o.lastSuccess = s.lastSuccess;
+  o.tools = s.tools; o.announced = s.announced;
+  const tmp = STATE_FILE + "." + crypto.randomBytes(8).toString("hex") + ".tmp";
+  try {
+    const fd = fs.openSync(tmp, "wx", 0o600);
+    try { fs.writeSync(fd, JSON.stringify(o) + "\n"); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, STATE_FILE);
+    return true;
+  } catch { try { fs.unlinkSync(tmp); } catch { /* ignore */ } return false; }
+}
+
+// ---- items: findings (grouped, G1) then failures (G2) --------------------------------------------------------------------------
+// view: name -> { latest?, reason? } for the items to show. Returns [{ line, names, kind }].
+function buildItems(tools, view, filter) {
+  const items = [];
+  const groups = new Map();
+  for (const t of tools) {
+    const v = view[t.name]; if (!v || !v.latest) continue;
+    const cls = cmpClass(t.pinned, v.latest); if (!cls) continue;
+    if (filter && !filter.finding(t.name, v.latest)) continue;
+    const key = [t.source, t.pinned, v.latest].join("|");
+    let g = groups.get(key);
+    if (!g) { g = { pinned: t.pinned, latest: v.latest, cls, names: [] }; groups.set(key, g); items.push({ kind: "found", g }); }
+    g.names.push(t.name);
+  }
+  const out = [];
+  for (const it of items) {
+    const g = it.g; let i = 0;
+    while (i < g.names.length) {
+      let n = Math.min(8, g.names.length - i);
+      const mk = (k) => g.names.slice(i, i + k).join(",") + " " + g.pinned + "→" + g.latest + " (" + g.cls + ")";
+      while (n > 1 && mk(n).length > MAXLINE) n--;
+      out.push({ kind: "found", line: mk(n), names: g.names.slice(i, i + n), latest: g.latest });
+      i += n;
+    }
+  }
+  for (const t of tools) {
+    const v = view[t.name]; if (!v || !v.reason) continue;
+    if (filter && !filter.failure(t.name, v.reason)) continue;
+    out.push({ kind: "warn", line: "tool-watch: warn " + t.name + ": " + v.reason, names: [t.name] });
+  }
+  return out.filter((x) => lineOk(x.line));
+}
+
+// ---- lookup run (manual and --quiet) -------------------------------------------------------------------------------------------
+async function lookupRun(quiet) {
+  const m = loadManifest();
+  if (m.bad) { process.stderr.write("tool-watch: manifest invalid (" + m.bad + ")\n"); return 2; }
+  if (!prepDir()) return 0;
+  const lock = takeLock();
+  if (lock === "busy") { if (!quiet) emit([BUSY]); return 0; }
+  if (lock !== "held") return 0;
+  try {
+    const prior = readState(m.tools.map((t) => t.name));
+    const start = Date.now(); const fresh = {};
+    for (const t of m.tools) {
+      const left = RUN_MS - (Date.now() - start);
+      if (left <= 0) { fresh[t.name] = { reason: "timeout" }; continue; }
+      const r = await get(t, left);
+      fresh[t.name] = r.reason ? { reason: r.reason } : latestOf(t, r.body);
+    }
+    const now = iso(nowMs());
+    const anyOk = Object.values(fresh).some((x) => x.latest);
+    const st = { v: 1, lastAttempt: now, tools: {}, announced: prior ? prior.announced : { found: {}, warned: {} } };
+    if (anyOk) st.lastSuccess = now; else if (prior && prior.lastSuccess) st.lastSuccess = prior.lastSuccess;
+    for (const t of m.tools) {
+      const f = fresh[t.name];
+      if (f.latest) st.tools[t.name] = { latest: f.latest };
+      else {
+        st.tools[t.name] = {};
+        const pl = prior && prior.tools[t.name] && prior.tools[t.name].latest;
+        if (pl) st.tools[t.name].latest = pl;
+        st.tools[t.name].reason = f.reason;
+      }
+    }
+    writeState(st);
+    if (!quiet) emit(buildItems(m.tools, fresh, null).map((x) => x.line));
+  } finally { dropLock(); }
+  return 0;
+}
+
+// ---- session run (CB-6, CB-7) --------------------------------------------------------------------------------------------------
+function childEnv() {
+  const e = {};
+  for (const k of ["PATH", "HOME", "LANG", "CI"]) if (typeof process.env[k] === "string") e[k] = process.env[k];
+  if (TEST) {
+    e.COMPANY_TEST_MODE = "1";
+    if (typeof process.env.TMPDIR === "string") e.TMPDIR = process.env.TMPDIR;
+    if (SEAM.base) e.TOOL_WATCH_BASE = SEAM.base;
+    if (SEAM.manifest) e.TOOL_WATCH_MANIFEST = SEAM.manifest;
+    if (SEAM.stateDir) e.TOOL_WATCH_STATE_DIR = SEAM.stateDir;
+    if (SEAM.timeoutMs) e.TOOL_WATCH_TIMEOUT_MS = String(SEAM.timeoutMs);
+    if (SEAM.now) e.TOOL_WATCH_NOW = SEAM.now;
+  }
+  return e;
+}
+function sessionRun(n) {
+  if (!prepDir()) return 0;
+  const lock = takeLock();
+  if (lock !== "held") return 0;
+  let spawnIt = false;
+  try {
+    const m = loadManifest();
+    if (m.bad) { if (n >= 2) emit(["tool-watch: warn manifest: malformed"]); return 0; }
+    const names = m.tools.map((t) => t.name);
+    let state = readState(names);
+    const now = nowMs();
+    const base = state || { v: 1, lastAttempt: undefined, tools: {}, announced: { found: {}, warned: {} } };
+    let dirty = false;
+    if (n >= 2 && state) {
+      const view = {};
+      for (const t of m.tools) view[t.name] = state.tools[t.name] || {};
+      const ls = state.lastSuccess || "never";
+      const items = buildItems(m.tools, view, {
+        finding: (nm, latest) => state.announced.found[nm] !== latest,
+        failure: (nm) => state.announced.warned[nm] !== ls,
+      });
+      if (items.length) {
+        let lines = [], shown = items;
+        if (1 + items.length <= n) lines = [HEADER, ...items.map((x) => x.line)];
+        else {
+          // n = 3: header, one item, G3; n = 2: one item, G3
+          shown = items.slice(0, 1);
+          lines = (n === 3 ? [HEADER] : []).concat(shown.map((x) => x.line), ["tool-watch: +" + (items.length - 1) + " more; run harness/bin/tool-watch"]);
+        }
+        if (lines.every(lineOk)) {
+          emit(lines);
+          for (const x of shown) for (const nm of x.names) { if (x.kind === "found") base.announced.found[nm] = x.latest; else base.announced.warned[nm] = ls; }
+          dirty = true;
+        }
+      }
+    }
+    const la = state && state.lastAttempt ? Date.parse(state.lastAttempt) : null;
+    const ls = state && state.lastSuccess ? Date.parse(state.lastSuccess) : null;
+    const successDue = ls === null || now - ls > 7 * DAY || ls > now;
+    const attemptDue = la === null || now - la > DAY || la > now;
+    if (successDue && attemptDue) { base.lastAttempt = iso(now); spawnIt = true; dirty = true; }
+    if (dirty) {
+      if (!base.lastAttempt) base.lastAttempt = iso(now);
+      if (!writeState(base)) spawnIt = false;
+    }
+  } finally { dropLock(); }
+  if (spawnIt) {
+    try {
+      const c = child_process.spawn(process.execPath, [SELF, "--quiet"], { shell: false, cwd: ROOT, detached: true, stdio: "ignore", env: childEnv() });
+      c.on("error", () => {});
+      c.unref();
+    } catch { /* never blocks a session */ }
+  }
+  return 0;
+}
+
+// ---- main ----------------------------------------------------------------------------------------------------------------------
+async function main() {
+  const a = process.argv.slice(2);
+  if (a.length === 0) return lookupRun(false);
+  if (a.length === 1 && a[0] === "--quiet") return lookupRun(true);
+  if (a[0] === "--session") {
+    let n = 0;
+    if (a.length === 3 && a[1] === "--lines" && /^[023]$/.test(a[2])) n = Number(a[2]);
+    else if (a.length !== 1) return 0;
+    return sessionRun(n);
+  }
+  process.stderr.write("usage: tool-watch [--quiet | --session --lines <0|2|3>]\n");
+  return 0;
+}
+if (require.main === module) {
+  main().then((c) => process.exit(c), () => process.exit(0));
+  process.on("uncaughtException", () => process.exit(0));
+}
