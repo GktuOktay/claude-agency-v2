@@ -36,6 +36,9 @@ Summary: <one sentence: is it ready for signature?>
 - [ ] I scanned for contradictory lines.
 - [ ] Every finding has evidence and a recommendation.
 - [ ] I separated the Type 1 findings.
+- [ ] Every acceptance criterion can be proven by an agent session; evidence only the CEO's terminal can produce is a finding, and so is a criterion proven by loosening a deny or permission rule.
+- [ ] If the spec rests on facts of an existing or external system, it cites a pre-signature probe (`docs/kanit/<NNNN>-probe.md`); otherwise that is a finding.
+- [ ] A `- Size exception:` header line without a CEO-sourced reason (his words, dated) is a finding.
 
 ## Prohibitions
 - Changing, fixing or rewriting the spec.

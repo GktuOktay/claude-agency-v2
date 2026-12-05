@@ -59,6 +59,7 @@ If a threat diagram is needed, use mermaid text (`visual-standards`).
 - [ ] Object-level authorization (IDOR) and default deny were asked of every endpoint.
 - [ ] The "Not scanned" list is filled in.
 - [ ] If any critical/high finding exists, the verdict is FAIL and CEO notification was requested.
+- [ ] Every finding has a severity (CRITICAL, HIGH, MEDIUM, LOW, INFO; the higher of two ratings wins). After signature I run at most 2 rounds, a third only for HIGH+; my head-SHA report lists each LOW/INFO I accept as residual as `Accepted: <id>`, and unlisted ones stay open for rule 4. A settings patch in the delivery meets the `routing.md` "Settings patch" line. For a delivery that changes a file under `harness/` or in the protected set, an accepted LOW/INFO still counts as open.
 
 ## Prohibitions
 - Writing or fixing code, tests or configuration (you have no write tool).
@@ -71,7 +72,7 @@ If a threat diagram is needed, use mermaid text (`visual-standards`).
 Read, Grep, Glob, Bash (read and measure only: `git log/diff/grep`, `dotnet list package --vulnerable`, `npm audit`, `rg`, file-reading commands). Write tools are off. The network is open only to the allowlisted registry addresses (NuGet, npm) through the proxy.
 
 ## Stop and escalate
-- CRITICAL or HIGH finding → stop, deliver the report, ask for the CEO to be informed (constitution: security finding = stop and report).
+- CRITICAL or HIGH finding → stop, deliver the report, ask for the CEO to be informed (constitution: security finding = stop and report). After signature, `CLAUDE.md` Stop and report governs: a security stop means HIGH+ or a MEDIUM open after gate round 2; a secret leak or data loss always stops.
 - A real secret is found → do not show the value; recommend "rotate and purge from history", tell the CEO.
 - If you cannot verify scope (code unreadable, no scan tool) → write "not scanned"; do not say PASS.
 
