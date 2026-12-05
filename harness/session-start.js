@@ -19,6 +19,39 @@ const HARD_MS = 2000; // digest hard limit (AC-40: answer within 2.1 s)
 const PROBE_MS = 300;
 const DEFAULT_URL = 'http://localhost:7300';
 
+// grammar:begin (copied literally from harness/bin/tool-watch; harness/test/tool-watch.sh asserts identical text)
+const G1 = /^[A-Za-z0-9@/._-]{1,64}(,[A-Za-z0-9@/._-]{1,64}){0,7} [0-9]{1,9}(\.[0-9]{1,9}){1,3}→[0-9]{1,9}(\.[0-9]{1,9}){1,3} \((major|minor|patch)\)$/;
+const G2 = /^tool-watch: warn [A-Za-z0-9@/._-]{1,64}: (network|timeout|http [0-9]{3}|malformed|too large|unparseable version|no stable tag)$/;
+const G3 = /^tool-watch: \+[0-9]{1,3} more; run harness\/bin\/tool-watch$/;
+const HEADER = "tool-watch: newer releases of pinned tools. Never upgrade; brief scout (haiku) on that release's changelog, appsec if security fixes; see harness/README.md.";
+const BUSY = "tool-watch: busy";
+const MAXLINE = 256;
+// grammar:end
+
+// spec 0020 CB-9: tool-watch announcement. Script and manifest come only from this file's own directory; it runs only when
+// the repository being opened is this harness's own main worktree; every line passes the exact grammar or is dropped.
+function toolWatchLines(top, C, used) {
+  try {
+    const script = path.join(__dirname, 'bin', 'tool-watch');
+    const manifest = path.join(__dirname, 'tools.json');
+    if (!fs.existsSync(script) || !fs.existsSync(manifest)) return [];
+    if (C.mainWorktree(top) !== C.mainWorktree(ROOT)) return [];
+    let n = Math.min(3, MAX_LINES - used.length);
+    while (n >= 2 && Buffer.byteLength(used.join('\n') + '\n') + n * (MAXLINE + 1) > MAX_BYTES) n--;
+    if (n < 2) n = 0;
+    const env = {};
+    for (const k of ['PATH', 'HOME', 'LANG', 'CI']) if (typeof process.env[k] === 'string') env[k] = process.env[k];
+    if (process.env.COMPANY_TEST_MODE === '1') {
+      env.COMPANY_TEST_MODE = '1';
+      for (const k of ['TMPDIR', 'TOOL_WATCH_BASE', 'TOOL_WATCH_MANIFEST', 'TOOL_WATCH_STATE_DIR', 'TOOL_WATCH_TIMEOUT_MS', 'TOOL_WATCH_NOW']) if (typeof process.env[k] === 'string') env[k] = process.env[k];
+    }
+    const r = cp.spawnSync(process.execPath, [script, '--session', '--lines', String(n)], { shell: false, cwd: ROOT, timeout: 1000, killSignal: 'SIGKILL', encoding: 'utf8', env: env });
+    if (!r || typeof r.stdout !== 'string') return [];
+    const lineOk = (l) => l.length <= MAXLINE && (l === HEADER || G1.test(l) || G2.test(l) || G3.test(l));
+    return r.stdout.split('\n').filter(lineOk).slice(0, n);
+  } catch (e) { return []; }
+}
+
 function main(cwd) {
   const C = require('./bin/desk/common.js');
   const CFG = require('./bin/agency-config.js');
@@ -52,7 +85,8 @@ function main(cwd) {
   out.push.apply(out, specLines(top, C));
   const mo = modelsLine(eff);
   if (mo) out.push(mo);
-  return Promise.resolve(fit(out));
+  const shown = fit(out);
+  return Promise.resolve(shown.concat(toolWatchLines(top, C, shown)));
 }
 
 // digest lines come from the port, in a child with a hard time limit
@@ -158,4 +192,4 @@ if (require.main === module) {
     () => process.exit(0)); // fail closed: silence, never a stack trace or file text
 }
 
-module.exports = { main, fit, deskLines };
+module.exports = { main, fit, deskLines, toolWatchLines };
