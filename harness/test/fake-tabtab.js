@@ -9,6 +9,12 @@
 // The fake never sees a real secret; it is test data only.
 
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+// Shape of the real list_projects answer and the rejection of its input (spec 0025; made-up fixture values).
+// invalidInput: assumed, not observed live.
+const LP = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'desk', 'list-projects.response.json'), 'utf8'));
 
 function start(opts) {
   opts = opts || {};
@@ -16,6 +22,7 @@ function start(opts) {
   const projects = opts.projects || [];
   const scripts = {};
   const requests = [];
+  const titles = opts.titles || [];
   const raw = []; // every HTTP exchange, including rejected ones: { status, tool }
   let n = 0;
   const server = http.createServer((req, res) => {
@@ -42,7 +49,12 @@ function start(opts) {
       const tool = rpc.params.name;
       const args = rpc.params.arguments || {};
       if (!role) { raw.push({ status: 401, tool }); return send(401, { error: 'unauthorized' }); }
-      requests.push({ tool, args, idem: args.idempotencyKey || null, role, at: Date.now(), n: ++n });
+      const rawArgs = Object.prototype.hasOwnProperty.call(rpc.params, 'arguments') ? rpc.params.arguments : undefined;
+      requests.push({ tool, args, rawArgs, idem: args.idempotencyKey || null, role, at: Date.now(), n: ++n });
+      if (tool === 'list_projects' && rawArgs !== undefined && !(rawArgs !== null && typeof rawArgs === 'object' && !Array.isArray(rawArgs) && Object.keys(rawArgs).length === 0)) {
+        raw.push({ status: LP.invalidInput.httpStatus, tool });
+        return send(LP.invalidInput.httpStatus, Object.assign({}, LP.invalidInput.body, { id: rpc.id }));
+      }
       const q = scripts[tool];
       const first = q && q.length ? q.shift() : null;
       // { delayMs } holds the answer back (a stalled backend, appsec S-06); the rest of the step then applies
@@ -54,8 +66,9 @@ function start(opts) {
       if (step && step.status === 409) { raw.push({ status: 409, tool }); return send(409, { error: 'version conflict', version: step.version || 2 }); }
       if (step && step.status) { raw.push({ status: step.status, tool }); return send(step.status, { error: 'scripted' }); }
       raw.push({ status: 200, tool });
+      if (tool === 'list_projects' && step && step.rawResult !== undefined) return send(200, { jsonrpc: '2.0', id: rpc.id, result: step.rawResult });
       if (step && step.result !== undefined) return send(200, ok(step.result));
-      if (tool === 'list_projects') return send(200, ok({ projects: projects.map((c) => ({ code: c })) }));
+      if (tool === 'list_projects') return send(200, ok({ items: projects.map((c, i) => { const it = JSON.parse(JSON.stringify(LP.ok.items[0])); it.code = c; it.id = 'p-' + (i + 1); if (titles[i] !== undefined) it.untrusted.title = titles[i]; return it; }) }));
       if (/^get_|^list_|^read_|^search_/.test(tool)) return send(200, ok({ text: tool + ' ok', version: 1 }));
       const key = !/^create_/.test(tool) && args.positional && args.positional[0] ? args.positional[0] : (args.project || 'DEM') + '-' + n;
       if (tool === 'request_approval' || tool === 'request_git_action') {
