@@ -42,7 +42,7 @@ function mkrepo(files) {
   return fs.realpathSync(d);
 }
 const mainOf = (dir) => path.dirname(git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']).stdout.trim());
-const CMD = (main) => "env -u NODE_OPTIONS -u NODE_PATH '" + process.execPath + "' '" + main + "/harness/session-start.js'";
+const CMD = (main) => "/usr/bin/env -u NODE_OPTIONS -u NODE_PATH '" + process.execPath + "' '" + main + "/harness/session-start.js'";
 const ssCmds = (s) => ((s.hooks && s.hooks.SessionStart) || []).flatMap((g) => (g.hooks || []).map((h) => h.command));
 const MAIN = mainOf(REPO);
 const OLD = { theme: 'dark', permissions: { allow: ['Read'] }, hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hi' }] }], Stop: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] } };
@@ -72,6 +72,17 @@ if (FUNC) {
     const bak = path.join(H, ls(H).filter((x) => /^settings\.json\.agency-bak-/.test(x))[0] || 'missing');
     fs.copyFileSync(bak, f);
     t('AC-9 undo row: cp of the backup restores the bytes', fs.readFileSync(f, 'utf8') === orig);
+  }
+  {
+    // appsec S-06: a node-path change between installs must leave one entry, and uninstall must remove it
+    const H = mk('chnp'); const f = path.join(H, 'settings.json');
+    const oldCmd = "/usr/bin/env -u NODE_OPTIONS -u NODE_PATH '/old/node' '" + MAIN + "/harness/session-start.js'";
+    fs.writeFileSync(f, JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hi' }, { type: 'command', command: oldCmd }] }] } }));
+    let r = sh(IG, [], { CLAUDE_HOME: H });
+    t('S-06 reinstall after a node-path change leaves one entry (the new one)', r.status === 0 && ssCmds(readJ(f)).filter((c) => /harness\/session-start\.js'$/.test(c)).join('|') === CMD(MAIN) && ssCmds(readJ(f)).includes('echo hi'), ssCmds(readJ(f)).join('|'));
+    fs.writeFileSync(f, JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: oldCmd }] }] } }));
+    r = sh(IG, ['--uninstall'], { CLAUDE_HOME: H });
+    t('S-06 uninstall removes an entry written with another node path', r.status === 0 && ssCmds(readJ(f)).length === 0, ssCmds(readJ(f)).join('|'));
   }
   for (const [label, body, link] of [['malformed JSON', '{"a":', false], ['non-object (array)', '[1]', false], ['non-object (null)', 'null', false], ['hooks not an object', '{"hooks":[]}', false], ['SessionStart not an array', '{"hooks":{"SessionStart":{}}}', false], ['symlink', JSON.stringify(OLD), true]]) {
     for (const verb of [[], ['--uninstall']]) {
@@ -201,9 +212,10 @@ if (FUNC || TIMING) {
       'harness/session-start.js': planted('ss'), 'harness/bin/tt.js': planted('tt'), 'harness/bin/desk/common.js': planted('common'),
       'node_modules/agency-config/index.js': planted('nm'),
       'bin/git': '#!/bin/sh\ntouch ' + mark('git') + '\nexec /usr/bin/git "$@"\n',
+      'bin/env': '#!/bin/sh\ntouch ' + mark('env') + '\nexec /usr/bin/env "$@"\n',
       'hooks/post-checkout': '#!/bin/sh\ntouch ' + mark('hook') + '\n',
     });
-    fs.chmodSync(path.join(C, 'bin/git'), 0o755); fs.chmodSync(path.join(C, 'hooks/post-checkout'), 0o755);
+    fs.chmodSync(path.join(C, 'bin/git'), 0o755); fs.chmodSync(path.join(C, 'bin/env'), 0o755); fs.chmodSync(path.join(C, 'hooks/post-checkout'), 0o755);
     fs.writeFileSync(path.join(C, 'planted-opt.js'), planted('opt'));
     const gc = (k, v) => git(C, ['config', k, v]);
     gc('core.fsmonitor', 'touch ' + mark('fsmon') + '; echo');

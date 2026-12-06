@@ -46,8 +46,22 @@ if (path.basename(common) !== '.git') die('the git common dir is not a .git dire
 const main = path.dirname(common);
 const nodeBin = process.execPath;
 for (const v of [nodeBin, main, GITBIN]) if (bad(v)) die('a quote, dollar, backtick or newline in a path: nothing changed');
-const command = "env -u NODE_OPTIONS -u NODE_PATH '" + nodeBin + "' '" + main + "/harness/session-start.js'";
-const has = (o) => !!(o.hooks && Array.isArray(o.hooks.SessionStart) && o.hooks.SessionStart.some((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h && h.command === command)));
+const command = "/usr/bin/env -u NODE_OPTIONS -u NODE_PATH '" + nodeBin + "' '" + main + "/harness/session-start.js'";
+// an agency entry is any command ending in this main worktree's script path (a node-path change must not orphan it)
+const suffix = "' '" + main + "/harness/session-start.js'";
+const mine = (h) => !!(h && typeof h.command === 'string' && h.command.endsWith(suffix));
+const groups = (o) => (o.hooks && Array.isArray(o.hooks.SessionStart) ? o.hooks.SessionStart : []);
+const has = (o) => groups(o).some((g) => g && Array.isArray(g.hooks) && g.hooks.some(mine));
+const isExact = (o) => { const m = []; for (const g of groups(o)) if (g && Array.isArray(g.hooks)) for (const h of g.hooks) if (mine(h)) m.push(h.command); return m.length === 1 && m[0] === command; };
+function strip(o) {
+  const keep = [];
+  for (const g of groups(o)) {
+    if (!g || !Array.isArray(g.hooks)) { keep.push(g); continue; }
+    const hs = g.hooks.filter((h) => !mine(h));
+    if (hs.length === g.hooks.length) keep.push(g); else if (hs.length) keep.push(Object.assign({}, g, { hooks: hs }));
+  }
+  return keep;
+}
 const cache = path.join(os.homedir(), '.cache', 'agency');
 const gp = path.join(cache, 'git-path');
 
@@ -70,20 +84,15 @@ if (MODE === 'install') {
   const tg = gp + '.tmp' + process.pid;
   fs.writeFileSync(tg, GITBIN, { mode: 0o600, flag: 'wx' });
   fs.renameSync(tg, gp);
-  if (has(obj)) { console.log('settings: entry present'); process.exit(0); }
+  if (isExact(obj)) { console.log('settings: entry present'); process.exit(0); }
   obj.hooks = obj.hooks || {};
-  obj.hooks.SessionStart = (obj.hooks.SessionStart || []).concat([{ hooks: [{ type: 'command', command }] }]);
+  obj.hooks.SessionStart = (has(obj) ? strip(obj) : (obj.hooks.SessionStart || [])).concat([{ hooks: [{ type: 'command', command }] }]);
   write(obj);
   console.log('settings: SessionStart entry added');
 } else {
   try { if (fs.lstatSync(gp).isFile()) fs.unlinkSync(gp); } catch (e) { /* none */ }
   if (!st || !has(obj)) { console.log('settings: no entry'); process.exit(0); }
-  const keep = [];
-  for (const g of obj.hooks.SessionStart) {
-    if (!g || !Array.isArray(g.hooks)) { keep.push(g); continue; }
-    const hs = g.hooks.filter((h) => !(h && h.command === command));
-    if (hs.length === g.hooks.length) keep.push(g); else if (hs.length) keep.push(Object.assign({}, g, { hooks: hs }));
-  }
+  const keep = strip(obj);
   if (keep.length) obj.hooks.SessionStart = keep; else delete obj.hooks.SessionStart;
   if (!Object.keys(obj.hooks).length) delete obj.hooks;
   write(obj);
