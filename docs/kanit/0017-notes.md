@@ -118,3 +118,9 @@ Description: code, install, migration, freeze; each reverts by one command (spec
 | critic R3-1 (Low, no diagram in signed spec) | Ruling: rule 9 met (diagrams are text in repo, notes §F); kept out of the spec because of the 25,600 B cap; text equivalent is the §6 and §10 prose. Cost if wrong: diagrams may drift from §10 unsigned. |
 | critic R3-2 (Low, CEO step by line number, no evidence) | §10 CEO step names the block by its command; P-6 records the digest line count after the step. |
 | appsec R3 LOW-1 (no test for toolWatchLines exemption) | deferred to follow-up: AC-5 canary assertion that toolWatchLines returns [] outside the agency repo. |
+
+## Delta 1 (after signature, 2026-12-06)
+- Cause: P-2 (3085aeb) applied the §7.2 precedence; two old `hook.test.js` S-02 cases carry an absolute path (`JF`) and now get `path_in_payload` before reserved `bad_line`. `hook.test.js` was not in Unlocks.
+- Change: `harness/test/fixtures/desk/hook.test.js` added to Unlocks and P-2; those two cases switch to a relative path so they still assert `bad_line`. No assertion removed or weakened (rule 7).
+- Ruling (Type 2): the AC-15 hint reaches the unit through the hook output channel of its event — invisible detail — cost if wrong: one hook edit.
+- CEO approved the delta in chat; re-sign required.
