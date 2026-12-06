@@ -19,4 +19,6 @@ run "$HERE/fixtures/desk/detector.test.js"
 run "$HERE/fixtures/desk/settings.test.js"
 # fix round 2: fastTop git-dir check, AC-40 timing isolation
 run "$HERE/fixtures/desk/round2.test.js"
+# 0017 P-1: scanPaths (AC-14)
+run "$HERE/fixtures/desk/paths.test.js"
 exit "$rc"

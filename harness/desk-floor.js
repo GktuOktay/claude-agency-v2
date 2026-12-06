@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const cp = require('child_process');
 const AP = require('./approval.js');
 
@@ -86,6 +87,83 @@ function scanSecrets(text) {
     }
   }
   return Array.from(hits);
+}
+
+// ---- path scan (spec 0017 §7.2, AC-14) ------------------------------------------------------------------
+const POSIX_ROOTS = ['Users', 'home', 'root', 'private', 'tmp', 'var', 'Volumes', 'mnt', 'opt', 'etc', 'usr', 'Library', 'System', 'srv', 'run', 'proc', 'nix', 'snap'];
+const WEAK_USERS = ['root', 'admin', 'dev', 'runner', 'user', 'ubuntu', 'ec2-user', 'vagrant', 'guest', 'test', 'node', 'app'];
+const PATH_START = '(?<![A-Za-z0-9._~%+-])';
+
+function pctDecode(s) {
+  return s.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
+    const bytes = Buffer.from(m.replace(/%/g, ''), 'hex');
+    const d = bytes.toString('utf8');
+    return d.includes('�') ? bytes.toString('latin1') : d;
+  });
+}
+
+function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+// One normalised form of the text; returns the names found (never the matched text).
+function plainPathHits(s, users) {
+  const hits = new Set();
+  const noUrl = s.replace(/https?:\/\/\S*/gi, ' ');
+  const re = new RegExp(PATH_START + '\\/[^\\s"\'`<>|;,()\\[\\]{}]*', 'g');
+  let m;
+  while ((m = re.exec(noUrl)) !== null) {
+    const segs = m[0].split('/').filter(Boolean);
+    if (segs.length >= 2 || (segs.length === 1 && POSIX_ROOTS.includes(segs[0]))) { hits.add('posix_path'); break; }
+  }
+  if (/(?<![A-Za-z])file:[\\/]/i.test(s)) hits.add('file_url');
+  if (new RegExp(PATH_START + '~[A-Za-z0-9_.-]*\\/').test(s)) hits.add('home_tilde');
+  if (/\$HOME(?![A-Za-z0-9_])|\$\{HOME\}|%USERPROFILE%/i.test(s)) hits.add('home_var');
+  if (/(?<![A-Za-z])[A-Za-z]:[\\/]/.test(s)) hits.add('windows_path');
+  if (/(?<!\\)\\\\[A-Za-z0-9_.$-]+/.test(s)) hits.add('unc_path');
+  for (const u of users) {
+    if (new RegExp('(?<![A-Za-z0-9_.-])' + escRe(u) + '(?![A-Za-z0-9_.-])', 'i').test(s)) { hits.add('username'); break; }
+  }
+  return hits;
+}
+
+// Returns names only: posix_path, file_url, home_tilde, home_var, windows_path, unc_path, username, base64:<name>.
+function scanPaths(text, opts) {
+  let raw = String(text === undefined || text === null ? '' : text);
+  const o = opts || {};
+  let user; let home;
+  try { user = o.user !== undefined ? o.user : os.userInfo().username; } catch (e) { user = ''; }
+  try { home = o.home !== undefined ? o.home : os.homedir(); } catch (e) { home = ''; }
+  const users = [];
+  for (const u of [user, home ? path.basename(String(home)) : '']) {
+    const n = String(u || '').toLowerCase();
+    if (n.length >= 3 && !WEAK_USERS.includes(n) && !users.includes(n)) users.push(n);
+  }
+  raw = raw.replace(/(?<![A-Za-z0-9])@\S+/g, ' ');   // an @<path> token is exempt; its content is scanned elsewhere
+  const forms = new Set();
+  for (const base of [raw, raw.replace(/\\/g, '')]) {
+    let cur = base;
+    for (let k = 0; k < 3; k++) {
+      forms.add(cur.normalize('NFKC'));
+      cur = pctDecode(cur);
+    }
+  }
+  const out = new Set();
+  for (const f of forms) {
+    for (const h of plainPathHits(f, users)) out.add(h);
+    const runs = f.match(/[A-Za-z0-9+/_-]{12,}={0,2}/g) || [];
+    for (const run of runs.slice(0, 200)) {
+      for (let off = 0; off < 4; off++) {
+        let part = run.slice(off).replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+        if (part.length < 8) break;
+        while (part.length % 4) part += '=';
+        let dec;
+        try { dec = Buffer.from(part, 'base64').toString('latin1'); } catch (e) { continue; }
+        for (const seg of dec.match(/[\x20-\x7e]{4,}/g) || []) {
+          for (const h of plainPathHits(seg, users)) out.add('base64:' + h);
+        }
+      }
+    }
+  }
+  return Array.from(out);
 }
 
 // Files an @path argument may never read.
@@ -175,5 +253,5 @@ function verifyCeoEvent(ev, c) {
 
 module.exports = {
   GATE_UNITS, GATE_OPS, STEWARD_OPS, CEO_OPS, FORBIDDEN_FLAGS,
-  chooseIdentity, roleAllowed, scanSecrets, fileForbidden, envelopeFloor, confirmTty, ceoPubPath, verifyCeoEvent,
+  chooseIdentity, roleAllowed, scanSecrets, scanPaths, fileForbidden, envelopeFloor, confirmTty, ceoPubPath, verifyCeoEvent,
 };
