@@ -463,12 +463,19 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
 {
   const POINTER = /^<!-- frozen: spec 0017; live record: desk; body-sha256 ([0-9a-f]{64}) -->$/;
   const bad = [];
+  // appsec S-02: anchor on the remote-tracking main first (a local `main` can be moved), then the local one. No anchor and
+  // a pointer-tracked file: fail under CI=true (the PR checkout must fetch main); not-CI keeps the old "not checked".
+  const gitq = (args) => require("child_process").spawnSync("git", ["-C", ROOT].concat(args), { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+  let anchor = null;
+  if (fs.existsSync(path.join(ROOT, ".git"))) {
+    for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) if (gitq(["rev-parse", "--verify", "-q", ref + "^{commit}"]).status === 0) { anchor = ref; break; }
+  }
   for (const rel of ["STATE.md", "docs/ACIK-ISLER.md", "docs/KARARLAR.md"]) {
     let buf = null;
     try { buf = fs.readFileSync(path.join(ROOT, rel)); } catch { /* absent: not checked */ }
     let mainLine1 = null;
-    if (fs.existsSync(path.join(ROOT, ".git"))) {
-      const r = require("child_process").spawnSync("git", ["-C", ROOT, "show", "main:" + rel], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+    if (anchor !== null) {
+      const r = gitq(["show", anchor + ":" + rel]);
       if (r.status === 0) mainLine1 = r.stdout.toString("utf8").split("\n")[0].replace(/\r$/, "");
     }
     const mainPointer = mainLine1 !== null && POINTER.test(mainLine1);
@@ -480,6 +487,7 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
     }
     const pointerLike = line1 !== null && line1.startsWith("<!-- frozen:");
     if (!mainPointer && !pointerLike) continue;
+    if (pointerLike && anchor === null && process.env.CI === "true") { bad.push(rel + " (CI: no origin/main or main to anchor line 1)"); continue; }
     const m = line1 === null ? null : POINTER.exec(line1);
     if (!m) { bad.push(rel); continue; }
     if (require("crypto").createHash("sha256").update(body).digest("hex") !== m[1]) { bad.push(rel); continue; }

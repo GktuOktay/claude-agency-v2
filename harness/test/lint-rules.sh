@@ -511,6 +511,14 @@ fresh; frz STATE.md "# one"; gitmain STATE.md; frz STATE.md "# two"; neg "0017 A
 fresh; frz STATE.md "# one"; gitmain STATE.md; lint "$C"; t "0017 AC-2 line 1 equals main's pointer: exit 0" 0 "$rc"
 fresh; frz STATE.md "# one"; gitmain STATE.md; printf '%s\n' '# plain, pointer removed' > "$C/STATE.md"; neg "0017 AC-2 pointer on main removed in the file" md-freeze
 fresh; lint "$C"; t "0017 PB-1 real tree ok md-freeze" yes "$(has '^ok    md-freeze')"
+# appsec S-02: the anchor is origin/main, then main; a pointer-tracked file with no anchor fails in CI only
+gitorigin() { ( cd "$C" && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1; }
+gitlocal() { ( cd "$C" && git add "$1" && git -c user.email=t@t -c user.name=t commit -qm local ) >/dev/null 2>&1; }
+fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# two"; gitlocal STATE.md; neg "0017 S-02 local main rewritten, origin/main pins line 1" md-freeze
+fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# one"; lint "$C"; t "0017 S-02 line 1 equals origin/main's: exit 0" 0 "$rc"
+fresh; frz STATE.md "# one"; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; CI=true lint "$C"; t "0017 S-02 CI, pointer file, no main ref: exit 1" 1 "$rc"; t "0017 S-02 CI, pointer file, no main ref: FAIL md-freeze" yes "$(has '^FAIL  md-freeze')"
+fresh; frz STATE.md "# one"; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lint "$C"; t "0017 S-02 no CI, pointer file, no main ref: not failed" yes "$(has '^ok    md-freeze')"
+fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; CI=true lint "$C"; t "0017 S-02 CI, no pointer anywhere, no main ref: ok (pre-pointer repo)" yes "$(has '^ok    md-freeze')"
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
