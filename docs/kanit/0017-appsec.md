@@ -24,3 +24,15 @@ S-02 [MEDIUM] OPEN: CI shallow checkout (.github/workflows/check.yml:23-25, dept
 N-1 [LOW] lint.js:490 + check.yml:23: once pointers land on main, every PR/dev/test CI run fails (no anchor). Fix: same workflow fetch, before or with the freeze.
 N-2 [LOW] harness/bin/desk/common.js:194,201 SHA-1 empty-tree id in GIT_ATTR_SOURCE -> exit 128 in SHA-256 repos (fails closed). Fix: per-repo empty tree via object format / hash-object; add test.
 Accepted: none. Not scanned: dependency audit (none), full check, site/index.html (generated).
+
+## Round 3 (re-check, diff ecd3ecd..f3e0bfd)
+---
+Head: f3e0bfd2d5316bcfa3e5b796578a01d06d7af485
+Summary: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 1 | Verdict: PASS
+S-02 [MEDIUM] CLOSED: check.yml:26-28 fetches origin main (depth 1); lint.js:489 under CI=true with no anchor fails every present frozen file. Repro in a depth-1 clone: FAIL before fetch, ok after.
+N-1 [LOW] CLOSED: same fetch anchors every PR/dev/test run; lint-rules.sh N-1 cases pass.
+N-2 [LOW] CLOSED: desk/common.js:195-203 empty tree per object format, cached per cwd; sha256 repo git add -A rc=0; rollout.test.js 70/0.
+Test change lint-rules.sh:522 is stricter (exit 1 + FAIL per delta 4 AC-2), not a weakening; no-CI ok case kept, 2 N-1 cases added.
+I-3 [INFO] NEW: check.yml:28 refspec lacks `+`; a non-fast-forward origin/main update in a shallow repo is rejected (rc=1). Availability only, fails closed. Recommendation: `+main:refs/remotes/origin/main`. Not fixed: gate round limit reached; recorded as accepted residual risk in 0017-folds.md; main merge goes to the CEO.
+Tests: lint-rules.sh 689/0; rollout.test.js 70/0.
+---
