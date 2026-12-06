@@ -156,6 +156,27 @@ if (FUNC) {
     t('AC-9 --uninstall removes the links', ['agents', 'skills', 'rules'].every((d) => ls(path.join(HC, d)).length === 0 && ls(path.join(HF, d)).length === 0));
   }
 
+  // ---- appsec S-05: symlinked .claude, agents, skills and exclude are refused -----------------------------------
+  for (const which of ['.claude', '.claude/agents', '.claude/skills', 'exclude']) {
+    const D = mkrepo({ '.agency/project.yml': SOLO, 'README.md': 'x\n' });
+    const out = mk('s05out'); const victim = path.join(out, 'victim.txt'); fs.writeFileSync(victim, 'keep\n');
+    if (which === 'exclude') { const ex = path.join(D, '.git', 'info', 'exclude'); fs.mkdirSync(path.dirname(ex), { recursive: true }); fs.rmSync(ex, { force: true }); fs.symlinkSync(victim, ex); }
+    else { if (which !== '.claude') fs.mkdirSync(path.join(D, '.claude')); fs.symlinkSync(out, path.join(D, which)); }
+    const r = sh(IP, [D]);
+    t('S-05 symlinked ' + which + ': nothing written through the link', fs.readFileSync(victim, 'utf8') === 'keep\n' && ls(out).join() === 'victim.txt', r.stdout.slice(-200) + r.stderr + ls(out).join() + JSON.stringify(fs.readFileSync(victim, 'utf8')));
+    const u = sh(IP, ['--unlink', D]);
+    t('S-05 symlinked ' + which + ' --unlink: exit 0, target untouched', u.status === 0 && fs.readFileSync(victim, 'utf8') === 'keep\n' && ls(out).join() === 'victim.txt', u.stdout + u.stderr);
+  }
+  {
+    // the git run for the exclude path is the recorded git-path binary, with the neutralising flags
+    const D = mkrepo({ '.agency/project.yml': SOLO }); const log = path.join(mk('s05g'), 'log');
+    const fake = path.join(path.dirname(log), 'git'); fs.writeFileSync(fake, '#!/bin/sh\necho "$@" >> ' + JSON.stringify(log) + '\nexec /usr/bin/git "$@"\n'); fs.chmodSync(fake, 0o755);
+    const gp = path.join(HOME, '.cache', 'agency', 'git-path'); fs.mkdirSync(path.dirname(gp), { recursive: true, mode: 0o700 }); fs.writeFileSync(gp, fake, { mode: 0o600 });
+    sh(IP, [D]);
+    const seen = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+    t('S-05 install-project runs the git-path binary with fsmonitor and hooksPath off', /-c core\.fsmonitor= -c core\.hooksPath=\/dev\/null /.test(seen), seen);
+    fs.rmSync(gp, { force: true });
+  }
   // ---- AC-6: install-project / --unlink -----------------------------------------------------------------------
   {
     const D = mkrepo({ '.agency/project.yml': SOLO, 'README.md': 'x\n' });

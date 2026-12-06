@@ -58,6 +58,10 @@ if (MODE === 'link') {
     for (const m of fm(fs.readFileSync(af, 'utf8')).matchAll(/^\s+-\s+(\S+)$/gm)) if (/^[a-z0-9-]{1,60}$/.test(m[1])) add('skills', m[1], path.join(REPO, '.claude', 'skills', m[1]));
   }
 }
+// appsec S-05: a symlinked <P>/.claude, agents or skills dir is refused (links would be written through it)
+const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch (e) { return false; } };
+const badDir = [path.join(P, '.claude'), path.join(P, '.claude', 'agents'), path.join(P, '.claude', 'skills')].find(isLink);
+if (badDir) { console.log('refused: ' + badDir + ' is a symlink: no links, no exclude lines, no settings edit'); process.exit(0); }
 // 1. links
 let made = 0, dropped = 0;
 const wantDst = new Set(want.map((w) => w.dst));
@@ -78,8 +82,12 @@ for (const w of want) {
 }
 // 2. exclude block
 let ex = null;
-try { ex = cp.execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-C', P, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (e) { /* not a repo */ }
+// the git recorded at install (<cache>/git-path, regular file), else /usr/bin/git; never a PATH lookup
+let GB = '/usr/bin/git';
+try { const gf = path.join(process.env.HOME || '', '.cache', 'agency', 'git-path'); if (fs.lstatSync(gf).isFile()) { const g = fs.readFileSync(gf, 'utf8').trim(); if (path.isAbsolute(g) && fs.statSync(g).isFile()) GB = g; } } catch (e) { /* default */ }
+try { ex = cp.execFileSync(GB, ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-C', P, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() + '/info/exclude'; } catch (e) { /* not a repo */ }
 let exNote = 'no git repo: no exclude lines';
+if (ex && (isLink(ex) || isLink(path.dirname(ex)))) { console.log('refused: ' + ex + ' (or its directory) is a symlink: no exclude lines'); ex = null; exNote = 'exclude refused (symlink)'; }
 if (ex) {
   let text = ''; try { text = fs.readFileSync(ex, 'utf8'); } catch (e) { /* new file */ }
   const lines = text.split('\n');
@@ -93,7 +101,7 @@ if (ex) {
     else out = rest[rest.length - 1] === '' ? rest.slice(0, -1).concat([HEADER], desired, ['']) : rest.concat([HEADER], desired, ['']);
   }
   const next = out.join('\n');
-  if (next !== text) { fs.mkdirSync(path.dirname(ex), { recursive: true }); fs.writeFileSync(ex, next); }
+  if (next !== text) { fs.mkdirSync(path.dirname(ex), { recursive: true }); const fd = fs.openSync(ex, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o644); try { fs.writeSync(fd, next); } finally { fs.closeSync(fd); } }
   exNote = 'exclude: ' + desired.length + ' line(s) under ' + HEADER;
 }
 console.log(MODE + ': ' + made + ' link(s) made, ' + dropped + ' dropped; ' + exNote);
@@ -147,6 +155,7 @@ if [ -e "$F" ]; then
   echo "  6. hooks.SessionStart (spec 0017): none at project scope; the detector is the user-scope entry of install-global.sh; remove a project entry that runs session-start.js"
   exit 1
 fi
+[ ! -L "$P/.claude" ] || { echo "refused: $P/.claude is a symlink: nothing written"; exit 1; }
 mkdir -p "$P/.claude" "$P/specs/active" "$P/approvals" "$P/docs"
 REPO="$REPO" FILE_TOOLS="$FILE_TOOLS" node -e '
 const r = process.env.REPO + "/harness/";
