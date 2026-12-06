@@ -130,3 +130,8 @@ Description: code, install, migration, freeze; each reverts by one command (spec
 - Change: `harness/test/fixtures/desk/settings.test.js` added to Unlocks and P-3; `ac31()` for installed settings asserts the SessionStart entry is absent (AC-6). Repo-settings check (line ~38) unchanged. No assertion removed; the expectation follows the new requirement (rule 7).
 - Scan: no other harness/test file is broken by P-4 (Explore scan 2026-12-06).
 - CEO approved in chat; re-sign required.
+
+## Delta 3 (after signature, 2026-12-06)
+- Cause: delivery AppSec S-03 (bare `env` resolves via PATH), S-06 (exact-string uninstall misses after a node upgrade), QA AC-15 (the unit has already stopped at SubagentStop and cannot see the hint).
+- Change: §7.2 user entry uses `/usr/bin/env`; uninstall matches an agency entry by its `<main>/harness/session-start.js` suffix (§7.2, AC-4, §8 T-2); AC-15 hint = non-blocking `systemMessage` from the hook. Summary trimmed (0024 precondition met) to stay under 25,600 B.
+- CEO approved in chat; re-sign required.
