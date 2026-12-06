@@ -25,12 +25,12 @@ const sha12 = (b) => sha256(b).slice(0, 12);
 // ---- ULID -----------------------------------------------------------------------------------------------
 const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let lastTime = 0; let lastRand = 0n;
-function ulid() {
+function ulid(atMs) {
   let t = Date.now();
   let r;
-  if (t <= lastTime) { t = lastTime; r = lastRand + 1n; } else r = BigInt('0x' + crypto.randomBytes(10).toString('hex'));
+  if (typeof atMs === 'number') { t = atMs; r = BigInt('0x' + crypto.randomBytes(10).toString('hex')); } else if (t <= lastTime) { t = lastTime; r = lastRand + 1n; } else r = BigInt('0x' + crypto.randomBytes(10).toString('hex'));
   if (r >= (1n << 80n)) r = 0n;
-  lastTime = t; lastRand = r;
+  if (typeof atMs !== 'number') { lastTime = t; lastRand = r; }
   let ts = '';
   let x = t;
   for (let i = 0; i < 10; i++) { ts = B32[x % 32] + ts; x = Math.floor(x / 32); }
@@ -39,6 +39,32 @@ function ulid() {
   for (let i = 0; i < 16; i++) { rs = B32[Number(y & 31n)] + rs; y >>= 5n; }
   return ts + rs;
 }
+
+// time of a ULID file name (first 10 characters) in ms; null when not a ULID
+function ulidMs(name) {
+  const n = String(name);
+  if (n.length < 10) return null;
+  let t = 0;
+  for (let i = 0; i < 10; i++) { const v = B32.indexOf(n[i]); if (v < 0) return null; t = t * 32 + v; }
+  return t;
+}
+const ULID_FILE = /^[0-9A-HJKMNP-TV-Z]{26}\.json$/;
+const QUEUE_FILE = /^[0-9]{6}\.json$/;
+const QUEUE_CAP = 1000;
+const KEY_SHAPE = /^(?:[A-Za-z]{1,10}-[0-9]{1,6}|spec-[0-9]{4})$/;
+
+// Path and username scan (spec 0017 §7.2): 'path' | 'username' | null. Never returns the match.
+function pathKind(text) {
+  const FL = require('../../desk-floor.js');
+  const o = { user: os.userInfo().username, home: os.homedir() };
+  const s = String(text);
+  let names = [];
+  try { names = FL.scanPaths(s, o).concat(FL.scanPaths(s.replace(/\\/g, ''), o)); } catch (e) { return 'path'; }
+  if (!names.length) return null;
+  return names.some((n) => !/(^|:)username$/.test(n)) ? 'path' : 'username';
+}
+// a key label for logs and records: key-shaped, else '?', none '-'; a path hit also gives '?'
+const keyLabel = (k) => (k === undefined || k === null || k === '-' ? '-' : KEY_SHAPE.test(String(k)) && !pathKind(String(k)) ? String(k) : '?');
 
 // first 32 hex of sha256(project.code | op | canonical args | session)
 const idemKey = (code, op, args, session) => sha256([code, op, canonicalJson(args), session].join('|')).slice(0, 32);
@@ -295,13 +321,17 @@ function queueList(cache) {
 
 function queueAdd(cache, entry) {
   const key = queueKey(true);
-  const dir = ensureDir(queueDir(cache));
-  let q = queueList(cache).reduce((m, r) => Math.max(m, (r.entry && r.entry.q) || 0, parseInt(r.name, 10) || 0), 0) + 1;
-  for (;;) {
-    const e = Object.assign({}, entry, { q });
-    e.mac = macOf(key, e);
-    try { fs.writeFileSync(path.join(dir, String(q).padStart(6, '0') + '.json'), JSON.stringify(e), { mode: 0o600, flag: 'wx' }); return q; } catch (err) { if (err.code !== 'EEXIST') throw err; q++; }
-  }
+  return withLock(cache, () => {
+    const dir = ensureDir(queueDir(cache));
+    const rows = queueList(cache);
+    if (rows.length >= QUEUE_CAP) throw new DeskError('queue_full');
+    let q = rows.reduce((m, r) => Math.max(m, (r.entry && r.entry.q) || 0, parseInt(r.name, 10) || 0), 0) + 1;
+    for (;;) {
+      const e = Object.assign({}, entry, { q });
+      e.mac = macOf(key, e);
+      try { fs.writeFileSync(path.join(dir, String(q).padStart(6, '0') + '.json'), JSON.stringify(e), { mode: 0o600, flag: 'wx' }); return q; } catch (err) { if (err.code !== 'EEXIST') throw err; q++; }
+    }
+  });
 }
 
 // ---- signing through approval.js ---------------------------------------------------------------------------------
@@ -320,5 +350,5 @@ function signViaApproval(harnessDir, ev, keyPath) {
 module.exports = {
   DeskError, Unreachable, exitOf, canonicalJson, sha256, sha12, ulid, idemKey, parseArgv, anyAtRef, readAtFile, expandArgs, strings,
   ensureDir, configDir, cacheRoot, writeAtomic, readRegistry, writeRegistry, git, repoTop, mainWorktree, gitDirOf, resolveRef, headSha, withLock, sleepSync,
-  queueKey, macOf, macValid, queueList, queueAdd, signViaApproval, untrusted, formatRead,
+  queueKey, macOf, macValid, queueList, queueAdd, ulidMs, ULID_FILE, QUEUE_FILE, QUEUE_CAP, pathKind, keyLabel, signViaApproval, untrusted, formatRead,
 };

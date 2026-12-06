@@ -20,7 +20,7 @@ const MAX_LINES = 10;
 const MAX_LINE = 1024;
 const MAX_FILE = 16 * 1024;
 // REQ-23: never applied from a DESK block, whatever the policy says.
-const DENY = new Set(['init', 'doctor', 'digest', 'flush', 'export', 'view', 'create_project', 'create_spec_from_decision', 'revise_spec']);
+const DENY = new Set(['init', 'doctor', 'digest', 'flush', 'export', 'view', 'create_project', 'create_spec_from_decision', 'revise_spec', 'prune']);
 const NAME = /^[A-Za-z0-9_-]{1,80}$/;
 // Port options a DESK line may never set as name=value (appsec S-02): they would read files or change the read shape.
 const RESERVED = new Set(['json-args', 'fields', 'limit', '_', 'agent-type', 'role', 'as']);
@@ -30,9 +30,9 @@ const KNOWN_OPS = (() => {
   try { for (const t of JSON.parse(fs.readFileSync(path.join(HARNESS, 'desk', 'tabtab-tools.snapshot.json'), 'utf8')).tools) if (t && typeof t.name === 'string') s.add(t.name); } catch (e) { /* floor list only */ }
   return s;
 })();
-const KEY_SHAPE = /^(?:[A-Za-z]{1,10}-[0-9]{1,6}|spec-[0-9]{4})$/;
 const opLabel = (op) => (op === '-' ? '-' : KNOWN_OPS.has(op) ? op : '?');
-const keyLabel = (k) => (k === undefined || k === null || k === '-' ? '-' : KEY_SHAPE.test(String(k)) ? String(k) : '?');
+const keyLabel = (k) => C.keyLabel(k);
+const HINT = 'ERR path_in_payload use a project-relative path or @<file> in the scratchpad';
 const secretIn = (s) => FL.scanSecrets(s).length > 0 || FL.scanSecrets(String(s).replace(/\\/g, '')).length > 0;
 // The transcript directory of this project: ~/.claude/projects/<cwd with every non-alphanumeric character as '-'> (appsec S-07).
 const projDirName = (p) => String(p).replace(/[^A-Za-z0-9]/g, '-');
@@ -114,16 +114,23 @@ function storeRejected(cache, rec, rawLine) {
     const d = path.join(cache, 'rejected');
     dir700(cache); dir700(d);
     const o = { op: opLabel(rec.op), key: keyLabel(rec.key), code: rec.code };
-    // the line is kept only when neither it nor its backslash-stripped form carries a secret (appsec S-04)
+    // the line is kept only when neither it nor its backslash-stripped form carries a secret (appsec S-04), a path or a
+    // username (spec 0017); each @<path> token is stored as @<file>
     if (rawLine !== undefined && rec.code !== 'line_too_long') {
-      if (secretIn(rawLine)) o.code = 'secret_in_payload'; else o.line = rawLine;
+      const shown = String(rawLine).replace(/@\S+/g, '@<file>');
+      if (secretIn(rawLine)) o.code = 'secret_in_payload'; else if (!C.pathKind(shown)) o.line = shown;
     }
     fs.writeFileSync(path.join(d, C.ulid() + '.json'), JSON.stringify(o), { mode: 0o600 });
   } catch (e) { /* storing never blocks */ }
 }
 
 function logLine(cache, op, key, status) {
-  try { dir700(cache); fs.appendFileSync(path.join(cache, 'hook.log'), [opLabel(op), keyLabel(key), String(status).replace(/[^a-z_]/g, '').slice(0, 40) || '?'].join(' ') + '\n', { mode: 0o600 }); } catch (e) { /* ignore */ }
+  try {
+    dir700(cache);
+    // a field that hits the path scan is written as <path>
+    const f = [opLabel(op), keyLabel(key), String(status).replace(/[^a-z_]/g, '').slice(0, 40) || '?'].map((x) => (C.pathKind(x) ? '<path>' : x));
+    fs.appendFileSync(path.join(cache, 'hook.log'), f.join(' ') + '\n', { mode: 0o600 });
+  } catch (e) { /* ignore */ }
 }
 
 function bumpCount(cache, name) {
@@ -171,7 +178,7 @@ function unitHasWrite(top, unit) {
 // opts: policyPath, projectsRoot, scratchRoots, deadlineMs, run (port entry), now. Returns a summary for tests; never throws.
 function handle(payload, opts) {
   opts = opts || {};
-  const sum = { applied: [], rejected: [], unsent: [] };
+  const sum = { applied: [], rejected: [], unsent: [], hints: [] };
   try {
     const run = opts.run || HOOK_RUN;
     const deadline = opts.deadlineMs === undefined ? 2000 : opts.deadlineMs;
@@ -212,11 +219,18 @@ function handle(payload, opts) {
 
     // Validate every line first (queue), then send within the deadline.
     const jobs = [];
-    const reject = (op, key, code, raw) => { storeRejected(cache, { op, key, code }, raw); logLine(cache, op, key, code); sum.rejected.push(code); };
+    const reject = (op, key, code, raw) => {
+      storeRejected(cache, { op, key, code }, raw); logLine(cache, op, key, code); sum.rejected.push(code);
+      if (code === 'path_in_payload' && !sum.hints.includes(HINT)) sum.hints.push(HINT);
+    };
+    // path and username scan of one text; the `@<path>` tokens of a line are exempt (scanPaths), their content is scanned
+    const kindOf = (s) => C.pathKind(s);
     block.lines.forEach((raw, idx) => {
       if (idx >= MAX_LINES) { reject('-', '-', 'too_many_lines'); return; }
       if (Buffer.byteLength(raw, 'utf8') > MAX_LINE) { reject('-', '-', 'line_too_long'); return; }
       if (secretIn(raw)) { reject((raw.trim().split(/\s+/)[0] || '-'), '-', 'secret_in_payload'); return; }
+      const lk = kindOf(raw);
+      if (lk) { reject((raw.trim().split(/\s+/)[0] || '-'), '-', lk === 'path' ? 'path_in_payload' : 'username_in_payload', raw); return; }
       const toks = tokenize(raw);
       if (!toks || !toks.length || toks[0].n) { reject('-', '-', 'bad_line', raw); return; }
       const op = toks[0].v;
@@ -235,8 +249,8 @@ function handle(payload, opts) {
         pos = [pos[0]].concat(pos.slice(2)).filter((x) => x !== undefined);
         named = named.filter((x) => x.n.toLowerCase() !== 'verdict').concat([{ n: 'verdict', v: verdict.toLowerCase() }]);
       }
-      const argv = [op];
-      for (const p of pos) { if (/^-/.test(p) || /^@/.test(p)) { reject(op, '-', 'bad_line', raw); return; } argv.push(p); }
+      // at_path_* first: each @ file is read once, that buffer is scanned and the same buffer is sent
+      const vals = [];
       for (const nv of named) {
         let v = nv.v;
         if (v.startsWith('@')) {
@@ -244,11 +258,22 @@ function handle(payload, opts) {
           const f = readScratch(v.slice(1), payload.scratchpad_dir, scratchRoots);
           if (f.err) { reject(op, pos[0] || '-', f.err, raw); return; }
           v = f.text;
-          if (FL.scanSecrets(v).length) { reject(op, pos[0] || '-', 'secret_in_payload'); return; }
         }
-        if (/^@/.test(v) || /^-/.test(v)) { reject(op, pos[0] || '-', 'bad_line', raw); return; }
-        argv.push('--' + nv.n, v);
+        vals.push({ n: nv.n, v });
       }
+      // the three scans per arg (secret, path, username), after @ expansion
+      for (const v of pos.concat(vals.map((x) => x.v))) {
+        if (secretIn(v)) { reject(op, pos[0] || '-', 'secret_in_payload'); return; }
+      }
+      for (const v of pos.concat(vals.map((x) => x.v))) {
+        const k = kindOf(v);
+        if (k) { reject(op, pos[0] || '-', k === 'path' ? 'path_in_payload' : 'username_in_payload', raw); return; }
+      }
+      // value bad_line last
+      if (pos.some((p) => /^-/.test(p) || /^@/.test(p))) { reject(op, '-', 'bad_line', raw); return; }
+      if (vals.some((x) => /^@/.test(x.v) || /^-/.test(x.v))) { reject(op, pos[0] || '-', 'bad_line', raw); return; }
+      const argv = [op].concat(pos);
+      for (const x of vals) argv.push('--' + x.n, x.v);
       jobs.push({ op, key: pos[0] || '-', argv, raw });
     });
 

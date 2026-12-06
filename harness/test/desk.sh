@@ -21,4 +21,6 @@ run "$HERE/fixtures/desk/settings.test.js"
 run "$HERE/fixtures/desk/round2.test.js"
 # 0017 P-1: scanPaths (AC-14)
 run "$HERE/fixtures/desk/paths.test.js"
+# 0017 P-2: prune, queue cap, quarantine, path scan in hook and tt (AC-10..13, 15)
+run "$HERE/fixtures/desk/retention.test.js"
 exit "$rc"
