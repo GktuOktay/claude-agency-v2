@@ -10,6 +10,8 @@
 // OPEN (needs a live token, probes P-4 and P-7): the real tool input schemas and the shape of real answers.
 // Arguments are sent as named fields plus `positional` (the positional words) plus `project` (the code); an answer is
 // read as JSON `{key, state}` for writes and `{text}` or raw text for reads. Verified against the fake only.
+// Except `list_projects` (init): input `{}` and answer `{"items":[{id, code, status, untrusted}]}` verified live
+// 2026-12-06 (spec 0025, docs/kanit/0025-live-shape.md).
 
 const fs = require('fs');
 const os = require('os');
@@ -199,6 +201,38 @@ function read(ctx, op, req) {
   return C.formatRead(textOf(o), req.fields, req.limit);
 }
 
+// The list_projects answer read by init (spec 0025 §7 checks 3-6). Any other shape refuses with
+// ERR maintenance project-list: nothing is bound and no prompt opens, so a drifted answer never skips the "y".
+// Ceiling: a list this long may be one page of a longer one, so its completeness cannot be assumed (appsec S-01).
+const MAX_PROJECTS = 100;
+const CODE_RE = /^[A-Za-z0-9]{1,16}$/;
+const LIST_KEYS = new Set(['items', 'nextCursor', 'next', 'cursor', 'hasMore', 'total']);
+function parseProjectList(o) {
+  textOf(o); // transport and JSON-RPC errors keep their mapping
+  const bad = () => new C.DeskError('maintenance', 'project-list');
+  const r = JSON.parse(o.body).result;
+  const content = r && r.content;
+  if (!Array.isArray(content) || content.length !== 1) throw bad();
+  const c = content[0];
+  if (!c || typeof c !== 'object' || c.type !== 'text' || typeof c.text !== 'string') throw bad();
+  let v;
+  try { v = JSON.parse(c.text); } catch (e) { throw bad(); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad();
+  const items = v.items;
+  if (!Object.prototype.hasOwnProperty.call(v, 'items') || !Array.isArray(items) || items.length >= MAX_PROJECTS) throw bad();
+  for (const k of Object.keys(v)) {
+    if (!LIST_KEYS.has(k)) throw bad();
+    const x = v[k];
+    if ((k === 'nextCursor' || k === 'next' || k === 'cursor') && x !== null && x !== '') throw bad();
+    if (k === 'hasMore' && x !== false) throw bad();
+    if (k === 'total' && (typeof x !== 'number' || x !== items.length)) throw bad();
+  }
+  return items.map((p) => {
+    if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.code !== 'string' || !CODE_RE.test(p.code)) throw bad();
+    return p.code;
+  });
+}
+
 // Binds the project code to this repository. A code the server already lists needs a "y" read from the terminal.
 function init(ctx) {
   C.ensureDir(ctx.cache);
@@ -208,11 +242,12 @@ function init(ctx) {
     if (e && e.repoId === ctx.repoId) return;
     if (e) throw new C.DeskError('config_invalid', 'code-taken');
     const cn = connection({});
-    const o = exchange(cn.url, cn.token, 'list_projects', { project: ctx.code });
+    const o = exchange(cn.url, cn.token, 'list_projects', {});
     if (o.status !== 200) failFor(o, '-');
-    const j = jsonOf(textOf(o));
-    const list = (j && Array.isArray(j.projects) ? j.projects : Array.isArray(j) ? j : []).map((p) => (p && typeof p === 'object' ? p.code : p));
-    if (list.includes(ctx.code) && FL.confirmTty('Bind project code ' + ctx.code + ' (already on the server) to ' + ctx.root + '? [y/N] ', ctx.opts && ctx.opts.ttyOpen) !== 'yes') throw new C.DeskError('config_invalid', 'project-binding');
+    const own = String(ctx.code).toUpperCase(); // locale-free on purpose (appsec S-04)
+    const listed = parseProjectList(o).some((code) => code.toUpperCase() === own);
+    // confirmTty appends ' [y/N] ' itself (spec 0025 AC-12)
+    if (listed && FL.confirmTty('Bind project code ' + ctx.code + ' (already on the server) to ' + ctx.root + '?', ctx.opts && ctx.opts.ttyOpen) !== 'yes') throw new C.DeskError('config_invalid', 'project-binding');
     reg[ctx.code] = { repoId: ctx.repoId, backend: 'tabtab' };
     C.writeRegistry(reg);
   });
