@@ -248,6 +248,121 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     setUrl(fake.url);
   }
 
+  // ---- spec 0025: list_projects contract, fail closed, prompt capture ----------------------------------------
+  {
+    const assert = require('assert');
+    const LPF = JSON.parse(fs.readFileSync(path.join(REPO, 'harness/test/fixtures/desk/list-projects.response.json'), 'utf8'));
+    const PDRV = path.join(T, 'promptdriver.js');
+    fs.writeFileSync(PDRV, "const fs = require('fs'); const f = process.argv[4]; const pf = process.argv[5]; let called = 0;\nconst r = require(process.argv[2]).run(JSON.parse(process.argv[3]), { ttyOpen: () => { called++; return { r: fs.openSync(f, 'r'), w: fs.openSync(pf, 'w') }; } });\nconsole.log(r.code + '|' + r.out);\n");
+    const PROMPT = path.join(T, 'prompt.out');
+    const promptA = async (args, file) => {
+      fs.rmSync(PROMPT, { force: true });
+      const r = await spawnA([PDRV, path.join(REPO, 'harness/bin/tt.js'), JSON.stringify(args), file, PROMPT], { detached: true });
+      const i = r.out.indexOf('|');
+      return { code: Number(r.out.slice(0, i)), out: r.out.slice(i + 1), err: r.err, prompt: fs.existsSync(PROMPT) ? fs.readFileSync(PROMPT, 'utf8') : '' };
+    };
+    const TOKS = { [TOK['claude-code']]: 'claude-code', [TOK['agency-gate']]: 'agency-gate' };
+    const rpcPost = (f, params) => new Promise((res) => {
+      const body = JSON.stringify({ jsonrpc: '2.0', id: 77, method: 'tools/call', params });
+      const rq = require('http').request(f.url + '/mcp', { method: 'POST', headers: { authorization: 'Bearer ' + TOK['claude-code'], 'content-type': 'application/json' } }, (rs) => {
+        let b = ''; rs.on('data', (d) => { b += d; }); rs.on('end', () => res({ status: rs.statusCode, body: JSON.parse(b) }));
+      });
+      rq.end(body);
+    });
+    const f3 = await FAKE.start({ tokens: TOKS, projects: [] });
+    setUrl(f3.url);
+    const regNow = () => (fs.existsSync(REGF) ? JSON.parse(fs.readFileSync(REGF, 'utf8')) : {});
+
+    // AC-1, AC-2
+    unbind();
+    const a1 = await ttA(['init']);
+    const lp = f3.requests.filter((x) => x.tool === 'list_projects').pop();
+    t('AC-1 list_projects sent with arguments present and equal to {}', a1.code === 0 && lp && lp.rawArgs !== undefined && JSON.stringify(lp.rawArgs) === '{}', JSON.stringify(lp && lp.rawArgs));
+    unbind();
+    const a2 = await promptA(['init'], TTYN);
+    t('AC-2 empty items: init ok DEM, bound, driver not called', a2.code === 0 && a2.out === 'init ok DEM' && regNow().DEM && regNow().DEM.repoId === REPOID && a2.prompt === '', a2.out + a2.err);
+    unbind();
+    f3.queue('list_projects', [{ result: { items: [{ code: 'OTH' }] } }]);
+    const a2b = await promptA(['init'], TTYN);
+    t('AC-2 only OTH listed: init ok DEM, bound, driver not called', a2b.code === 0 && a2b.out === 'init ok DEM' && regNow().DEM && a2b.prompt === '', a2b.out + a2b.err);
+
+    // AC-7, AC-8 table
+    const items = (n) => ({ items: Array.from({ length: n }, (_, i) => ({ code: 'P' + (i + 1) })) });
+    const refuse = [
+      ['not json', 'not json'], ['null', null], ['[]', []], ['{}', {}], ['items object', { items: {} }], ['items [null]', { items: [null] }],
+      ['items [string]', { items: ['DEM'] }], ['no code', { items: [{ id: 'p-1' }] }], ['code number', { items: [{ code: 7 }] }],
+      ['trailing space', { items: [{ code: 'DEM ' }] }], ['zero-width', { items: [{ code: 'DE​M' }] }], ['fullwidth', { items: [{ code: 'ＤＥＭ' }] }],
+      ['empty code', { items: [{ code: '' }] }], ['17 chars', { items: [{ code: 'ABCDEFGHIJKLMNOPQ' }] }], ['100 items', items(100)],
+      ['nextCursor c2', { items: [], nextCursor: 'c2' }], ['next x', { items: [], next: 'x' }], ['cursor x', { items: [], cursor: 'x' }],
+      ['hasMore true', { items: [], hasMore: true }], ['hasMore "false"', { items: [], hasMore: 'false' }],
+      ['total 2 vs 1', { items: [{ code: 'OTH' }], total: 2 }], ['total "0"', { items: [], total: '0' }], ['extra key', { items: [], extra: 1 }],
+    ];
+    for (const [name, v] of refuse) {
+      unbind(); f3.queue('list_projects', [{ result: v }]);
+      const r = await promptA(['init'], TTYY);
+      t('AC-7/8 refused (' + name + ')', r.code === 1 && r.out === 'ERR maintenance project-list' && !fs.existsSync(REGF) && r.prompt === '', r.out + r.err);
+    }
+    const rawRefuse = [['no content', {}], ['empty content', { content: [] }],
+      ['two text blocks', { content: [{ type: 'text', text: '{"items":[]}' }, { type: 'text', text: '{"items":[]}' }] }],
+      ['image block', { content: [{ type: 'image', text: '{"items":[]}' }] }]];
+    for (const [name, v] of rawRefuse) {
+      unbind(); f3.queue('list_projects', [{ rawResult: v }]);
+      const r = await promptA(['init'], TTYY);
+      t('AC-7 envelope refused (' + name + ')', r.code === 1 && r.out === 'ERR maintenance project-list' && !fs.existsSync(REGF) && r.prompt === '', r.out + r.err);
+    }
+    const bindOk = [['nextCursor null', { items: [], nextCursor: null }], ['hasMore false', { items: [], hasMore: false }],
+      ['total 1', { items: [{ code: 'OTH' }], total: 1 }], ['99 items', items(99)]];
+    for (const [name, v] of bindOk) {
+      unbind(); f3.queue('list_projects', [{ result: v }]);
+      const r = await promptA(['init'], TTYN);
+      t('AC-8 binds (' + name + ')', r.code === 0 && r.out === 'init ok DEM' && regNow().DEM && r.prompt === '', r.out + r.err);
+    }
+    unbind();
+    await f3.stop();
+
+    // AC-6 case folding
+    const f4 = await FAKE.start({ tokens: TOKS, projects: ['dem'] });
+    setUrl(f4.url);
+    const c6a = await ttA(['init']);
+    t('AC-6a server dem, repo DEM: needs terminal', c6a.out === 'ERR config_invalid project-binding' && !fs.existsSync(REGF), c6a.out);
+    await f4.stop();
+    const f5 = await FAKE.start({ tokens: TOKS, projects: ['dim'] });
+    setUrl(f5.url);
+    fs.writeFileSync(YML, fs.readFileSync(YML, 'utf8').replace('code: DEM', 'code: DIM'));
+    const c6b = await ttA(['init'], { env: { LC_ALL: 'tr_TR.UTF-8', LANG: 'tr_TR.UTF-8' } });
+    t('AC-6b server dim, repo DIM, tr_TR: needs terminal', c6b.out === 'ERR config_invalid project-binding' && !fs.existsSync(REGF), c6b.out);
+    fs.writeFileSync(YML, fs.readFileSync(YML, 'utf8').replace('code: DIM', 'code: DEM'));
+    await f5.stop();
+    const initSrc = fs.readFileSync(path.join(REPO, 'harness/bin/desk/tabtab.js'), 'utf8');
+    const initBody = initSrc.slice(initSrc.indexOf('function init(ctx)'), initSrc.indexOf('function doctor(ctx)'));
+    t('AC-6 init() has no toLocaleUpperCase, toLocaleLowerCase or localeCompare', initBody.length > 100 && !/toLocaleUpperCase|toLocaleLowerCase|localeCompare/.test(initBody));
+
+    // AC-9, AC-10, AC-11
+    const f6 = await FAKE.start({ tokens: TOKS, projects: ['DEM'] });
+    const bad = await rpcPost(f6, { name: 'list_projects', arguments: { project: 'DEM' } });
+    t('AC-9 non-empty arguments rejected with the fixture status and body (id echoed)', bad.status === LPF.invalidInput.httpStatus && JSON.stringify(bad.body) === JSON.stringify(Object.assign({}, LPF.invalidInput.body, { id: 77 })), JSON.stringify(bad));
+    const noArgs = await rpcPost(f6, { name: 'list_projects' });
+    const emptyArgs = await rpcPost(f6, { name: 'list_projects', arguments: {} });
+    t('AC-9 absent or empty arguments accepted', noArgs.status === 200 && emptyArgs.status === 200, noArgs.status + ' ' + emptyArgs.status);
+    let deq = true; try { assert.deepStrictEqual(JSON.parse(emptyArgs.body.result.content[0].text), LPF.ok); } catch (e) { deq = false; }
+    t('AC-10 fake default answer deep-equals the fixture ok member', deq, emptyArgs.body.result.content[0].text);
+    const keys = (o) => Object.keys(o).sort().join(',');
+    const fixText = fs.readFileSync(path.join(REPO, 'harness/test/fixtures/desk/list-projects.response.json'), 'utf8');
+    t('AC-11 fixture shape', keys(LPF) === 'invalidInput,ok' && keys(LPF.ok) === 'items' && LPF.ok.items.every((i) => keys(i) === 'code,id,status,untrusted' && ['id', 'code', 'status'].every((k) => typeof i[k] === 'string') && keys(i.untrusted) === 'title' && typeof i.untrusted.title === 'string'));
+    t('AC-11 fixture holds no home path or UUID', !/\/Users\/|\/home\/[A-Za-z]/.test(fixText) && !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(fixText));
+    await f6.stop();
+
+    // AC-12 prompt bytes, untrusted title never shown
+    const f7 = await FAKE.start({ tokens: TOKS, projects: ['DEM'], titles: ['ZZMARKERZZ'] });
+    setUrl(f7.url);
+    const p12 = await promptA(['init'], TTYN);
+    t('AC-12 prompt is exactly the expected bytes, [y/N] once', p12.prompt === 'Bind project code DEM (already on the server) to ' + fs.realpathSync(PROJ) + '? [y/N] ', JSON.stringify(p12.prompt));
+    t('AC-12 title marker in no prompt, stdout or stderr', !(p12.prompt + p12.out + p12.err).includes('ZZMARKERZZ'));
+    await f7.stop();
+    setUrl(fake.url);
+    unbind();
+  }
+
   // ---- AC-16 gate identity ----------------------------------------------------------------------------------
   {
     bind();
