@@ -135,3 +135,9 @@ Description: code, install, migration, freeze; each reverts by one command (spec
 - Cause: delivery AppSec S-03 (bare `env` resolves via PATH), S-06 (exact-string uninstall misses after a node upgrade), QA AC-15 (the unit has already stopped at SubagentStop and cannot see the hint).
 - Change: §7.2 user entry uses `/usr/bin/env`; uninstall matches an agency entry by its `<main>/harness/session-start.js` suffix (§7.2, AC-4, §8 T-2); AC-15 hint = non-blocking `systemMessage` from the hook. Summary trimmed (0024 precondition met) to stay under 25,600 B.
 - CEO approved in chat; re-sign required.
+
+## Delta 4 (after signature, 2026-12-06)
+- Cause: delivery AppSec round 2 S-02 (MEDIUM, open after round 2 -> security stop): CI shallow checkout (`.github/workflows/check.yml`, depth 1, no main ref) lets a PR remove the pointer from a frozen file and pass md-freeze; N-1 (LOW): once pointers land on main, every PR CI run fails with no anchor.
+- Change: `.github/workflows/check.yml` added to Unlocks and P-4; AC-2: CI fetches main; with no main ref in CI each tracked file fails md-freeze. Wording trimmed in §7.2 (user entry, prune) and AC-2 to stay under 25,600 B; no normative change there.
+- Also in this fix round (no spec change): N-2 (LOW) per-repo empty-tree id for GIT_ATTR_SOURCE (SHA-256 repos).
+- CEO chose Delta 4 in chat (2026-12-06); re-sign required. A workflow diff sends the main PR to the CEO (rule 4).

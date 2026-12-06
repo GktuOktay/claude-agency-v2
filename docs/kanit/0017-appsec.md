@@ -15,3 +15,12 @@ I-2 [INFO] Main merge to CEO: harness/test lines changed (hook.test.js:103, sett
 
 Checked clean: diff hygiene; hook systemMessage is constant HINT; @ file read once O_NOFOLLOW; secret before path; prune hardened; detector children env -i; installer symlink/malformed refusal, 600 temp+rename; CLAUDE.md bootstrap verbatim §7.1(d); no dependency.
 Not verified: S-01 runtime (guard); lint-rules.sh and full check; §7.4/AC-8 byte checks (QA); tool-watch children PATH; prune races; tabtab adapter paths; digest perf at caps; DAST.
+
+---
+AppSec report round 2 (re-check, diff 7bf326d..ecd3ecd) | Head: ecd3ecd4f9ecbfa80cd9426752e4ccca0827fac1
+Summary: CRITICAL 0 · HIGH 0 · MEDIUM 1 · LOW 2 · INFO 0 | Verdict: FAIL (S-02 MEDIUM open after round 2 -> security stop, CEO)
+S-01 CLOSED 353631b · S-03 CLOSED 11216da · S-04 CLOSED ea3d158 (residual .git/info/attributes, README.md:205) · S-05 CLOSED 2dec714 · S-06 CLOSED 11216da · S-07 CLOSED a2514d3
+S-02 [MEDIUM] OPEN: CI shallow checkout (.github/workflows/check.yml:23-25, depth 1, no main ref) -> lint.js:488-489 `continue` when no anchor and no pointer -> a PR that removes the pointer from a frozen file passes CI (reproduced: depth-1 clone `ok`, full clone `FAIL md-freeze: STATE.md`). Fix: CI fetches origin/main; under CI=true fail for all tracked files when no anchor resolves.
+N-1 [LOW] lint.js:490 + check.yml:23: once pointers land on main, every PR/dev/test CI run fails (no anchor). Fix: same workflow fetch, before or with the freeze.
+N-2 [LOW] harness/bin/desk/common.js:194,201 SHA-1 empty-tree id in GIT_ATTR_SOURCE -> exit 128 in SHA-256 repos (fails closed). Fix: per-repo empty tree via object format / hash-object; add test.
+Accepted: none. Not scanned: dependency audit (none), full check, site/index.html (generated).
