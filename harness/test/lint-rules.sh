@@ -493,5 +493,24 @@ fresh; rep "$C/templates/spec-tam.md" 's/^## Summary$/## Brief/'; neg "0018 CB-7
 fresh; rep "$C/templates/spec-tam.md" 's/Files touched/Paths/'; neg "0018 CB-7 header cell renamed" spec-template
 fresh; lint "$C"; for r in spec-size spec-summary spec-packets spec-template; do t "0018 PB-1 real tree ok $r" yes "$(has "^ok    $r")"; done
 
+# --- spec 0017 AC-2: md-freeze (pointer, body hash, line 1 equal to main's) ---------------------
+frz() { # frz <file> <body>: writes <file> in $C with the §7.3 pointer over <body>
+  mkdir -p "$(dirname "$C/$1")"; printf '%s\n' "$2" > "$T/body.tmp"
+  h=$(shasum -a 256 < "$T/body.tmp" | cut -d' ' -f1)
+  { printf '<!-- frozen: spec 0017; live record: desk; body-sha256 %s -->\n' "$h"; cat "$T/body.tmp"; } > "$C/$1"
+}
+gitmain() { ( cd "$C" && git init -q -b main . && git add "$1" && git -c user.email=t@t -c user.name=t commit -qm m ) >/dev/null 2>&1; }
+fresh; lint "$C"; t "0017 AC-2 no pointer anywhere: not checked, ok" yes "$(has '^ok    md-freeze')"
+fresh; frz STATE.md "# frozen body"; lint "$C"; t "0017 AC-2 valid pointer: exit 0" 0 "$rc"; t "0017 AC-2 valid pointer: ok md-freeze" yes "$(has '^ok    md-freeze')"
+fresh; frz STATE.md "# frozen body"; printf 'x\n' >> "$C/STATE.md"; neg "0017 AC-2 byte added below pointer" md-freeze
+fresh; frz docs/ACIK-ISLER.md "# a"; sed 's/# a/# b/' "$C/docs/ACIK-ISLER.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/docs/ACIK-ISLER.md"; neg "0017 AC-2 byte changed below pointer" md-freeze
+fresh; frz STATE.md "# frozen body"; sed '1s/[0-9a-f]\{64\}/0000000000000000000000000000000000000000000000000000000000000000/' "$C/STATE.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/STATE.md"; neg "0017 AC-2 wrong hash" md-freeze
+fresh; frz STATE.md "# frozen body"; sed '1s/body-sha256 /body-sha256 X/' "$C/STATE.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/STATE.md"; neg "0017 AC-2 malformed pointer" md-freeze
+fresh; frz docs/KARARLAR.md "# k"; sed '1s/spec 0017/spec 0018/' "$C/docs/KARARLAR.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/docs/KARARLAR.md"; neg "0017 AC-2 pointer text altered" md-freeze
+fresh; frz STATE.md "# one"; gitmain STATE.md; frz STATE.md "# two"; neg "0017 AC-2 line 1 differs from main's pointer" md-freeze
+fresh; frz STATE.md "# one"; gitmain STATE.md; lint "$C"; t "0017 AC-2 line 1 equals main's pointer: exit 0" 0 "$rc"
+fresh; frz STATE.md "# one"; gitmain STATE.md; printf '%s\n' '# plain, pointer removed' > "$C/STATE.md"; neg "0017 AC-2 pointer on main removed in the file" md-freeze
+fresh; lint "$C"; t "0017 PB-1 real tree ok md-freeze" yes "$(has '^ok    md-freeze')"
+
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
