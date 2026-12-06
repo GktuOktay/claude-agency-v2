@@ -485,9 +485,10 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
       line1 = (nl < 0 ? buf : buf.subarray(0, nl)).toString("utf8");
       body = nl < 0 ? Buffer.alloc(0) : buf.subarray(nl + 1);
     }
+    // appsec S-02 / N-1: under CI with no anchor nothing can be compared, so every present file fails, pointer or not.
+    if (anchor === null && process.env.CI === "true" && buf !== null) { bad.push(rel + " (CI: no origin/main or main to anchor line 1)"); continue; }
     const pointerLike = line1 !== null && line1.startsWith("<!-- frozen:");
     if (!mainPointer && !pointerLike) continue;
-    if (pointerLike && anchor === null && process.env.CI === "true") { bad.push(rel + " (CI: no origin/main or main to anchor line 1)"); continue; }
     const m = line1 === null ? null : POINTER.exec(line1);
     if (!m) { bad.push(rel); continue; }
     if (require("crypto").createHash("sha256").update(body).digest("hex") !== m[1]) { bad.push(rel); continue; }

@@ -519,7 +519,10 @@ fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# two"; 
 fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# one"; lint "$C"; t "0017 S-02 line 1 equals origin/main's: exit 0" 0 "$rc"
 fresh; frz STATE.md "# one"; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lintci "$C"; t "0017 S-02 CI, pointer file, no main ref: exit 1" 1 "$rc"; t "0017 S-02 CI, pointer file, no main ref: FAIL md-freeze" yes "$(has '^FAIL  md-freeze')"
 fresh; frz STATE.md "# one"; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lint "$C"; t "0017 S-02 no CI, pointer file, no main ref: not failed" yes "$(has '^ok    md-freeze')"
-fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lintci "$C"; t "0017 S-02 CI, no pointer anywhere, no main ref: ok (pre-pointer repo)" yes "$(has '^ok    md-freeze')"
+fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lintci "$C"; t "0017 S-02 CI, no pointer anywhere, no main ref: exit 1" 1 "$rc"; t "0017 S-02 CI, no pointer anywhere, no main ref: FAIL md-freeze" yes "$(has '^FAIL  md-freeze')"
+fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lint "$C"; t "0017 S-02 no CI, no pointer, no main ref: ok" yes "$(has '^ok    md-freeze')"
+fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; printf '%s\n' '# plain, pointer removed' > "$C/STATE.md"; lintci "$C"; t "0017 N-1 CI, origin/main present, pointer removed on PR side: FAIL" yes "$(has '^FAIL  md-freeze')"
+fresh; gitmain STATE.md 2>/dev/null; ( cd "$C" && git init -q -b main . && git add -A && git -c user.email=t@t -c user.name=t commit -qm m ) >/dev/null 2>&1; gitorigin; lintci "$C"; t "0017 N-1 CI, origin/main present, current tree: ok" yes "$(has '^ok    md-freeze')"
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
