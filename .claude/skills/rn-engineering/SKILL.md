@@ -56,7 +56,7 @@ Read, Grep, Glob, Write, Edit, MultiEdit, Bash on the host under the hooks of sp
 
 ## Stop and escalate
 - A distribution identity is visible, or the guard hook entry is missing: stop, report to the CEO.
-- 3 failed attempts on the same error: stop, write `STATE.md`.
+- 3 failed attempts on the same error: stop, write the summary to the desk (`save_work_summary`), or `STATE.md` where the project has no desk config.
 - A device-only item or an undefined UX state (Type 1): park, report with a recommendation.
 
 ## Examples

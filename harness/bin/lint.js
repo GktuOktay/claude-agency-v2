@@ -457,6 +457,38 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
   else ok("texts-0004: harness/README.md names G-1..G-22, the class strength order and the two-path rule; both spec templates carry '- Unlocks:'; CLAUDE.md rule 1 and the lane-0 and last lines of routing.md are the texts of §7.6");
 }
 
+// md-freeze (spec 0017, AC-2): a file whose line 1 is the freeze pointer must keep its body (all bytes after line 1's
+// newline) under the pointer's sha256, and line 1 must equal line 1 of the file on `main` when that is a pointer.
+// A file without a pointer on either side is not checked. Stops accidents, not a determined agent (T-8).
+{
+  const POINTER = /^<!-- frozen: spec 0017; live record: desk; body-sha256 ([0-9a-f]{64}) -->$/;
+  const bad = [];
+  for (const rel of ["STATE.md", "docs/ACIK-ISLER.md", "docs/KARARLAR.md"]) {
+    let buf = null;
+    try { buf = fs.readFileSync(path.join(ROOT, rel)); } catch { /* absent: not checked */ }
+    let mainLine1 = null;
+    if (fs.existsSync(path.join(ROOT, ".git"))) {
+      const r = require("child_process").spawnSync("git", ["-C", ROOT, "show", "main:" + rel], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+      if (r.status === 0) mainLine1 = r.stdout.toString("utf8").split("\n")[0].replace(/\r$/, "");
+    }
+    const mainPointer = mainLine1 !== null && POINTER.test(mainLine1);
+    let line1 = null, body = null;
+    if (buf !== null) {
+      const nl = buf.indexOf(10);
+      line1 = (nl < 0 ? buf : buf.subarray(0, nl)).toString("utf8");
+      body = nl < 0 ? Buffer.alloc(0) : buf.subarray(nl + 1);
+    }
+    const pointerLike = line1 !== null && line1.startsWith("<!-- frozen:");
+    if (!mainPointer && !pointerLike) continue;
+    const m = line1 === null ? null : POINTER.exec(line1);
+    if (!m) { bad.push(rel); continue; }
+    if (require("crypto").createHash("sha256").update(body).digest("hex") !== m[1]) { bad.push(rel); continue; }
+    if (mainPointer && line1 !== mainLine1) bad.push(rel);
+  }
+  if (bad.length) for (const f of bad) fail("md-freeze: " + f);
+  else ok("md-freeze: no frozen file changed");
+}
+
 // spec-size, spec-summary, spec-packets, spec-template (spec 0018): active fails, draft warns (R-10 pattern).
 {
   const NEW_FROM = 18, MAX_BYTES = 25600;
