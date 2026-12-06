@@ -124,3 +124,9 @@ Description: code, install, migration, freeze; each reverts by one command (spec
 - Change: `harness/test/fixtures/desk/hook.test.js` added to Unlocks and P-2; those two cases switch to a relative path so they still assert `bad_line`. No assertion removed or weakened (rule 7).
 - Ruling (Type 2): the AC-15 hint reaches the unit through the hook output channel of its event — invisible detail — cost if wrong: one hook edit.
 - CEO approved the delta in chat; re-sign required.
+
+## Delta 2 (after signature, 2026-12-06)
+- Cause: P-3 (e81c134) implements AC-6 (install-project.sh writes no SessionStart); `settings.test.js` `ac31()` asserted exactly one SessionStart entry in installed settings (lines ~42-44, "AC-32 empty dir"): 2 FAIL. Not in Unlocks.
+- Change: `harness/test/fixtures/desk/settings.test.js` added to Unlocks and P-3; `ac31()` for installed settings asserts the SessionStart entry is absent (AC-6). Repo-settings check (line ~38) unchanged. No assertion removed; the expectation follows the new requirement (rule 7).
+- Scan: no other harness/test file is broken by P-4 (Explore scan 2026-12-06).
+- CEO approved in chat; re-sign required.
