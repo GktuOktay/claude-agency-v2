@@ -277,6 +277,19 @@ if (FUNC || TIMING) {
       t('AC-5 C.git runs the git-path binary with core.fsmonitor and core.hooksPath neutralised', /^-c core\.fsmonitor= -c core\.hooksPath=\/dev\/null /.test(seen), seen);
       fs.rmSync(gp); fs.rmSync(log, { force: true });
     }
+    // N-2: a sha256 repo has a different empty tree; the hard-coded sha1 id made `git add` fail ("not a tree object")
+    {
+      const S = mk('sha256'); const mkf = path.join(MK, 'sha256-filter');
+      const gi = cp.spawnSync('/usr/bin/git', ['init', '-q', '--object-format=sha256', S], { encoding: 'utf8' });
+      if (gi.status !== 0) t('N-2 sha256 repo init (git too old?)', false, gi.stderr);
+      else {
+        cp.spawnSync('/usr/bin/git', ['-C', S, 'config', 'filter.ev.clean', 'touch ' + mkf + '; cat']);
+        fs.writeFileSync(path.join(S, '.gitattributes'), '* filter=ev\n'); fs.writeFileSync(path.join(S, 'a.txt'), 'x\n');
+        const o = cp.spawnSync(process.execPath, ['-e', "const C=require(" + JSON.stringify(CJ) + ");const r=C.git(process.argv[1],['add','-A']);process.stdout.write(String(r.status)+r.stderr)", S], { encoding: 'utf8', env: Object.assign({}, process.env, { HOME }) });
+        t('N-2 C.git add -A exits 0 in a sha256 repo', o.stdout === '0', o.stdout + o.stderr);
+        t('N-2 filter canary stays silent in a sha256 repo', !fs.existsSync(mkf));
+      }
+    }
     // toolWatchLines exemption: nothing outside the agency main worktree (spec 0017 appsec R3 LOW-1)
     {
       const o = cp.spawnSync(process.execPath, ['-e', "const S=require(" + JSON.stringify(path.join(REPO, 'harness/session-start.js')) + ");const C=require(" + JSON.stringify(CJ) + ");process.stdout.write(JSON.stringify(S.toolWatchLines(process.argv[1],C,[])))", C], { cwd: C, encoding: 'utf8', env: Object.assign({}, process.env, { HOME }) });
