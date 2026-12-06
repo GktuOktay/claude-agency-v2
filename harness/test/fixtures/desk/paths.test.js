@@ -18,7 +18,7 @@ const b64 = (s) => Buffer.from(s).toString('base64');
 const positives = [
   '/Users/x/y', '/private/tmp/z', '/tmp', 'x=/a/b', 'file:///etc/x', '~/x', '~bob/x', '$HOME/x', '${HOME}', '%userprofile%', '%USERPROFILE%\\x',
   'C:\\x\\y', 'c:/x', '\\\\srv\\share', '\\/Users\\/x', '\uFF0FUsers\uFF0Fx\uFF0Fy', '%2FUsers%2Fx%2Fy', '%252FUsers',
-  '%EF%BC%8FUsers%EF%BC%8Fx', b64('/Users/x/y'), 'see ' + b64('/home/alice/secret') + ' here', 'GOKTUG', 'hello Goktug!',
+  '%EF%BC%8FUsers%EF%BC%8Fx', 'see @/Users/x/y', '@/Users/x/y', 'ping @goktug', 'name=@/tmp/scratch/f.md', b64('/Users/x/y'), 'see ' + b64('/home/alice/secret') + ' here', 'GOKTUG', 'hello Goktug!',
 ];
 for (const p of positives) {
   const r = scan(p);
@@ -37,7 +37,7 @@ t('name base64:posix_path', names(b64('/Users/x/y')).includes('base64:posix_path
 
 const negatives = [
   'docs/kanit/0017-x.md', 'a/b/c', 'https://h/p/q', 'https://h/Users/x/y', 'http://h:8080/Users/x', '/', '/api', 'and/or', '12/05/2026',
-  '~5 min', 'users', 'name=@<file>', 'name=@/tmp/scratch/f.md', 'plain words only', 'abcdef0123456789abcdef0123456789abcdef01',
+  '~5 min', 'users', 'name=@<file>', 'plain words only', 'abcdef0123456789abcdef0123456789abcdef01',
 ];
 for (const n of negatives) { const r = scan(n); t('negative: ' + n, Array.isArray(r) && r.length === 0, JSON.stringify(r)); }
 t('negative: 2-letter username', (scan('go went', { user: 'go', home: '/Users/go' }) || ['x']).length === 0);

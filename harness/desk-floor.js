@@ -137,7 +137,7 @@ function scanPaths(text, opts) {
     const n = String(u || '').toLowerCase();
     if (n.length >= 3 && !WEAK_USERS.includes(n) && !users.includes(n)) users.push(n);
   }
-  raw = raw.replace(/(?<![A-Za-z0-9])@\S+/g, ' ');   // an @<path> token is exempt; its content is scanned elsewhere
+  // appsec S-01: no `@` exemption here; a caller exempts only a whole `name=@<file>` value that it expands (and then scans the content)
   const forms = new Set();
   for (const base of [raw, raw.replace(/\\/g, '')]) {
     let cur = base;

@@ -73,6 +73,24 @@ reset();
 H.handle(base('business-analyst', 'DESK\ncomment S-1 body=@big.txt'), O());
 t('AC-20 @path over 16 KB rejected', calls.length === 0 && rejCodes().length === 1);
 
+// appsec S-01: only a whole value that starts with @ and is expanded is exempt; an @ inside text is scanned
+reset();
+H.handle(base('business-analyst', 'DESK\ncomment S-1 body=@' + path.join(SP, 'note.txt')), O());
+t('S-01 name=@/abs/scratch/file (expanded value) is not a path hit', calls.length === 1 && calls[0].argv.join('|') === 'comment|S-1|--body|file body' && rejCodes().length === 0, JSON.stringify(calls) + rejCodes());
+reset();
+H.handle(base('business-analyst', 'DESK\ncomment S-1 body="see @/Users/x/y"'), O());
+t('S-01 "see @/Users/x/y" in text: path_in_payload', calls.length === 0 && rejCodes().join() === 'path_in_payload', JSON.stringify(calls) + rejCodes());
+reset();
+H.handle(base('business-analyst', 'DESK\ncomment S-1 body="ping @' + os.userInfo().username + '"'), O());
+t('S-01 "@<user>" in text: username_in_payload', calls.length === 0 && rejCodes().join() === 'username_in_payload', JSON.stringify(calls) + rejCodes());
+reset();
+H.handle(base('business-analyst', 'DESK\ncomment S-1 @/Users/x/y'), O());
+t('S-01 positional @/path: path_in_payload', calls.length === 0 && rejCodes().join() === 'path_in_payload', JSON.stringify(calls) + rejCodes());
+fs.writeFileSync(path.join(SP, 'leak.txt'), 'see @/Users/x/y');
+reset();
+H.handle(base('business-analyst', 'DESK\ncomment S-1 body=@leak.txt'), O());
+t('S-01 @file whose content has "@/Users/x/y": path_in_payload', calls.length === 0 && rejCodes().join() === 'path_in_payload', JSON.stringify(calls) + rejCodes());
+
 // AC-20 transcript fallback
 const tdir = path.join(PR, PROJ.replace(/[^A-Za-z0-9]/g, '-'), 's1', 'subagents'); fs.mkdirSync(tdir, { recursive: true });
 const tf = path.join(tdir, 'agent-a1.jsonl');

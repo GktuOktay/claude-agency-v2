@@ -229,9 +229,16 @@ function handle(payload, opts) {
       if (idx >= MAX_LINES) { reject('-', '-', 'too_many_lines'); return; }
       if (Buffer.byteLength(raw, 'utf8') > MAX_LINE) { reject('-', '-', 'line_too_long'); return; }
       if (secretIn(raw)) { reject((raw.trim().split(/\s+/)[0] || '-'), '-', 'secret_in_payload'); return; }
-      const lk = kindOf(raw);
-      if (lk) { reject((raw.trim().split(/\s+/)[0] || '-'), '-', lk === 'path' ? 'path_in_payload' : 'username_in_payload', raw); return; }
+      // appsec S-01: scan every token's text; only a whole named value starting with `@` is skipped here (it is expanded
+      // and its content scanned below, or the line is rejected). An `@` inside any other text is scanned like the rest.
       const toks = tokenize(raw);
+      let lk = null;
+      for (const s of (toks ? toks.reduce((a, x) => a.concat(x.n ? (x.v.startsWith('@') ? [x.n] : [x.n, x.v]) : [x.v]), []) : [raw])) {
+        const k = kindOf(s);
+        if (k === 'path') { lk = 'path'; break; }
+        if (k) lk = k;
+      }
+      if (lk) { reject((raw.trim().split(/\s+/)[0] || '-'), '-', lk === 'path' ? 'path_in_payload' : 'username_in_payload', raw); return; }
       if (!toks || !toks.length || toks[0].n) { reject('-', '-', 'bad_line', raw); return; }
       const op = toks[0].v;
       if (!/^[a-z][a-z0-9_]*$/.test(op) || DENY.has(op) || /^ceo-/.test(op) || !allowed.has(op) || !FL.roleAllowed(id.role, op)) { reject(op, '-', 'op_not_allowed', raw); return; }
