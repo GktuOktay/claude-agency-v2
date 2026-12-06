@@ -173,12 +173,27 @@ function writeRegistry(o) {
 }
 
 // ---- git ---------------------------------------------------------------------------------------------------
+// spec 0017 §7.2: the absolute git recorded at install (`<cacheRoot>/git-path`), else /usr/bin/git; never a PATH lookup
+// (a planted `git` first in PATH is not run). Read on every call: the spawn dominates, and a stale cache cannot mislead.
+function gitBin() {
+  try {
+    const f = path.join(cacheRoot(), 'git-path');
+    const st = fs.lstatSync(f);
+    if (st.isFile() && st.size > 0 && st.size < 4096) {
+      const s = fs.readFileSync(f, 'utf8').trim();
+      if (path.isAbsolute(s) && !/[\n\r\0]/.test(s) && fs.statSync(s).isFile()) return s;
+    }
+  } catch (e) { /* fall through */ }
+  return fs.existsSync('/usr/bin/git') ? '/usr/bin/git' : 'git';
+}
+// core.fsmonitor and core.hooksPath are config keys that run code of the repo being opened: always off here
+const GIT_SAFE = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null'];
 function git(cwd, args, o) {
   o = o || {};
   const env = Object.assign({}, process.env, o.env || {});
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[k];
   env.GIT_TERMINAL_PROMPT = '0';
-  const r = cp.spawnSync('git', ['-C', cwd].concat(args), { encoding: 'utf8', env, input: o.input, maxBuffer: 64 * 1024 * 1024 });
+  const r = cp.spawnSync(gitBin(), GIT_SAFE.concat(['-C', cwd], args), { encoding: 'utf8', env, input: o.input, maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 }
 // Spawn-free fast path (AC-40 warm path): a plain checkout whose `.git` is a directory. Anything else (linked worktree,

@@ -23,4 +23,6 @@ run "$HERE/fixtures/desk/round2.test.js"
 run "$HERE/fixtures/desk/paths.test.js"
 # 0017 P-2: prune, queue cap, quarantine, path scan in hook and tt (AC-10..13, 15)
 run "$HERE/fixtures/desk/retention.test.js"
+# 0017 P-3: user entry, canary, core set, project links, footprint --home (AC-4..6, 9)
+run "$HERE/fixtures/desk/rollout.test.js"
 exit "$rc"
