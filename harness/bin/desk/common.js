@@ -187,12 +187,18 @@ function gitBin() {
   return fs.existsSync('/usr/bin/git') ? '/usr/bin/git' : 'git';
 }
 // core.fsmonitor and core.hooksPath are config keys that run code of the repo being opened: always off here
-const GIT_SAFE = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null'];
+// appsec S-04: clean/smudge filters are named by gitattributes and defined in the repo config; the user/system attribute
+// files are off and attributes are read from the empty tree, so the repo's own .gitattributes names no filter.
+// Not closed: `.git/info/attributes` (README, Bilinen boşluklar).
+const GIT_SAFE = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null'];
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 function git(cwd, args, o) {
   o = o || {};
   const env = Object.assign({}, process.env, o.env || {});
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[k];
   env.GIT_TERMINAL_PROMPT = '0';
+  env.GIT_ATTR_NOSYSTEM = '1';
+  env.GIT_ATTR_SOURCE = EMPTY_TREE;
   const r = cp.spawnSync(gitBin(), GIT_SAFE.concat(['-C', cwd], args), { encoding: 'utf8', env, input: o.input, maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 }

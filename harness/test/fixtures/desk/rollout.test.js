@@ -220,12 +220,19 @@ if (FUNC || TIMING) {
     const gc = (k, v) => git(C, ['config', k, v]);
     gc('core.fsmonitor', 'touch ' + mark('fsmon') + '; echo');
     gc('core.hooksPath', path.join(C, 'hooks'));
+    // appsec S-04: a clean filter named by the committed .gitattributes runs on a dirty file during `git status`
+    gc('filter.ev.clean', 'touch ' + mark('filter') + '; cat');
+    fs.writeFileSync(path.join(C, '.gitattributes'), '* filter=ev\n');
+    git(C, ['add', '.gitattributes']); git(C, ['commit', '-q', '-m', 'attrs']);
+    fs.rmSync(mark('filter'), { force: true });
+    fs.writeFileSync(path.join(C, 'dirty.txt'), 'x\n'); git(C, ['add', '-N', 'dirty.txt']);
     const mkenv = () => ({ HOME, PATH: path.join(C, 'bin') + ':' + process.env.PATH, NODE_OPTIONS: '--require ' + path.join(C, 'planted-opt.js'), NODE_PATH: path.join(C, 'node_modules') });
     // control: a plain git run in the canary does fire the planted fsmonitor command (the test can fail)
     cp.spawnSync('/usr/bin/git', ['status'], { cwd: C, env: Object.assign({}, process.env, { HOME }), encoding: 'utf8' });
     const control = fs.existsSync(mark('fsmon'));
     t('AC-5 control: a plain git status runs the planted fsmonitor command', control);
-    fs.rmSync(mark('fsmon'), { force: true });
+    t('AC-5 control: a plain git status runs the planted clean filter', fs.existsSync(mark('filter')));
+    fs.rmSync(mark('fsmon'), { force: true }); fs.rmSync(mark('filter'), { force: true });
     // install into a temp CLAUDE_HOME and read the command back from the settings file
     const H = mk('chcan');
     sh(IG, ['--core-only'], { CLAUDE_HOME: H });
