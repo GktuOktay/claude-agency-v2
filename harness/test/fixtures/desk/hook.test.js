@@ -100,7 +100,8 @@ t('S-07 transcript in another project folder: transcript_rejected', calls.length
 
 // appsec S-02: reserved port options never pass, and the named file is never opened
 const JF = path.join(SP, 'args.json'); fs.writeFileSync(JF, '{"title":"from file"}');
-for (const nv of ['json-args=' + JF, 'fields=title', 'limit=5', '_=x', 'JSON-ARGS=' + JF]) {
+const JFREL = 'docs/args.json';
+for (const nv of ['json-args=' + JFREL, 'fields=title', 'limit=5', '_=x', 'JSON-ARGS=' + JFREL]) {
   reset();
   H.handle(base('business-analyst', 'DESK\ncomment S-1 hi ' + nv), O());
   t('S-02 ' + nv.split('=')[0] + '= rejected as bad_line, port not called', calls.length === 0 && rejCodes().join() === 'bad_line', rejCodes() + ' ' + JSON.stringify(calls));
@@ -113,6 +114,17 @@ for (const nv of ['json-args=' + JF, 'fields=title', 'limit=5', '_=x', 'JSON-ARG
   let sr;
   try { sr = H.handle(base('business-analyst', 'DESK\ncomment X json-args=' + JF), { scratchRoots: [SCR], projectsRoot: PR }); } finally { fs.readFileSync = orig.r; fs.openSync = orig.o; }
   t('S-02 real port: comment X json-args=/abs/file rejected and the file is never read', sr.applied.length === 0 && !seen.some((p) => p === JF || p.endsWith('args.json')), seen.filter((p) => /args/.test(p)).join());
+}
+
+// AC-15: the §7.2 hint reaches the session as JSON systemMessage on stdout, exit 0, no decision field
+{
+  const run = (report) => sh('node', [path.join(REPO, 'harness/desk-hook.js')], { input: JSON.stringify(base('business-analyst', report)), env: Object.assign({}, process.env, { HOME }) });
+  const hint = 'ERR path_in_payload use a project-relative path or @<file> in the scratchpad';
+  const r1 = run('DESK\ncomment S-1 body=' + JF);
+  let j1 = null; try { j1 = JSON.parse(r1.stdout); } catch (e) { /* asserted below */ }
+  t('AC-15 hint text in hook stdout (systemMessage), exit 0, not blocking', r1.status === 0 && j1 && j1.systemMessage === hint && j1.decision === undefined, r1.status + ' ' + r1.stdout + r1.stderr);
+  const r2 = run('DESK\ncomment S-1 hi');
+  t('AC-15 no hint output when no path_in_payload', r2.status === 0 && r2.stdout === '', r2.stdout);
 }
 
 // appsec S-04: backslash-split secrets are caught; logs carry known op names only

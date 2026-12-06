@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // harness/desk-hook.js: SubagentStop hook that applies the DESK block at the end of a unit's report (spec 0016, AC-20..24).
-// Reads the payload on stdin, always exits 0, prints nothing to the session. Logs `op key status` lines only (no payload text).
+// Reads the payload on stdin, always exits 0, prints nothing except the path_in_payload hint as JSON systemMessage. Logs `op key status` lines only (no payload text).
 // Identity comes only from the payload's agent_type. The port is called as a module (bin/tt.js run), never as a command.
 // The floor (gate units, role table, secret scan) is desk-floor.js; the deny list below is code, not policy.
 
@@ -298,7 +298,9 @@ function main() {
   try { buf = fs.readFileSync(0, 'utf8'); } catch (e) { return; }
   let p; try { p = JSON.parse(buf); } catch (e) { return; }
   if (!p || typeof p !== 'object') return;
-  handle(p, {});
+  const sum = handle(p, {});
+  // AC-15: SubagentStop has no non-blocking model-visible channel; the hint goes out as JSON `systemMessage` (no `decision`, exit 0).
+  if (sum && sum.hints && sum.hints.length) { try { process.stdout.write(JSON.stringify({ systemMessage: sum.hints.join('\n') }) + '\n'); } catch (e) { /* never stops a unit */ } }
 }
 
 if (require.main === module) { main(); process.exitCode = 0; }
