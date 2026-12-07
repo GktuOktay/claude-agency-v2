@@ -60,7 +60,7 @@ if (require.main === module) {
       if (hit) {
         const what = hit.kind === "same" ? `the same call ${hit.n} times in a row` : `a ${hit.n}-call cycle repeated 3 times`;
         process.stderr.write(`BLOCKED by company loop guard: ${what} (${name}). Repeating the same thing is not producing a result. ` +
-          "Try a different approach; if that does not work, stop as the constitution requires, update STATE.md and report what failed.\n");
+          "Try a different approach; if that does not work, stop as the constitution requires, write the summary to the desk (save_work_summary), or update STATE.md where the project has no desk config and report what failed.\n");
         process.exit(2);
       }
     } catch { /* fail open */ }

@@ -19,4 +19,10 @@ run "$HERE/fixtures/desk/detector.test.js"
 run "$HERE/fixtures/desk/settings.test.js"
 # fix round 2: fastTop git-dir check, AC-40 timing isolation
 run "$HERE/fixtures/desk/round2.test.js"
+# 0017 P-1: scanPaths (AC-14)
+run "$HERE/fixtures/desk/paths.test.js"
+# 0017 P-2: prune, queue cap, quarantine, path scan in hook and tt (AC-10..13, 15)
+run "$HERE/fixtures/desk/retention.test.js"
+# 0017 P-3: user entry, canary, core set, project links, footprint --home (AC-4..6, 9)
+run "$HERE/fixtures/desk/rollout.test.js"
 exit "$rc"

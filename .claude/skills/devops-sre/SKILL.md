@@ -80,7 +80,7 @@ Read, Grep, Glob, Write, Edit, MultiEdit, Bash (`docker compose config`, local `
 - Target environment information is missing (Type 1) → stop, ask, do not invent.
 - Secret leak or security finding → stop, tell AppSec and the CEO. After signature, `CLAUDE.md` Stop and report governs: a security stop means HIGH+ or a MEDIUM open after gate round 2; a secret leak or data loss always stops.
 - Irreversible migration → stop, ask the CEO for an explicit decision.
-- 3 failed attempts → write to `STATE.md`, stop.
+- 3 failed attempts → write the summary to the desk (`save_work_summary`), or `STATE.md` where the project has no desk config, stop.
 - If spending money or going live is required → hand over the deploy package, wait for CEO approval.
 
 ## Examples

@@ -30,7 +30,7 @@ function expectDeny() {
 const hookCmds = (s, ev) => ((s.hooks && s.hooks[ev]) || []).flatMap((g) => (g.hooks || []).map((h) => h.command));
 
 // Checks the AC-31 additions in one settings object; `base` is the harness dir the commands must point at ('' = any).
-function ac31(label, s, base) {
+function ac31(label, s, base, noSessionStart) {
   const deny = (s.permissions && s.permissions.deny) || [];
   const missing = expectDeny().filter((d) => !deny.includes(d));
   t(label + ': deny covers tabtab, agency config and cache dirs and the transcript dir', missing.length === 0, missing.join(','));
@@ -40,8 +40,11 @@ function ac31(label, s, base) {
   t(label + ': exactly one SubagentStop entry, the desk hook', stop.length === 1 && /desk-hook\.js"?$/.test(stop[0]) && stop[0].includes(base), stop.join('|'));
   t(label + ': the SubagentStop entry has no "|| exit 2"', stop.length === 1 && !/exit 2/.test(stop[0]), stop.join('|'));
   const ss = hookCmds(s, 'SessionStart');
-  t(label + ': exactly one SessionStart entry, the detector', ss.length === 1 && /session-start\.js"?$/.test(ss[0]) && ss[0].includes(base), ss.join('|'));
-  t(label + ': the SessionStart entry has no "|| exit 2"', ss.length === 1 && !/exit 2/.test(ss[0]), ss.join('|'));
+  if (noSessionStart) t(label + ': SessionStart entry absent (install-project.sh writes none, AC-6)', ss.length === 0, ss.join('|'));
+  else {
+    t(label + ': exactly one SessionStart entry, the detector', ss.length === 1 && /session-start\.js"?$/.test(ss[0]) && ss[0].includes(base), ss.join('|'));
+    t(label + ': the SessionStart entry has no "|| exit 2"', ss.length === 1 && !/exit 2/.test(ss[0]), ss.join('|'));
+  }
 }
 
 // ---- AC-31: the repo's own settings, and the JSON diff against main shows additions only -----------------
@@ -78,7 +81,7 @@ ac31('AC-31 repo settings', mine, '');
   t('AC-32 empty dir: exit 0', r.status === 0, r.stdout + r.stderr);
   const f = path.join(d, '.claude/settings.json');
   t('AC-32 empty dir: settings written', fs.existsSync(f));
-  if (fs.existsSync(f)) ac31('AC-32 installed settings', read(f), path.join(REPO, 'harness') + '/');
+  if (fs.existsSync(f)) ac31('AC-32 installed settings', read(f), path.join(REPO, 'harness') + '/', true);
   t('AC-32 empty dir: no .agency written without --config', !fs.existsSync(path.join(d, '.agency')));
 }
 // existing settings: print the new entries, exit 1, change nothing

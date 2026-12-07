@@ -9,7 +9,7 @@ description: Playbook: independent audit against spec, rules and evidence; triag
 The only valid way to say "done" is this unit's clean report. The maker cannot verify their own work; this unit reads only from files and command output and cannot write. Triage (whether a finding is real or noise) belongs to this unit and every decision has a reason.
 
 ## Inputs
-- The signed spec, the plan, `STATE.md`, the change (diff), the commit list.
+- The signed spec, the plan, the desk digest (`STATE.md` where the project has no desk config), the change (diff), the commit list.
 - The maker's evidence markers (`CHECK GREEN ... @<sha>`).
 - It does not know the working details: it has no access to the maker's chat or reasoning.
 

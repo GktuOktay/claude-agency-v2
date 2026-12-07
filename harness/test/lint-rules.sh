@@ -35,9 +35,10 @@ n=$(cat "$T/base.count")
 if [ "${n:-0}" -ge 50 ] 2>/dev/null; then pass=$((pass+1)); echo "ok    fixture base: $n tracked files copied"; else fail=$((fail+1)); echo "FAIL  fixture base not built: $(head -n 2 "$T/base.err")"; fi
 
 fresh() { rm -rf "$C"; cp -R "$BASE" "$C"; }
+lintrun() { if [ -n "${LINTCI:-}" ]; then CI=true node "$LINT"; else env -u CI node "$LINT"; fi; } # CI only via lintci
 lint() { # lint <root|->: runs lint.js, output in $T/out, exit code in $rc
-  if [ "$1" = "-" ]; then ( unset COMPANY_LINT_ROOT; node "$LINT" ) > "$T/out" 2>&1; rc=$?
-  else COMPANY_LINT_ROOT="$1" node "$LINT" > "$T/out" 2>&1; rc=$?; fi
+  if [ "$1" = "-" ]; then ( unset COMPANY_LINT_ROOT; lintrun ) > "$T/out" 2>&1; rc=$?
+  else COMPANY_LINT_ROOT="$1" lintrun > "$T/out" 2>&1; rc=$?; fi
 }
 has()  { if grep -Eq "$1" "$T/out"; then echo yes; else echo no; fi; }
 fails() { grep -c '^FAIL ' "$T/out"; }
@@ -316,7 +317,7 @@ wired 'j.hooks.PreToolUse.push({ matcher: "Write", hooks: [{ type: "command", co
 t "AC-12 a second host gate entry without the wrapper: exit 1 (no duplicate passes lint)" 1 "$rc"
 t "AC-12 a second host gate entry without the wrapper: FAIL  hook-wrapper" yes "$(has '^FAIL  hook-wrapper( |:|$)')"
 # QA's reproduction (spec 0004 T-11, D-1) on a copy of the tracked tree: green once a duplicate fails the rule
-t "AC-12 QA repro qa-0004-owner-duplicate.js: exit 0" 0 "$(node "$HERE/test/qa-0004-owner-duplicate.js" > "$T/qa-owner.out" 2>&1; echo $?)"
+t "AC-12 QA repro qa-0004-owner-duplicate.js: exit 0" 0 "$(env -u CI node "$HERE/test/qa-0004-owner-duplicate.js" > "$T/qa-owner.out" 2>&1; echo $?)"
 t "AC-12 QA repro qa-0004-owner-duplicate.js: 4 cases ran, none failed" 4,0 "$(grep -c '^ok    ' "$T/qa-owner.out"),$(grep -c '^FAIL  ' "$T/qa-owner.out")"
 # the tracked settings are the wiring of AC-12, entry by entry
 fresh; lint "$C"
@@ -492,6 +493,37 @@ fresh; rep "$C/templates/spec-hizli.md" 's/^## Work packets$/## Packets/'; neg "
 fresh; rep "$C/templates/spec-tam.md" 's/^## Summary$/## Brief/'; neg "0018 CB-7 tam lacks Summary" spec-template
 fresh; rep "$C/templates/spec-tam.md" 's/Files touched/Paths/'; neg "0018 CB-7 header cell renamed" spec-template
 fresh; lint "$C"; for r in spec-size spec-summary spec-packets spec-template; do t "0018 PB-1 real tree ok $r" yes "$(has "^ok    $r")"; done
+
+# --- spec 0017 AC-2: md-freeze (pointer, body hash, line 1 equal to main's) ---------------------
+frz() { # frz <file> <body>: writes <file> in $C with the §7.3 pointer over <body>
+  mkdir -p "$(dirname "$C/$1")"; printf '%s\n' "$2" > "$T/body.tmp"
+  h=$(shasum -a 256 < "$T/body.tmp" | cut -d' ' -f1)
+  { printf '<!-- frozen: spec 0017; live record: desk; body-sha256 %s -->\n' "$h"; cat "$T/body.tmp"; } > "$C/$1"
+}
+gitmain() { ( cd "$C" && git init -q -b main . && git add "$1" && git -c user.email=t@t -c user.name=t commit -qm m ) >/dev/null 2>&1; }
+fresh; lint "$C"; t "0017 AC-2 no pointer anywhere: not checked, ok" yes "$(has '^ok    md-freeze')"
+fresh; frz STATE.md "# frozen body"; lint "$C"; t "0017 AC-2 valid pointer: exit 0" 0 "$rc"; t "0017 AC-2 valid pointer: ok md-freeze" yes "$(has '^ok    md-freeze')"
+fresh; frz STATE.md "# frozen body"; printf 'x\n' >> "$C/STATE.md"; neg "0017 AC-2 byte added below pointer" md-freeze
+fresh; frz docs/ACIK-ISLER.md "# a"; sed 's/# a/# b/' "$C/docs/ACIK-ISLER.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/docs/ACIK-ISLER.md"; neg "0017 AC-2 byte changed below pointer" md-freeze
+fresh; frz STATE.md "# frozen body"; sed '1s/[0-9a-f]\{64\}/0000000000000000000000000000000000000000000000000000000000000000/' "$C/STATE.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/STATE.md"; neg "0017 AC-2 wrong hash" md-freeze
+fresh; frz STATE.md "# frozen body"; sed '1s/body-sha256 /body-sha256 X/' "$C/STATE.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/STATE.md"; neg "0017 AC-2 malformed pointer" md-freeze
+fresh; frz docs/KARARLAR.md "# k"; sed '1s/spec 0017/spec 0018/' "$C/docs/KARARLAR.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/docs/KARARLAR.md"; neg "0017 AC-2 pointer text altered" md-freeze
+fresh; frz STATE.md "# one"; gitmain STATE.md; frz STATE.md "# two"; neg "0017 AC-2 line 1 differs from main's pointer" md-freeze
+fresh; frz STATE.md "# one"; gitmain STATE.md; lint "$C"; t "0017 AC-2 line 1 equals main's pointer: exit 0" 0 "$rc"
+fresh; frz STATE.md "# one"; gitmain STATE.md; printf '%s\n' '# plain, pointer removed' > "$C/STATE.md"; neg "0017 AC-2 pointer on main removed in the file" md-freeze
+fresh; lint "$C"; t "0017 PB-1 real tree ok md-freeze" yes "$(has '^ok    md-freeze')"
+# appsec S-02: the anchor is origin/main, then main; a pointer-tracked file with no anchor fails in CI only
+gitorigin() { ( cd "$C" && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1; }
+lintci() { LINTCI=1; lint "$1"; unset LINTCI; } # an inline CI=true would persist after the call in some shells
+gitlocal() { ( cd "$C" && git add "$1" && git -c user.email=t@t -c user.name=t commit -qm local ) >/dev/null 2>&1; }
+fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# two"; gitlocal STATE.md; neg "0017 S-02 local main rewritten, origin/main pins line 1" md-freeze
+fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# one"; lint "$C"; t "0017 S-02 line 1 equals origin/main's: exit 0" 0 "$rc"
+fresh; frz STATE.md "# one"; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lintci "$C"; t "0017 S-02 CI, pointer file, no main ref: exit 1" 1 "$rc"; t "0017 S-02 CI, pointer file, no main ref: FAIL md-freeze" yes "$(has '^FAIL  md-freeze')"
+fresh; frz STATE.md "# one"; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lint "$C"; t "0017 S-02 no CI, pointer file, no main ref: not failed" yes "$(has '^ok    md-freeze')"
+fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lintci "$C"; t "0017 S-02 CI, no pointer anywhere, no main ref: exit 1" 1 "$rc"; t "0017 S-02 CI, no pointer anywhere, no main ref: FAIL md-freeze" yes "$(has '^FAIL  md-freeze')"
+fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lint "$C"; t "0017 S-02 no CI, no pointer, no main ref: ok" yes "$(has '^ok    md-freeze')"
+fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; printf '%s\n' '# plain, pointer removed' > "$C/STATE.md"; lintci "$C"; t "0017 N-1 CI, origin/main present, pointer removed on PR side: FAIL" yes "$(has '^FAIL  md-freeze')"
+fresh; gitmain STATE.md 2>/dev/null; ( cd "$C" && git init -q -b main . && git add -A && git -c user.email=t@t -c user.name=t commit -qm m ) >/dev/null 2>&1; gitorigin; lintci "$C"; t "0017 N-1 CI, origin/main present, current tree: ok" yes "$(has '^ok    md-freeze')"
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
