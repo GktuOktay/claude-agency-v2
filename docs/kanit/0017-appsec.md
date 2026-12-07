@@ -36,3 +36,16 @@ Test change lint-rules.sh:522 is stricter (exit 1 + FAIL per delta 4 AC-2), not 
 I-3 [INFO] NEW: check.yml:28 refspec lacks `+`; a non-fast-forward origin/main update in a shallow repo is rejected (rc=1). Availability only, fails closed. Recommendation: `+main:refs/remotes/origin/main`. Not fixed: gate round limit reached; recorded as accepted residual risk in 0017-folds.md; main merge goes to the CEO.
 Tests: lint-rules.sh 689/0; rollout.test.js 70/0.
 ---
+
+## Round 4 (re-check, test-only diff, CEO-approved 2026-12-06)
+AppSec report: spec 0017 | Stop: B (code) | Base: 6ed1bb3 | Head: 38d52598cf55f13d3b2a661984627ccfa6190773
+Scope: `git diff 6ed1bb3 38d5259` — check.yml, harness/test/lint-rules.sh, harness/test/fixtures/desk/hook.test.js (+10/-6)
+Summary: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 1
+Verdict: PASS
+- Rule 7: no assertion removed, no expected value changed; lint-rules.sh:320 only adds `env -u CI`; hook.test.js:88 assertion unchanged.
+- Audit F-1 CLOSED: lint-rules.sh:38 `lintrun()` sets CI=true only under LINTCI; `lintci()` (:517) sets LINTCI=1. Same fixture: exit 1 under lintci (:521, :523), ok under lint (:522, :524). Local CI=true run 689/0.
+- Audit F-2 CLOSED: hook.test.js:85-87 overrides os.userInfo -> `fixtureuser42`, restored in finally; common.js:59 reads it at call time; CI log shows S-01 "@<user>" ok. Host username still covered by retention.test.js:349-351.
+- I-3 [INFO] CLOSED: check.yml:28 `+main:refs/remotes/origin/main`; overwrites only the local tracking ref; pull_request trigger, contents: read, persist-credentials: false, no secrets.
+- CI: run 47756212082, pull_request, headSha 38d52598..., conclusion success; LINT RULE TESTS GREEN 689/0.
+- R4-I1 [INFO] envelope note: harness/test line and .github/workflows change send the main PR to the CEO (rule 4). Not accepted-residual; no code action.
+Not scanned: dependencies (none changed); hook.test.js not run locally (guard), CI used; DAST not run.
