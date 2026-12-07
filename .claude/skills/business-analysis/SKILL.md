@@ -53,7 +53,7 @@ Read, Grep, Glob, Write, Edit. Writes only under `specs/` and `docs/` (in plan m
 ## Stop and escalate
 - Type 1 question → park the task, give the question with a recommendation to the main session.
 - If the spec exceeds 15 pages or 15 criteria, propose splitting it.
-- Technical disagreement with the CEO → present the options, have the objection recorded in `docs/KARARLAR.md`; if it is a security/data-loss matter, refuse.
+- Technical disagreement with the CEO → present the options, have the objection recorded in the decision log (TabTab decision records where the desk backend is `tabtab`, otherwise `docs/KARARLAR.md`); if it is a security/data-loss matter, refuse.
 
 ## Examples
 - Bad: "The system should be fast." Good: "REQ-4 — The 95th-percentile response to a list request shall be under 300 ms (1000 records, single user)."

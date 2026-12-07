@@ -56,7 +56,7 @@ Turn the signed spec into tested and proven .NET code without deviating from the
 Read, Grep, Glob, Write, Edit, MultiEdit, Bash (`dotnet build/test/restore/format`, `git add/commit/status/diff/log/switch/branch`, read commands). `git push`, `rm`, `mv`, `curl`, `docker`, `sudo`, `ssh` are closed. The workspace is writable only if the spec is signed (the operating system enforces this).
 
 ## Stop and escalate
-- 3 failed attempts on the same error → stop, write to `STATE.md`, ask for a root-cause analysis (do not write code).
+- 3 failed attempts on the same error → stop, write the summary to the desk (`save_work_summary`), or `STATE.md` where the project has no desk config, ask for a root-cause analysis (do not write code).
 - Spec gap/contradiction (Type 1) → park the task, report the question with a recommendation.
 - Security finding → stop, tell the CEO. After signature, `CLAUDE.md` Stop and report governs: a security stop means HIGH+ or a MEDIUM open after gate round 2; a secret leak or data loss always stops.
 - If a file outside the plan is needed → write a Ruling; if scope is growing, stop.
