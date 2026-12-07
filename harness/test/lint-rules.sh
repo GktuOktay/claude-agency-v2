@@ -35,9 +35,10 @@ n=$(cat "$T/base.count")
 if [ "${n:-0}" -ge 50 ] 2>/dev/null; then pass=$((pass+1)); echo "ok    fixture base: $n tracked files copied"; else fail=$((fail+1)); echo "FAIL  fixture base not built: $(head -n 2 "$T/base.err")"; fi
 
 fresh() { rm -rf "$C"; cp -R "$BASE" "$C"; }
+lintrun() { if [ -n "${LINTCI:-}" ]; then CI=true node "$LINT"; else env -u CI node "$LINT"; fi; } # CI only via lintci
 lint() { # lint <root|->: runs lint.js, output in $T/out, exit code in $rc
-  if [ "$1" = "-" ]; then ( unset COMPANY_LINT_ROOT; node "$LINT" ) > "$T/out" 2>&1; rc=$?
-  else COMPANY_LINT_ROOT="$1" node "$LINT" > "$T/out" 2>&1; rc=$?; fi
+  if [ "$1" = "-" ]; then ( unset COMPANY_LINT_ROOT; lintrun ) > "$T/out" 2>&1; rc=$?
+  else COMPANY_LINT_ROOT="$1" lintrun > "$T/out" 2>&1; rc=$?; fi
 }
 has()  { if grep -Eq "$1" "$T/out"; then echo yes; else echo no; fi; }
 fails() { grep -c '^FAIL ' "$T/out"; }
@@ -316,7 +317,7 @@ wired 'j.hooks.PreToolUse.push({ matcher: "Write", hooks: [{ type: "command", co
 t "AC-12 a second host gate entry without the wrapper: exit 1 (no duplicate passes lint)" 1 "$rc"
 t "AC-12 a second host gate entry without the wrapper: FAIL  hook-wrapper" yes "$(has '^FAIL  hook-wrapper( |:|$)')"
 # QA's reproduction (spec 0004 T-11, D-1) on a copy of the tracked tree: green once a duplicate fails the rule
-t "AC-12 QA repro qa-0004-owner-duplicate.js: exit 0" 0 "$(node "$HERE/test/qa-0004-owner-duplicate.js" > "$T/qa-owner.out" 2>&1; echo $?)"
+t "AC-12 QA repro qa-0004-owner-duplicate.js: exit 0" 0 "$(env -u CI node "$HERE/test/qa-0004-owner-duplicate.js" > "$T/qa-owner.out" 2>&1; echo $?)"
 t "AC-12 QA repro qa-0004-owner-duplicate.js: 4 cases ran, none failed" 4,0 "$(grep -c '^ok    ' "$T/qa-owner.out"),$(grep -c '^FAIL  ' "$T/qa-owner.out")"
 # the tracked settings are the wiring of AC-12, entry by entry
 fresh; lint "$C"
@@ -513,7 +514,7 @@ fresh; frz STATE.md "# one"; gitmain STATE.md; printf '%s\n' '# plain, pointer r
 fresh; lint "$C"; t "0017 PB-1 real tree ok md-freeze" yes "$(has '^ok    md-freeze')"
 # appsec S-02: the anchor is origin/main, then main; a pointer-tracked file with no anchor fails in CI only
 gitorigin() { ( cd "$C" && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1; }
-lintci() { CI=true; export CI; lint "$1"; unset CI; } # an inline CI=true would persist after the call in some shells
+lintci() { LINTCI=1; lint "$1"; unset LINTCI; } # an inline CI=true would persist after the call in some shells
 gitlocal() { ( cd "$C" && git add "$1" && git -c user.email=t@t -c user.name=t commit -qm local ) >/dev/null 2>&1; }
 fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# two"; gitlocal STATE.md; neg "0017 S-02 local main rewritten, origin/main pins line 1" md-freeze
 fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; frz STATE.md "# one"; lint "$C"; t "0017 S-02 line 1 equals origin/main's: exit 0" 0 "$rc"

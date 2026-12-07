@@ -81,7 +81,10 @@ reset();
 H.handle(base('business-analyst', 'DESK\ncomment S-1 body="see @/Users/x/y"'), O());
 t('S-01 "see @/Users/x/y" in text: path_in_payload', calls.length === 0 && rejCodes().join() === 'path_in_payload', JSON.stringify(calls) + rejCodes());
 reset();
-H.handle(base('business-analyst', 'DESK\ncomment S-1 body="ping @' + os.userInfo().username + '"'), O());
+// fixed non-generic username: the CI user (`runner`) is exempt in WEAK_USERS; common.js pathKind reads os.userInfo() at call time
+const realUserInfo = os.userInfo; const FIXTURE_USER = 'fixtureuser42';
+os.userInfo = () => Object.assign({}, realUserInfo.call(os), { username: FIXTURE_USER });
+try { H.handle(base('business-analyst', 'DESK\ncomment S-1 body="ping @' + FIXTURE_USER + '"'), O()); } finally { os.userInfo = realUserInfo; }
 t('S-01 "@<user>" in text: username_in_payload', calls.length === 0 && rejCodes().join() === 'username_in_payload', JSON.stringify(calls) + rejCodes());
 reset();
 H.handle(base('business-analyst', 'DESK\ncomment S-1 @/Users/x/y'), O());
