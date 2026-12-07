@@ -89,10 +89,28 @@ function main(cwd) {
   return Promise.resolve(shown.concat(toolWatchLines(top, C, shown)));
 }
 
+// `env -i` arguments: only HOME, LANG and a fixed PATH (spec 0017 §7.2). `toolWatchLines` is exempt (spec 0020).
+function cleanEnvArgs() {
+  const home = typeof process.env.HOME === 'string' && process.env.HOME ? process.env.HOME : os.homedir();
+  const lang = typeof process.env.LANG === 'string' && /^[A-Za-z0-9_.@-]{1,40}$/.test(process.env.LANG) ? process.env.LANG : 'C';
+  return ['-i', 'HOME=' + home, 'LANG=' + lang, 'PATH=/usr/bin:/bin'];
+}
+
+// repo files are data: read at most 1 MB of one (the 0016 size cap)
+function readCapped(file, max) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(max || 1048576);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    return buf.toString('utf8', 0, n);
+  } finally { fs.closeSync(fd); }
+}
+
 // digest lines come from the port, in a child with a hard time limit
 // argv is a test seam (in-process callers only; there is no env or flag for it)
 function deskLines(top, argv) {
-  const r = cp.spawnSync(process.execPath, argv || [path.join(HARNESS, 'bin', 'tt.js'), 'digest'], { cwd: top, encoding: 'utf8', timeout: HARD_MS, killSignal: 'SIGKILL', env: process.env });
+  // spec 0017 §7.2: the child starts from an empty environment (no NODE_OPTIONS, NODE_PATH, PATH of the session)
+  const r = cp.spawnSync('/usr/bin/env', cleanEnvArgs().concat([process.execPath], argv || [path.join(HARNESS, 'bin', 'tt.js'), 'digest']), { cwd: top, encoding: 'utf8', timeout: HARD_MS, killSignal: 'SIGKILL', env: {} });
   if (r.error && r.error.code === 'ETIMEDOUT') return ['desk: unreachable (timeout)'];
   if (r.status !== 0 && r.status !== 3) return /^ERR not_supported\b/.test(String(r.stdout)) ? ['desk: digest not available (backend)'] : ['desk: unreachable'];
   const ls = String(r.stdout || '').split('\n').filter((l) => /^(desk|warn): [ -~·]{1,300}$/.test(l));
@@ -147,8 +165,8 @@ function noConfig(top, C) {
   try {
     if (has('pubspec.yaml')) { stacks = 'flutter'; surface = 'mobile'; }
     else if (has('Package.swift')) { stacks = 'swift'; surface = 'mobile'; }
-    else if (has('app.json') && /"expo"/.test(fs.readFileSync(path.join(top, 'app.json'), 'utf8').slice(0, 20000))) { stacks = 'rn'; surface = 'mobile'; }
-    else if (has('package.json') && /"react"/.test(fs.readFileSync(path.join(top, 'package.json'), 'utf8').slice(0, 200000))) stacks = 'react';
+    else if (has('app.json') && /"expo"/.test(readCapped(path.join(top, 'app.json'), 20000))) { stacks = 'rn'; surface = 'mobile'; }
+    else if (has('package.json') && /"react"/.test(readCapped(path.join(top, 'package.json'), 200000))) stacks = 'react';
     else if (fs.readdirSync(top).some((f) => /\.(csproj|sln)$/.test(f))) stacks = 'dotnet';
   } catch (e) { /* defaults */ }
   return probe().then((up) => ['agency: no project config -> onboarding (harness/agency/onboarding.yml) defaults: en ' + (up ? 'tabtab' : 'local') + ' ' + stacks + ' ' + surface]);

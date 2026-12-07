@@ -64,7 +64,7 @@ Turn the UI in the signed spec into accessible, fast, tested React/TypeScript co
 Read, Grep, Glob, Write, Edit, MultiEdit, Bash (`npm test/run/ci`, `npx tsc`, `git add/commit/status/diff/log/switch/branch`, read commands). `git push`, `rm`, `mv`, `curl`, `docker`, `sudo`, `ssh` are closed. The workspace is writable only if the spec is signed (the operating system enforces this). There is no browser in the container.
 
 ## Stop and escalate
-- 3 failed attempts on the same error → stop, write to `STATE.md`, ask for a root-cause analysis.
+- 3 failed attempts on the same error → stop, write the summary to the desk (`save_work_summary`), or `STATE.md` where the project has no desk config, ask for a root-cause analysis.
 - An undefined UX state or contradiction in the spec (Type 1) → park the task, report the question with a recommendation.
 - Security finding (secret bundled, an XSS path) → stop, tell the CEO. After signature, `CLAUDE.md` Stop and report governs: a security stop means HIGH+ or a MEDIUM open after gate round 2; a secret leak or data loss always stops.
 - If a new dependency is needed → to the Architecture board with a rationale; if scope is growing, stop.

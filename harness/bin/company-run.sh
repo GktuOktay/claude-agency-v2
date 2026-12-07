@@ -88,5 +88,5 @@ docker run --rm --network company-int --read-only --cap-drop ALL --security-opt 
   "$IMAGE" claude -p "$TASK" --model "$MODEL" --max-turns "${COMPANY_MAX_TURNS:-12}" \
   --settings /harness/container-settings.json --permission-mode acceptEdits $AGENTFLAG || rc=$?
 if [ "$rc" = 0 ]; then node "$HERE/notify.js" "Şirket: koşu bitti" "$(basename "$WS") (mod: $MODE)" || true
-else node "$HERE/notify.js" "Şirket: koşu DURDU" "$(basename "$WS") çıkış kodu $rc, durum için STATE.md" || true; fi
+else node "$HERE/notify.js" "Şirket: koşu DURDU" "$(basename "$WS") çıkış kodu $rc, durum için desk digest (masa yapılandırması yoksa STATE.md)" || true; fi
 exit "$rc"
