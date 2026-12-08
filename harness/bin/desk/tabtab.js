@@ -74,7 +74,7 @@ process.stdin.on('end', () => {
   const j = JSON.parse(raw); const u = new URL(j.url + '/mcp');
   const lib = u.protocol === 'https:' ? https : http;
   const req = lib.request({ method: 'POST', hostname: u.hostname.replace(/^\\[|\\]$/g, ''), port: u.port || (u.protocol === 'https:' ? 443 : 80), path: u.pathname,
-    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + j.token, 'content-length': Buffer.byteLength(j.body) }, timeout: 10000 }, (res) => {
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + j.token, 'content-length': Buffer.byteLength(j.body) }, timeout: 10000 }, (res) => {
     let b = ''; res.on('data', (d) => { b += d; });
     res.on('end', () => { process.stdout.write(JSON.stringify({ status: res.statusCode, retryAfter: res.headers['retry-after'] || null, body: b })); });
   });
@@ -215,8 +215,9 @@ function parseProjectList(o) {
   if (!Array.isArray(content) || content.length !== 1) throw bad();
   const c = content[0];
   if (!c || typeof c !== 'object' || c.type !== 'text' || typeof c.text !== 'string') throw bad();
-  let v;
-  try { v = JSON.parse(c.text); } catch (e) { throw bad(); }
+  // live TabTab: records in structuredContent, content[0].text is only a summary; the fake and older shapes carry JSON text
+  let v = r.structuredContent;
+  if (v === undefined) { try { v = JSON.parse(c.text); } catch (e) { throw bad(); } }
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad();
   const items = v.items;
   if (!Object.prototype.hasOwnProperty.call(v, 'items') || !Array.isArray(items) || items.length >= MAX_PROJECTS) throw bad();
