@@ -169,6 +169,7 @@ function failFor(o, key) {
 function write(ctx, op, req) {
   requireBinding(ctx);
   const cn = connection(req);
+  if (op === 'create_issue') return createIssue(ctx, op, req, cn);
   const base = Object.assign(toArguments(ctx, req.args), { idempotencyKey: req.idem });
   const key = keyOf(req.args);
   const dl = deadlineOf(ctx);
@@ -189,16 +190,198 @@ function write(ctx, op, req) {
   return { key: key, state: 'ok' };
 }
 
+// ---- project id, per run (spec 0017 P-0; Folds S-03, SC-F1, SC-F3, SC-N4) -------------------------------------------
+// get_project {idOrCode: ctx.code} is sent at most once per run (per process) and per connection; the result, id or failure,
+// is kept. An Unreachable is not kept: the caller queues and a later run asks again.
+const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const STATUS_RE = /^[A-Za-z0-9_.:-]{1,40}$/;
+const CURSOR_RE = /^[A-Za-z0-9_-]{1,1024}$/;
+const projCache = new Map();
+const projKey = (ctx, cn) => [ctx.code, cn.url, C.sha12(cn.token)].join('|');
+const codeKeyRe = (ctx) => new RegExp('^' + String(ctx.code).replace(/[^A-Za-z0-9]/g, '') + '-[0-9]{1,6}$', 'i');
+
+function projectIdFor(ctx, cn, dl) {
+  const ck = projKey(ctx, cn);
+  const kept = projCache.get(ck);
+  if (kept) { if (kept.fail) throw new C.DeskError(kept.fail[0], kept.fail[1]); return kept.id; }
+  const o = exchange(cn.url, cn.token, 'get_project', { idOrCode: ctx.code }, dl); // Unreachable passes through, not kept
+  const fail = (code, key) => { projCache.set(ck, { fail: [code, key] }); throw new C.DeskError(code, key); };
+  if (o.status === 401 || o.status === 403) fail('config_invalid', 'token-rejected');
+  if (o.status >= 500) throw new C.Unreachable();
+  if (o.status !== 200) fail('maintenance', 'project-id');
+  let j = null;
+  try { j = JSON.parse(o.body); } catch (e) { /* below */ }
+  const r = j && j.result;
+  if (!j || j.error || !r || r.isError) fail('maintenance', 'project-id');
+  const p = r.structuredContent && r.structuredContent.project;
+  if (!p || typeof p !== 'object' || typeof p.code !== 'string' || typeof p.id !== 'string' || p.code.toUpperCase() !== String(ctx.code).toUpperCase() || !ULID_RE.test(p.id)) fail('maintenance', 'project-id');
+  projCache.set(ck, { id: p.id });
+  return p.id;
+}
+
+// ---- create_issue (Folds S-02, SC-F1, SC-F3, SC-N2, SC-N3, S-N01) ------------------------------------------------------
+// Titles over 200 characters, a missing title, a third positional or any named key are refused before any request or queueing.
+function refused(o) {
+  if (o.status === 400 || o.status === 422) return true;
+  if (o.status !== 200) return false;
+  let j = null;
+  try { j = JSON.parse(o.body); } catch (e) { return false; }
+  if (!j) return false;
+  if (j.error) return true;
+  const c = j.result && j.result.content && j.result.content[0];
+  const text = c && typeof c.text === 'string' ? c.text : '';
+  return Boolean(j.result && j.result.isError && !/not.?found/i.test(text));
+}
+
+function createIssue(ctx, op, req, cn) {
+  const a = req.args || { _: [] };
+  const pos = (a._ || []).map(String);
+  if (Object.keys(a).some((k) => k !== '_') || pos.length > 2) throw new C.DeskError('usage', 'create_issue');
+  const title = pos[0];
+  if (!title || Array.from(title).length > 200) throw new C.DeskError('validation_failed', 'title');
+  const dl = deadlineOf(ctx);
+  const kept = projCache.get(projKey(ctx, cn));
+  if (kept && kept.fail) throw new C.DeskError(kept.fail[0], kept.fail[1]);
+  let pid = kept && kept.id;
+  if (!pid) {
+    // main's request first; only a refusal leads to the mapped request
+    const base = Object.assign(toArguments(ctx, req.args), { idempotencyKey: req.idem });
+    const o = exchange(cn.url, cn.token, op, base, dl);
+    if (o.status === 409) throw new C.DeskError('version_conflict');
+    if (!refused(o)) {
+      if (o.status !== 200) failFor(o, C.keyLabel(keyOf(req.args)));
+      const j = jsonOf(textOf(o));
+      if (j && typeof j.key === 'string') return { key: j.key, state: typeof j.state === 'string' ? j.state : 'ok' };
+      return { key: keyOf(req.args), state: 'ok' };
+    }
+    pid = projectIdFor(ctx, cn, dl);
+  }
+  const send = { projectId: pid, title };
+  if (pos[1] !== undefined) send.body = pos[1];
+  send.idempotencyKey = req.idem;
+  const o2 = exchange(cn.url, cn.token, op, send, dl);
+  if (o2.status === 409) throw new C.DeskError('version_conflict');
+  if (o2.status === 401 || o2.status === 403) throw new C.DeskError('config_invalid', 'token-rejected');
+  if (o2.status >= 500) throw new C.Unreachable();
+  if (o2.status !== 200) throw new C.DeskError('validation_failed');
+  let j = null;
+  try { j = JSON.parse(o2.body); } catch (e) { /* below */ }
+  if (!j) throw new C.DeskError('maintenance', 'create-answer');
+  if (j.error || (j.result && j.result.isError)) throw new C.DeskError('validation_failed');
+  const sc = j.result && j.result.structuredContent;
+  if (!sc || typeof sc !== 'object' || typeof sc.key !== 'string' || !codeKeyRe(ctx).test(sc.key)) throw new C.DeskError('maintenance', 'create-answer');
+  return { key: sc.key, state: typeof sc.status === 'string' && STATUS_RE.test(sc.status) ? sc.status : 'ok' };
+}
+
+// ---- structuredContent reads (Folds S-01, S-04, S-05, S-06, SC-F4) --------------------------------------------------------
+const ESC_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u061c\u200e\u200f\ufeff]/;
+const hexEsc = (c) => '\\u{' + c.toString(16).toUpperCase().padStart(4, '0') + '}';
+// printable units; an escape is one unit, so a cut never splits it
+const unitsOf = (s, keep) => Array.from(String(s)).map((ch) => (ESC_RE.test(ch) || (keep && !keep.test(ch)) ? hexEsc(ch.codePointAt(0)) : ch));
+function cutUnits(units, n) {
+  const len = (u) => (u.length > 1 && u[0] === '\\' ? u.length : 1);
+  const total = units.reduce((s, u) => s + len(u), 0);
+  if (total <= n) return units.join('');
+  let s = 0; let out = '';
+  for (const u of units) { if (s + len(u) > n - 1) break; s += len(u); out += u; }
+  return out + '…';
+}
+const safeText = (s, n) => (FL.scanSecrets(String(s)).length ? '<secret>' : cutUnits(unitsOf(s), n));
+const MAX_LEAVES = 400;
+const MAX_BYTES = 64512;
+const MAX_DEPTH = 8;
+
+function leavesOf(sc) {
+  const out = []; let cut = 0;
+  const walk = (v, p) => {
+    const kids = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : -1);
+    if (kids > 0) {
+      if (p.length >= MAX_DEPTH) { cut++; return; }
+      if (Array.isArray(v)) v.forEach((x, i) => walk(x, p.concat(String(i))));
+      else for (const k of Object.keys(v)) walk(v[k], p.concat(k));
+      return;
+    }
+    out.push({ p, v });
+  };
+  const keys = Object.keys(sc);
+  for (const k of keys.filter((x) => x === 'untrusted').concat(keys.filter((x) => x !== 'untrusted'))) walk(sc[k], [k]);
+  return { out, cut };
+}
+
+function formatStructured(r, sc) {
+  const nc = sc.nextCursor;
+  let next = null;
+  if (nc !== undefined && nc !== null) {
+    if (typeof nc === 'string' && CURSOR_RE.test(nc) && !FL.scanSecrets(nc).length) next = nc;
+    else throw new C.DeskError('maintenance', 'bad-cursor');
+  }
+  const c = r.content && r.content[0];
+  const lines = ['untrusted:summary=' + safeText(c && typeof c.text === 'string' ? c.text : '', 120)];
+  const { out, cut } = leavesOf(sc);
+  let printed = 0; let bytes = 0;
+  for (const l of out) {
+    if (printed >= MAX_LEAVES) break;
+    const rawPath = l.p.join('.');
+    const pathOut = FL.scanSecrets(rawPath).length ? '<secret>' : cutUnits(unitsOfPath(l.p), 200);
+    const val = typeof l.v === 'string' ? l.v : (Array.isArray(l.v) ? '[]' : (l.v && typeof l.v === 'object' ? '{}' : JSON.stringify(l.v)));
+    const line = 'untrusted:' + pathOut + '=' + safeText(val, 120);
+    const b = Buffer.byteLength(line) + 1;
+    if (bytes + b > MAX_BYTES) break;
+    bytes += b; printed++; lines.push(line);
+  }
+  const n = out.length - printed + cut;
+  if (n > 0) lines.push('warn: sc_truncated ' + n);
+  if (next !== null) lines.push('next: ' + next);
+  return lines.join('\n');
+}
+// the path as printable units: each key escaped outside [A-Za-z0-9_-], keys joined by a plain "."
+function unitsOfPath(p) {
+  const u = [];
+  p.forEach((k, i) => { if (i) u.push('.'); for (const x of unitsOf(k, /[A-Za-z0-9_-]/)) u.push(x); });
+  return u;
+}
+
 function read(ctx, op, req) {
   requireBinding(ctx);
   const cn = connection({});
-  const args = toArguments(ctx, req.args);
-  if (req.fields) args.fields = req.fields;
-  if (req.limit) args.limit = req.limit;
-  const o = exchange(cn.url, cn.token, op, args, deadlineOf(ctx));
+  const dl = deadlineOf(ctx);
+  const a = req.args || { _: [] };
+  const pos = (a._ || []).map(String);
+  const named = Object.keys(a).filter((k) => k !== '_');
+  let args;
+  let issueKey = null;
+  if (op === 'get_issue') {
+    if (pos.length !== 1 || named.length) throw new C.DeskError('usage', 'get_issue');
+    issueKey = pos[0];
+    if (!codeKeyRe(ctx).test(issueKey)) throw new C.DeskError('not_found', C.keyLabel(issueKey));
+    args = { idOrKey: issueKey };
+  } else if (op === 'list_issues') {
+    if (pos.length || named.some((k) => k !== 'cursor')) throw new C.DeskError('usage', 'list_issues');
+    args = { project: ctx.code };
+    if (a.cursor !== undefined) {
+      if (!CURSOR_RE.test(String(a.cursor)) || FL.scanSecrets(String(a.cursor)).length) throw new C.DeskError('maintenance', 'bad-cursor');
+      args.cursor = String(a.cursor);
+    }
+    if (req.limit) args.limit = req.limit;
+  } else {
+    args = toArguments(ctx, req.args);
+    if (req.fields) args.fields = req.fields;
+    if (req.limit) args.limit = req.limit;
+  }
+  const o = exchange(cn.url, cn.token, op, args, dl);
   if (o.status !== 200) failFor(o, keyOf(req.args));
+  const text = textOf(o);
+  const r = JSON.parse(o.body).result;
+  const sc = r && r.structuredContent;
+  if (sc && typeof sc === 'object' && !Array.isArray(sc)) {
+    if (issueKey !== null) {
+      const pid = projectIdFor(ctx, cn, dl);
+      if (!sc.issue || typeof sc.issue !== 'object' || sc.issue.projectId !== pid) throw new C.DeskError('not_found', C.keyLabel(issueKey));
+    }
+    return formatStructured(r, sc);
+  }
   // server text is untrusted: one line per record, every free-text value cut to 120 and prefixed (REQ-4, appsec S-03)
-  return C.formatRead(textOf(o), req.fields, req.limit);
+  return C.formatRead(text, req.fields, req.limit);
 }
 
 // The list_projects answer read by init (spec 0025 §7 checks 3-6). Any other shape refuses with

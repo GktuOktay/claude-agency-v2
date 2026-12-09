@@ -25,4 +25,6 @@ run "$HERE/fixtures/desk/paths.test.js"
 run "$HERE/fixtures/desk/retention.test.js"
 # 0017 P-3: user entry, canary, core set, project links, footprint --home (AC-4..6, 9)
 run "$HERE/fixtures/desk/rollout.test.js"
+# 0017 P-0: adapter vs a strict stub, structuredContent reads, create_issue mapping (AC-16)
+run "$HERE/fixtures/desk/tt-read.test.js"
 exit "$rc"
