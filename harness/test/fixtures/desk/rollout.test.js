@@ -248,6 +248,8 @@ if (FUNC || TIMING) {
     git(C, ['add', '.gitattributes']); git(C, ['commit', '-q', '-m', 'attrs']);
     fs.rmSync(mark('filter'), { force: true });
     fs.writeFileSync(path.join(C, 'dirty.txt'), 'x\n'); git(C, ['add', '-N', 'dirty.txt']);
+    // CI flake guard: an fsmonitor token left in the index by the commit makes status trust the planted (empty) hook and skip hashing; drop it and stale one tracked entry so status must run the clean filter
+    git(C, ['update-index', '--no-fsmonitor']); { const fut = new Date(Date.now() + 60000); fs.utimesSync(path.join(C, '.agency/project.yml'), fut, fut); }
     const mkenv = () => ({ HOME, PATH: path.join(C, 'bin') + ':' + process.env.PATH, NODE_OPTIONS: '--require ' + path.join(C, 'planted-opt.js'), NODE_PATH: path.join(C, 'node_modules') });
     // control: a plain git run in the canary does fire the planted fsmonitor command (the test can fail)
     cp.spawnSync('/usr/bin/git', ['status'], { cwd: C, env: Object.assign({}, process.env, { HOME }), encoding: 'utf8' });
