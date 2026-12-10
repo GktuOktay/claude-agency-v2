@@ -1,40 +1,34 @@
 # 0017 footprint (AC-9, P-6)
 
-Head: 7bf326db35972a125327250fd1f31a4956f3be9e (branch spec/0017-desk-rollout). Temp HOME and CLAUDE_HOME only (scratchpad); the real Claude user directory untouched.
-Command: `node harness/bin/footprint.js --home <CLAUDE_HOME>` after `sh harness/bin/install-global.sh [--core-only]`.
+Head: e68d68ab379c1027817b01483760bec33996f9ef (branch spec/0017-p5). Ölçüm temiz bir worktree'de, geçici HOME ve CLAUDE_HOME ile yapıldı; gerçek Claude kullanıcı dizinine dokunulmadı. Kaynak: `docs/kanit/0017-qa.md` (AC-9 satırı ve "Handback for the footprint rewrite" bölümü). Önceki sürüm head 7bf326d idi; toplamlar değişmedi (drift yok).
+Komut (repo kökünden, repo-göreli): `node harness/test/fixtures/desk/rollout.test.js`. Sonuç: `rollout: 72 passed, 0 failed`; bilgi satırı `info  AC-9 totals full=6340 core=5330`.
 
-| Always loaded (est. tokens) | M-6 (0016-baseline B-2) | full install | --core-only |
+| Her zaman yüklenen (tahmini token) | M-6 (0016-baseline B-2) | tam kurulum | --core-only |
 |---|---|---|---|
-| total | 4003 | 6340 | 5330 |
+| toplam | 4003 | 6340 | 5330 |
+
+Alt kırılım (7bf326d'de ölçüldü, e68d68a'da yeniden ölçülmedi; toplamlar aynı kaldığı için QA'ya göre drift yok):
+
+| Kalem | M-6 | tam kurulum | --core-only |
+|---|---|---|---|
 | agent descriptions | 668 | 714 | 279 |
 | skill descriptions | 849 | 879 | 304 |
 | rules | 2486 | 4747 | 4747 |
-| desk.md / questions-bookstack / routing / terse-mode | -/687/1528/271 | 465/735/3276/271 | same |
+| desk.md / questions-bookstack / routing / terse-mode | -/687/1528/271 | 465/735/3276/271 | aynı |
 
-Links: full = 24 agents, 29 skills, 4 rules (57 links); core = 9 agents, 11 skills, 4 rules (24 links).
+Bağlantılar (7bf326d ölçümü): tam = 24 agent, 29 skill, 4 rule (57 link); core = 9 agent, 11 skill, 4 rule (24 link).
 
-- core <= full: 5330 <= 6340. OK (AC-9 condition met).
-- Against M-6: full is +2337, core is +1327 over 4003. Cause: rules (+2261; routing.md 1528 -> 3276, new desk.md 465). Not caused by 0017 alone; the spec only asks to record, not to stay under M-6.
+- core <= full: 5330 <= 6340. Tamam (AC-9 koşulu sağlandı); `core < full` de geçti; `full home equals default repo measure` geçti.
+- M-6'ya göre (4003): tam +2337, core +1327. Neden: rules (+2261; routing.md 1528 -> 3276, yeni desk.md 465). Tek başına 0017'den kaynaklanmıyor; spec yalnızca kaydı ister, M-6 altında kalmayı istemez.
 
-## Undo rows (temp home, pre-install settings.json with a Stop hook and theme)
-- `install-global.sh --uninstall` after full install: "SessionStart entry removed", 57 links removed, settings JSON-equal to pre-install file: true; agents/skills/rules dirs empty.
-- `cp settings.json.agency-bak-<UTC> settings.json`: `cmp` against pre-install bytes: identical (first backup, 86 B).
-- `--uninstall` after `--core-only`: 24 links removed.
-- Project undo (`install-project.sh <dir>` then `--unlink <dir>`) on a temp git repo: exit 0, exclude has no agency lines, no links. The temp repo had no valid .agency/project.yml (a Bash guard blocked creating it), so 0 units were linked; the linking and exclude cases are proven by `rollout.test.js` AC-6 (58/58 pass locally).
+## Geri alma satırları (e68d68a, 72/0 koşusunda hepsi ok)
+- `install-global.sh --uninstall`: `--uninstall removes the links` ok (linkler gitti).
+- Yedek geri yükleme: `undo row: cp of the backup restores the bytes` ok (yedek ile kurulum öncesi bayt eşit).
+- Proje geri alma: `AC-6 --unlink: exit 0, links gone, exclude restored` ok (linkler gitti, exclude eski haline döndü).
+- Ayrıntılı elle koşu (7bf326d, geçici home): `--uninstall` tam kurulumdan sonra 57 link kaldırdı, settings JSON-eşit; `--core-only` sonrası 24 link kaldırıldı; yedek `cmp` ile birebir aynı.
 
-## Digest line count after the CEO step (AC-9 remainder, notes section H)
-Repo state checked by the agent (2026-12-10, working tree): `.claude/settings.json` hooks keys are PreToolUse, Notification, SubagentStop, Stop; no SessionStart key. The CEO deletion is in the working tree, uncommitted.
-The digest line count itself was UNPROVEN until the CEO run (see Not recorded): an auto-mode agent may not run the digest hook (company guard), and the digest is that hook's stdout. The CEO runs this in his own terminal, from the repo root (writes two files; nothing else changes):
+## Digest satır sayısı (CEO-yerel, kriter değil)
+Bu bölüm AC-9 kriteri değildir; CEO'nun kendi terminalinde çalıştırdığı bir adımın kaydıdır. Digest 6 satır, 349 bayt, rc=0 (spec 7.2 sınırı: en çok 6 satır, 1.600 bayt). Kanıt dosyaları: `docs/kanit/0017-digest-lines.txt`, `docs/kanit/0017-digest-lines.rc`; CEO tarafından 2026-12-10 tarihinde çalıştırıldı. Çalışma ağacında `.claude/settings.json` içinde `SessionStart` anahtarı yok (hooks anahtarları: PreToolUse, Notification, SubagentStop, Stop); bu silme henüz commitlenmemiş. "Oturumda bir kez basılır" bir dosyadan kanıtlanamaz.
 
-```sh
-node harness/session-start.js < /dev/null > docs/kanit/0017-digest-lines.txt; echo "rc=$?" > docs/kanit/0017-digest-lines.rc; wc -l -c docs/kanit/0017-digest-lines.txt
-```
-
-Pass (an agent re-checks from the files, not from the CEO's word):
-1. `docs/kanit/0017-digest-lines.txt` exists, 1 to 6 lines, at most 1,600 bytes (spec 7.2 Digest cap).
-2. Its first line starts with `agency: ` (valid config digest); `docs/kanit/0017-digest-lines.rc` contains `rc=0`.
-3. `.claude/settings.json` has no `SessionStart` key (agent lists the keys with `node -e`). The old block is gone, so a session prints the digest once via the user-scope entry; the one-print check needs a new interactive session and is not file-provable.
-After the run the agent copies the line count into this file under this heading and removes the UNPROVEN mark.
-
-## Not recorded
-- Digest line count: PROVEN. Digest 6 lines, 349 bytes, rc=0; evidence docs/kanit/0017-digest-lines.txt and docs/kanit/0017-digest-lines.rc; run by the CEO on 2026-12-10. "Printed once per session" cannot be proven from a file.
+## Kanıtlanmamış
+- Alt kırılım satırları ve link sayıları e68d68a'da yeniden ölçülmedi (yalnızca toplamlar).
