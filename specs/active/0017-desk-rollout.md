@@ -10,7 +10,7 @@
 ## Summary
 - **Change:** REQ-1 to 15 (§3): desk is the live record, per-user detector, bounded path-free cache.
 - **Not changed:** signing, envelope, `harness/desk-policy.json`, the pinned `1. ` line, md history.
-- **Preconditions:** PR 2 head carries a tracked, valid `.agency/project.yml`; before P-5a the CEO binds TabTab, QA checks `tt doctor` (Folds SC-D5-2, F-1).
+- **Preconditions:** Folds SC-D5-2, F-1.
 - **Delivery:** 8 packets, sequential (G-14); PR 2: §10. **Risk:** the user-scope hook runs in every repo (T-1).
 
 ## 1. Intent
@@ -48,18 +48,18 @@ No screen. Text: digest `warn:` lines, `ERR` codes (§7.2), installer results; o
 - [ ] AC-6 — `--core-only` links exactly the §7.2 core set; `install-project.sh <dir>` links the effective `units:` into `<dir>/.claude/agents|skills`, adds each once to `<dir>/.git/info/exclude` under `# agency 0017`, writes no `hooks.SessionStart` and removes an entry equal to `node "<agency repo>/harness/session-start.js"` (its pre-0017 form) and no other; `--unlink <dir>` removes only links into the agency repo and its own exclude lines.
 - [ ] AC-7 — §7.1 (e) is inserted as line 3 of `.claude/rules/questions-bookstack.md` with a blank line after it; the diff adds only those two lines; the file exists.
 - [ ] AC-8 — The §7.4 grep prints nothing; in `harness/loop.js` (line 63) `update STATE.md` is replaced by `write the summary to the desk (save_work_summary), or update STATE.md where the project has no desk config`, in `harness/bin/company-run.sh` (line 91) `durum için STATE.md` by `durum için desk digest (masa yapılandırması yoksa STATE.md)`; all other bytes of both files unchanged.
-- [ ] AC-9 — `docs/kanit/0017-footprint.md` records `node harness/bin/footprint.js --home <dir>` "Always loaded" for full and `--core-only` installs against M-6 (`docs/kanit/0016-baseline.md` B-2), core ≤ full; the §10 commands, run on a temp home and repo, restore the pre-install state: settings JSON-equal, links and exclude lines gone; the `cp` row restores bytes.
+- [ ] AC-9 — `docs/kanit/0017-footprint.md` records `rollout.test.js`'s `footprint.js --home` "Always loaded" for full and `--core-only` installs against M-6 (`docs/kanit/0016-baseline.md` B-2), core ≤ full, measured at an ancestor `<m>` of the PR 2 head `<h>` whose `git diff --name-status <m> <h>` lists only `A`/`M` under `docs/kanit/` but `0016-baseline.md`, `0017-folds.md`; the §10 commands, run on a temp home and repo, restore the pre-install state: settings JSON-equal, links and exclude lines gone; the `cp` row restores bytes.
 - [ ] AC-10 — Fake clock: 201 rejected records, 5 at 31 days, 1 at exactly 30 days, 1 dated in the future, by ULID time → after `tt prune` ≤ 200 remain, none ≥ 30 days, oldest removed first, the future one kept; one §7.2 summary line per removed record, no `line`, no path; summary line 1,001 drops the oldest; `hook.log` cut to 2,000 lines; a second prune changes nothing; the hook still writes a 201st record and the digest shows `warn: rejected_over_cap`.
 - [ ] AC-11 — A valid entry with `at` 400 days old and 300 entries survive prune; digest `warn: queue_stale 300`; `fake-tabtab` flush: unlink only after `write` returns; a throw or `Unreachable` keeps the entry; a legacy entry with `/Users/x/y` in its args stays queued, unsent, `warn: queue_rejected 1`; a crash before unlink resends, one backend record; a held lock → `queueAdd`, `flush` exit 1 `ERR maintenance lock-timeout` after 5 s, queue unchanged; at 1,000 entries a write → `ERR queue_full`, exit 1, count unchanged; 1,000 queue files + 200 rejected: `tt digest` ≤ 2 s, ≤ 6 lines, ≤ 1,600 B.
 - [ ] AC-12 — Bad MAC, non-JSON, disallowed role, and a valid entry whose args hit `scanPaths` each move to `quarantine/<ULID>.json` byte-identical, leave a rejected record (`queue_invalid`; `path_in_payload` for the last), count in `warn: queue_quarantined`; removal only at ≥ 30 days or by `tt prune --quarantine-clear` with a TTY (no TTY → exit 1).
 - [ ] AC-13 — `prune` is in hook `DENY`, absent from `STEWARD_OPS`; `harness/desk-policy.json` unchanged; DESK line `prune` → `op_not_allowed`; `tt prune <arg>` → exit 2; a symlink, directory or name outside `^[0-9A-HJKMNP-TV-Z]{26}\.json$` / `^[0-9]{6}\.json$` is untouched (lstat); an fs-wrapper records every unlink/rename/rm of a prune run, all inside `rejected/`, `queue/`, `quarantine/`, `hook.log`, the summary; the hook has no unlink/rm call.
 - [ ] AC-14 — `scanPaths` returns a name for each positive and none for each negative, never the matched text. Positives: `/Users/x/y`, `/private/tmp/z`, `/tmp`, `x=/a/b`, `file:///etc/x`, `~/x`, `~bob/x`, `$HOME/x`, `${HOME}`, `%userprofile%`, `C:\x\y`, `c:/x`, `\\srv\share`, `\/Users\/x`, `／Users／x／y`, `%2FUsers%2Fx%2Fy`, `%252FUsers`, `%EF%BC%8FUsers%EF%BC%8Fx`, base64 of `/Users/x/y`, the OS username upper-cased. Negatives: `docs/kanit/0017-x.md`, `a/b/c`, `https://h/p/q`, `https://h/Users/x/y`, `http://h:8080/Users/x`, `/`, `/api`, `and/or`, `12/05/2026`, `~5 min`, `users`, `name=@<file>`, a 2-letter username, `root cause` with user `root`.
 - [ ] AC-15 — Hook + `fake-tabtab`: of 3 lines, line 2 with `/Users/x/y` is rejected `path_in_payload` (`{op,key,code}`, no `line`), lines 1 and 3 are sent, the hook emits the §7.2 hint (`systemMessage`); secret + path → `secret_in_payload`; `@<file>` content with a path is rejected and stored lines show `@<file>`; one read per `@` file and the argv sent equals the scanned buffer; `tt <op> /Users/x/y` → exit 1, queue unchanged; prune rewrites a planted record with a path (no `line`, key `?`), reports `sanitized=1`; `hook.log` passes `scanPaths`.
-- [ ] AC-16 — Loopback stub, summary in `content[0].text`, records in `structuredContent`: each `tt` read prints `untrusted:summary=<s>`, then one escaped `untrusted:<path>=<value>` line per leaf (cut to 120; a `scanSecrets` hit → `<secret>`), at most 400, then `warn: sc_truncated <n>`; a `nextCursor` prints `next: <cursor>`, `--cursor <it>` gets that page; `get_issue <key>` sends only `{idOrKey}`, `list_issues` only `project`, `cursor`, `limit`; no token or URL printed; `create_issue` sends `main`'s request, after `validation_failed` only `{projectId, title, body, idempotencyKey}` (Fold S-03); other ops' requests and answers without `structuredContent` as on `main`; `init`, `doctor` byte-unchanged vs `main`. Detail: Folds S-01..07, SC-F1..4.
+- [ ] AC-16 — Loopback stub, summary in `content[0].text`, records in `structuredContent`: each `tt` read prints `untrusted:summary=<s>`, then one escaped `untrusted:<path>=<value>` line per leaf (cut to 120; a `scanSecrets` hit → `<secret>`), at most 400, then `warn: sc_truncated <n>`; a `nextCursor` prints `next: <cursor>`, `--cursor <it>` gets that page; `get_issue <key>` sends only `{idOrKey}`, `list_issues` only `project`, `cursor`, `limit`; no token or URL printed; `create_issue` sends `main`'s request, after `validation_failed` only `{projectId, title, body, idempotencyKey}` (Fold S-03); other ops' requests and answers without `structuredContent` as on `main`; each changed line of `git diff main -- harness/bin/desk/tabtab.js` is a top-level comment, `HELPER`'s added `accept: 'application/json, text/event-stream'`, `write`'s added `create_issue` line, in `ULID_RE`..`read`, or, in `MAX_PROJECTS`..`init`, a line of commit 113fa03 or 8415e5a or of `parseProjectList`'s `structuredContent`-first read, its `hasMore` check kept. Detail: Folds S-01..07, SC-F1..4, D8-1.
 
 ## 6. Architecture and technology decision
 ### How does the user-scope detector reach the desk without running the open repo's code?
-Per §7.2 User entry and Detector (summary: notes §H). Diagram and alternatives: notes §F, §A. No new dependency.
+§7.2 User entry, Detector; notes §H (summary), §F (diagram), §A (alternatives). No new dependency.
 
 ## 7. Data and API contract
 ### 7.1 Exact texts
@@ -93,14 +93,14 @@ Line 1: `<!-- frozen: spec 0017; live record: desk; body-sha256 <64 lowercase he
 
 ## 8. Threat model and security
 Sensitive area: none new.
-- **T-1 hostile repo vs user-scope hook:** planted code via relative path, `PATH`, `NODE_OPTIONS`, `node_modules`, git config. Mitigation: §7.2 detector; AC-5. Residual: notes §G, §H.
-- **T-2 settings damage:** refuse malformed/symlink, backup, atomic rename, suffix-match uninstall (AC-4).
-- **T-3 prune as deletion primitive:** no file-selecting arg, closed names, lstat, unreachable from DESK (AC-13).
-- **T-4 queue flood:** cap; refusal deletes nothing (AC-11).
+- **T-1 hostile repo vs user-scope hook:** §7.2 detector; AC-5. Residual: notes §G, §H.
+- **T-2 settings damage:** AC-4.
+- **T-3 prune as deletion primitive:** AC-13.
+- **T-4 queue flood:** AC-11.
 - **T-5 leak to TabTab or records:** `scanPaths` at hook, `tt`, flush (AC-11, 14, 15); quarantine bytes: 600, under the agent deny on `~/.cache/agency/**`.
 - **T-6 migration text:** passes the secret and path floors.
 - **T-7 bootstrap line:** no more than the gate; with no `specs/` the text is the only control.
-- **T-8 md freeze:** stops accidents only; `main`'s line 1 anchors it (AC-2).
+- **T-8 md freeze:** stops accidents only (AC-2).
 - **T-9 adapter:** never prints the configured address or token; response values are data; `create_issue`: no new trust (same token, queue, MAC, scans) (AC-16). Residual: Folds S-07, S-09.
 - **Residual:** `harness/README.md` Bilinen boşluklar.
 
@@ -117,15 +117,14 @@ Sensitive area: none new.
 New test files join `harness/test/desk.sh` by added lines only. Evidence: `docs/kanit/0017-qa.md`, `-appsec.md`, `-footprint.md`, `-ac1.md`.
 
 ## 10. Deployment and disaster recovery
-CEO's machine only. PR 1 (P-1..P-4) merged (#70); the CEO runs `sh harness/bin/install-global.sh`. PR 2: P-0, P-5a, P-5b, P-6, the lane 3 chain on its head, the CEO merges it into `main`; the spec moves to `specs/done/` after that merge.
+CEO's machine only. PR 1 (P-1..P-4, #70) merged; the CEO runs `sh harness/bin/install-global.sh`. PR 2 (P-0, P-5a, P-5b, P-6): lane 3 chain on its head, the CEO merges into `main`, then the spec moves to `specs/done/`.
 
-**CEO step after install (this repo):** notes §H; P-6 records the digest line count after it.
+CEO step after install: notes §H, no criterion. Fix rounds: checks on a clean worktree or CI; `.claude/settings.json` never staged.
 
 | Undo | Command |
 |---|---|
 | user hook, links | `sh harness/bin/install-global.sh --uninstall` |
 | project links | `sh harness/bin/install-project.sh --unlink <dir>` |
-| project-scope detector | `git revert <0017 merge>`, then `sh harness/bin/install-project.sh <dir>` |
 | freeze | `git revert <freeze commit>` |
 | settings | `cp settings.json.agency-bak-<UTC> settings.json` |
 | migration | `ops-steward`: `withdraw_question` / `update_issue` closed, per inventory row; md unchanged |
@@ -141,14 +140,14 @@ See Work packets.
 ## Work packets
 | Task | Read (sections / AC ids) | Files touched | Unit |
 |---|---|---|---|
-| P-1 [none] | §7.2 scanPaths; AC-14 | `harness/desk-floor.js`, `harness/test/fixtures/desk/paths.test.js`, `harness/test/desk.sh` | polyglot-engineer |
-| P-2 [P-1] | §7.2 precedence to reconcile; AC-10..13, 15 | `harness/desk-hook.js`, `harness/bin/tt.js`, `harness/bin/desk/common.js`, `harness/test/fixtures/desk/retention.test.js`, `harness/test/fixtures/desk/hook.test.js`, `harness/test/desk.sh`, `.claude/agents/ops-steward.md`, `.claude/skills/ops-stewardship/SKILL.md`, `.claude/rules/desk.md` | polyglot-engineer |
-| P-3 [P-2] | §7.2 entry, detector, core set; §8 T-1, T-2; §10; AC-4..6, 9 | `harness/bin/install-global.sh`, `harness/bin/install-project.sh`, `harness/session-start.js`, `harness/bin/desk/common.js`, `harness/bin/footprint.js`, `harness/test/fixtures/desk/rollout.test.js`, `harness/test/fixtures/desk/settings.test.js`, `harness/test/desk.sh` | polyglot-engineer |
-| P-4 [P-3] | §7.1, §7.3, §7.4, §8 residual; AC-2, 3, 7, 8 | `harness/bin/lint.js`, `harness/test/lint-rules.sh`, `.github/workflows/check.yml`, `CLAUDE.md`, `.claude/rules/questions-bookstack.md`, `harness/loop.js`, `harness/bin/company-run.sh`, `harness/README.md`, `.claude/agents/delivery-manager.md`, the 9 `SKILL.md` of §7.4 | polyglot-engineer |
+| P-1 [none] | AC-14 | `harness/desk-floor.js`, `harness/test/fixtures/desk/paths.test.js`, `harness/test/desk.sh` | polyglot-engineer |
+| P-2 [P-1] | §7.2; AC-10..13, 15 | `harness/desk-hook.js`, `harness/bin/tt.js`, `harness/bin/desk/common.js`, `harness/test/fixtures/desk/retention.test.js`, `harness/test/fixtures/desk/hook.test.js`, `harness/test/desk.sh`, `.claude/agents/ops-steward.md`, `.claude/skills/ops-stewardship/SKILL.md`, `.claude/rules/desk.md` | polyglot-engineer |
+| P-3 [P-2] | §7.2, §8, §10; AC-4..6, 9 | `harness/bin/install-global.sh`, `harness/bin/install-project.sh`, `harness/session-start.js`, `harness/bin/desk/common.js`, `harness/bin/footprint.js`, `harness/test/fixtures/desk/rollout.test.js`, `harness/test/fixtures/desk/settings.test.js`, `harness/test/desk.sh` | polyglot-engineer |
+| P-4 [P-3] | §7.1, §7.3, §7.4; AC-2, 3, 7, 8 | `harness/bin/lint.js`, `harness/test/lint-rules.sh`, `.github/workflows/check.yml`, `CLAUDE.md`, `.claude/rules/questions-bookstack.md`, `harness/loop.js`, `harness/bin/company-run.sh`, `harness/README.md`, `.claude/agents/delivery-manager.md`, the 9 `SKILL.md` of §7.4 | polyglot-engineer |
 | P-0 [none] | AC-16; Folds D7-4, S-*, SC-F*; test first | `harness/bin/desk/tabtab.js`, `harness/bin/desk/common.js`, `harness/test/fixtures/desk/tt-read.test.js`, `harness/test/desk.sh` | devops-sre |
-| P-5a [P-0, P-4 on main] | REQ-1; AC-1; Folds SC-F6, S-08 | `docs/desk/drafts/0017-migration.md`, `.agency/project.yml`, desk via `tt` | ops-steward |
+| P-5a [P-0, P-4 on main] | AC-1; Folds SC-F6, S-08 | `docs/desk/drafts/0017-migration.md`, `.agency/project.yml`, desk via `tt` | ops-steward |
 | P-5b [P-5a] | §7.3; AC-2 | `STATE.md`, `docs/ACIK-ISLER.md`, `docs/KARARLAR.md` (tabtab only) | polyglot-engineer |
-| P-6 [P-3] | AC-9 | `docs/kanit/0017-footprint.md` | qa-engineer |
+| P-6 [P-3] | AC-9 | `harness/test/fixtures/desk/rollout.test.js` (`git diff main`: `+` lines only), `docs/kanit/0017-footprint.md` | devops-sre (line), qa-engineer (run), business-analyst (file) |
 Protected files: main checkout, one after another (G-14).
 
 ## 13. Out of scope
@@ -162,5 +161,5 @@ None open. Folds: notes §D.
 Approved by / on:
 
 ## Assumptions (for the end-of-job report)
-- Type 3: limits, core set, username and root lists are unmeasured; Pilot B contradiction → new spec. Rulings: notes §G.
-- Deltas 5-7 (CEO 2026-12-07, 08): `docs/kanit/0017-delta.md`; re-sign.
+- Type 3, Rulings: notes §G, `-delta7.md` §7.
+- Deltas 5-8: `docs/kanit/0017-delta.md`, `-delta7.md`; re-sign.
