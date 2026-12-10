@@ -303,6 +303,51 @@ server.listen(0, '127.0.0.1', async () => {
     const k1 = s[0] && s[0].args; const k2 = s[1] && s[1].args;
     t('AC-16 S-02: update_issue / move_issue requests deep-equal main\'s toArguments + idempotencyKey; no get_project', s.length === 2 && eq(Object.keys(k1).sort(), ['idempotencyKey', 'positional', 'project', 'title']) && eq(k1.positional, ['DEM-7']) && k1.title === 'X' && k1.project === 'DEM' && eq(k2.positional, ['DEM-7', 'done']) && k2.project === 'DEM' && eq(Object.keys(k2).sort(), ['idempotencyKey', 'positional', 'project']), JSON.stringify(s) + r1.out + r2.out);
   }
+  {
+    // FP-1: S-R5-01 escape ranges (tags, zero-width, word joiner range)
+    const Z = '\u{E0041}​‍⁠⁤';
+    script.get_context = [{ rpc: (id) => rpcOk(id, { untrusted: { ['k' + Z]: 'v' + Z } }, 'sum' + Z) }];
+    const r = await ttA(['get_context']);
+    const want = '\\u{E0041}\\u{200B}\\u{200D}\\u{2060}\\u{2064}';
+    t('AC-16 S-R5-01: no raw tag / zero-width / joiner character in stdout', !/[\u{E0000}-\u{E007F}​-‍⁠-⁤]/u.test(r.out), JSON.stringify(r.out));
+    t('AC-16 S-R5-01: summary, key and value each print the escapes', r.out.includes('untrusted:summary=sum' + want) && r.out.includes('untrusted:untrusted.k' + want + '=v' + want), r.out);
+  }
+  {
+    // FP-1: S-R5-03 ASCII-only fold, in a second project whose code holds S and I
+    const PROJ2 = path.join(T, 'proj2');
+    fs.mkdirSync(path.join(PROJ2, '.agency'), { recursive: true });
+    sh('git', ['-C', PROJ2, 'init', '-q', '-b', 'main']);
+    fs.writeFileSync(path.join(PROJ2, '.agency/project.yml'), fs.readFileSync(YML, 'utf8').replace(/\bDEM\b/g, 'SIX'));
+    const regF = path.join(HOME, '.config/agency/projects.json');
+    const reg = JSON.parse(fs.readFileSync(regF, 'utf8')); reg.SIX = { repoId: sha12(PROJ2) };
+    fs.writeFileSync(regF, JSON.stringify(reg));
+    const ttB = (args) => new Promise((res) => {
+      const c = cp.spawn('node', [path.join(REPO, 'harness/bin/tt.js')].concat(args), { cwd: PROJ2, env: { PATH: process.env.PATH, HOME, COMPANY_TEST_MODE: '1', COMPANY_NOTIFY: 'off' } });
+      let out = ''; c.stdout.on('data', (d) => { out += d; });
+      c.on('close', (code) => res({ code, out: out.replace(/\n$/, '') }));
+    });
+    for (const [name, code] of [['dotless i', 'sıx'], ['long s', 'ſix']]) {
+      script.get_project = [{ rpc: (id) => rpcOk(id, { project: { id: PID, code, status: 'active' } }, 'x') }];
+      const n = mark();
+      const r = await ttB(['get_issue', 'SIX-1']);
+      t('AC-16 S-R5-03: get_project code ' + name + ': ERR maintenance project-id, nothing else sent', r.code === 1 && r.out === 'ERR maintenance project-id' && eq(since(n).map((x) => x.tool), ['get_issue', 'get_project']), r.out + ' ' + since(n).map((x) => x.tool));
+    }
+  }
+  {
+    // FP-1: Q2-F5 init refuses a list_projects answer with hasMore true; hasMore false binds
+    const initJs = (c) => 'const T=require(' + JSON.stringify(ADAPTER) + ');' +
+      'try{T.init({cache:' + JSON.stringify(path.join(T, 'cache-' + c)) + ',code:' + JSON.stringify(c) + ",repoId:'r-" + c + "',root:'x',opts:{}});console.log('INIT-OK')}" +
+      "catch(e){console.log('ERR',e.code||'',e.key||'')}";
+    const runInit = (c) => new Promise((res) => cp.execFile(process.execPath, ['-e', initJs(c)], { env: Object.assign({}, process.env, { HOME }), encoding: 'utf8' }, (e, o) => res(String(o).trim())));
+    const regF = path.join(HOME, '.config/agency/projects.json');
+    const before = fs.readFileSync(regF, 'utf8');
+    script.list_projects = [{ rpc: (id) => rpcOk(id, { items: [], hasMore: true }, '0 project(s)') }];
+    const o1 = await runInit('ZZH1');
+    t('AC-16 Q2-F5: list_projects hasMore true: ERR maintenance project-list, registry unchanged', o1 === 'ERR maintenance project-list' && fs.readFileSync(regF, 'utf8') === before, o1);
+    script.list_projects = [{ rpc: (id) => rpcOk(id, { items: [], hasMore: false }, '0 project(s)') }];
+    const o2 = await runInit('ZZH2');
+    t('AC-16 Q2-F5: list_projects hasMore false binds', o2 === 'INIT-OK', o2);
+  }
 
   server.close();
   console.log('\ntt-read: ' + pass + ' passed, ' + fail + ' failed');

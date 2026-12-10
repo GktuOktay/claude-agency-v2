@@ -194,6 +194,8 @@ function write(ctx, op, req) {
 // get_project {idOrCode: ctx.code} is sent at most once per run (per process) and per connection; the result, id or failure,
 // is kept. An Unreachable is not kept: the caller queues and a later run asks again.
 const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const CODE_ASCII = /^[A-Za-z0-9]{1,16}$/; // S-R5-03: server text is never case-folded with String#toUpperCase
+const asciiUp = (s) => String(s).replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32));
 const STATUS_RE = /^[A-Za-z0-9_.:-]{1,40}$/;
 const CURSOR_RE = /^[A-Za-z0-9_-]{1,1024}$/;
 const projCache = new Map();
@@ -214,7 +216,7 @@ function projectIdFor(ctx, cn, dl) {
   const r = j && j.result;
   if (!j || j.error || !r || r.isError) fail('maintenance', 'project-id');
   const p = r.structuredContent && r.structuredContent.project;
-  if (!p || typeof p !== 'object' || typeof p.code !== 'string' || typeof p.id !== 'string' || p.code.toUpperCase() !== String(ctx.code).toUpperCase() || !ULID_RE.test(p.id)) fail('maintenance', 'project-id');
+  if (!p || typeof p !== 'object' || typeof p.code !== 'string' || typeof p.id !== 'string' || !CODE_ASCII.test(p.code) || asciiUp(p.code) !== asciiUp(ctx.code) || !ULID_RE.test(p.id)) fail('maintenance', 'project-id');
   projCache.set(ck, { id: p.id });
   return p.id;
 }
@@ -274,7 +276,7 @@ function createIssue(ctx, op, req, cn) {
 }
 
 // ---- structuredContent reads (Folds S-01, S-04, S-05, S-06, SC-F4) --------------------------------------------------------
-const ESC_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u061c\u200e\u200f\ufeff]/;
+const ESC_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u061c\u200e\u200f\ufeff\u200b-\u200d\u2060-\u2064\u{E0000}-\u{E007F}]/u;
 const hexEsc = (c) => '\\u{' + c.toString(16).toUpperCase().padStart(4, '0') + '}';
 // printable units; an escape is one unit, so a cut never splits it
 const unitsOf = (s, keep) => Array.from(String(s)).map((ch) => (ESC_RE.test(ch) || (keep && !keep.test(ch)) ? hexEsc(ch.codePointAt(0)) : ch));

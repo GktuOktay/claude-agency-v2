@@ -150,6 +150,7 @@ if (FUNC) {
     t('AC-9 footprint --home prints Always loaded for both installs', num(rc) > 0 && num(rf) > 0, rc.stdout + rc.stderr);
     t('AC-9 core <= full', num(rc) <= num(rf), num(rc) + ' ' + num(rf));
     t('AC-9 core < full here (non-core units exist)', num(rc) < num(rf));
+    console.log('info  AC-9 totals full=' + num(rf) + ' core=' + num(rc));
     t('AC-9 full home equals the default repo measure', num(rf) === num(rd) && num(rd) > 0, num(rf) + ' ' + num(rd));
     t('AC-9 --home without a directory: exit 2', fp(['--home']).status === 2 && fp(['--home', path.join(T, 'nope')]).status === 2);
     sh(IG, ['--uninstall'], { CLAUDE_HOME: HC }); sh(IG, ['--uninstall'], { CLAUDE_HOME: HF });
