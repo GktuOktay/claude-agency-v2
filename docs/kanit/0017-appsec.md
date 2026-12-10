@@ -64,3 +64,16 @@ Summary: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 1 (new)
 
 Accepted residual: S-R5-02 (history), S-R5-04, S-R5-05, S-R6-01.
 Tests: tt-read 64 passed, 0 failed. Not scanned: full check, live server, dependency audit (no new dependency).
+
+## Round 7 at 98e480a
+
+Head: 98e480ad7ac73c5ab46b6f611895e585aea00997 · Base: e68d68a · Verdict: PASS
+Summary: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 1 (new)
+
+- Raw diff e68d68a..98e480a: 5 files, all `M`, 100644; nothing under `.github/workflows/` or `approvals/`, no quoted path.
+- rollout.test.js :251-252 (2 added lines): `update-index --no-fsmonitor` and `utimesSync` act only on the mkdtemp repo `C`; rollout 72 passed, 0 failed.
+- site/index.html: one `map-data` line; adds SessionStart hook entry; no path, username, token or URL.
+- footprint.md, qa.md, appsec.md round 6: no path, token or address.
+- S-R7-01 INFO: 0017-qa.md:36 lists a username fragment as a grep pattern; use `<username>` on next touch.
+
+Accepted residual: S-R5-02, S-R5-04, S-R5-05, S-R6-01, S-R7-01.
