@@ -22,5 +22,19 @@ Links: full = 24 agents, 29 skills, 4 rules (57 links); core = 9 agents, 11 skil
 - `--uninstall` after `--core-only`: 24 links removed.
 - Project undo (`install-project.sh <dir>` then `--unlink <dir>`) on a temp git repo: exit 0, exclude has no agency lines, no links. The temp repo had no valid .agency/project.yml (a Bash guard blocked creating it), so 0 units were linked; the linking and exclude cases are proven by `rollout.test.js` AC-6 (58/58 pass locally).
 
+## Digest line count after the CEO step (AC-9 remainder, notes section H)
+Repo state checked by the agent (2026-12-10, working tree): `.claude/settings.json` hooks keys are PreToolUse, Notification, SubagentStop, Stop; no SessionStart key. The CEO deletion is in the working tree, uncommitted.
+The digest line count itself is UNPROVEN: an auto-mode agent may not run the digest hook (company guard), and the digest is that hook's stdout. The CEO runs this in his own terminal (writes two files; nothing else changes):
+
+```sh
+cd /Users/goktugoktay/Desktop/Projects/claude-agency-v2 && node harness/session-start.js < /dev/null > docs/kanit/0017-digest-lines.txt; echo "rc=$?" > docs/kanit/0017-digest-lines.rc; wc -l -c docs/kanit/0017-digest-lines.txt
+```
+
+Pass (an agent re-checks from the files, not from the CEO's word):
+1. `docs/kanit/0017-digest-lines.txt` exists, 1 to 6 lines, at most 1,600 bytes (spec 7.2 Digest cap).
+2. Its first line starts with `agency: ` (valid config digest); `docs/kanit/0017-digest-lines.rc` contains `rc=0`.
+3. `.claude/settings.json` has no `SessionStart` key (agent lists the keys with `node -e`). The old block is gone, so a session prints the digest once via the user-scope entry; the one-print check needs a new interactive session and is not file-provable.
+After the run the agent copies the line count into this file under this heading and removes the UNPROVEN mark.
+
 ## Not recorded
-- Digest line count after the CEO deletes the old `hooks.SessionStart` block in `.claude/settings.json` (spec section 10): CEO step still pending. UNPROVEN until then.
+- Digest line count: block deletion verified in the working tree; the count awaits the CEO command above. UNPROVEN until then.
