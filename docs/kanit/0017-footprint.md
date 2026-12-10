@@ -24,7 +24,7 @@ Links: full = 24 agents, 29 skills, 4 rules (57 links); core = 9 agents, 11 skil
 
 ## Digest line count after the CEO step (AC-9 remainder, notes section H)
 Repo state checked by the agent (2026-12-10, working tree): `.claude/settings.json` hooks keys are PreToolUse, Notification, SubagentStop, Stop; no SessionStart key. The CEO deletion is in the working tree, uncommitted.
-The digest line count itself is UNPROVEN: an auto-mode agent may not run the digest hook (company guard), and the digest is that hook's stdout. The CEO runs this in his own terminal (writes two files; nothing else changes):
+The digest line count itself was UNPROVEN until the CEO run (see Not recorded): an auto-mode agent may not run the digest hook (company guard), and the digest is that hook's stdout. The CEO runs this in his own terminal (writes two files; nothing else changes):
 
 ```sh
 cd /Users/goktugoktay/Desktop/Projects/claude-agency-v2 && node harness/session-start.js < /dev/null > docs/kanit/0017-digest-lines.txt; echo "rc=$?" > docs/kanit/0017-digest-lines.rc; wc -l -c docs/kanit/0017-digest-lines.txt
@@ -37,4 +37,4 @@ Pass (an agent re-checks from the files, not from the CEO's word):
 After the run the agent copies the line count into this file under this heading and removes the UNPROVEN mark.
 
 ## Not recorded
-- Digest line count: block deletion verified in the working tree; the count awaits the CEO command above. UNPROVEN until then.
+- Digest line count: PROVEN. Digest 6 lines, 349 bytes, rc=0; evidence docs/kanit/0017-digest-lines.txt and docs/kanit/0017-digest-lines.rc; run by the CEO on 2026-12-10. "Printed once per session" cannot be proven from a file.
