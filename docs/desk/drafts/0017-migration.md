@@ -13,7 +13,7 @@ Format: `file:line | open|done | issue key | text (first 70 chars)`
 
 - docs/ACIK-ISLER.md:7 | done | - | [x] **A1. Dalı gönder, PR aç, birleştir.** Bitti: PR #1, main 0cce459.
 - docs/ACIK-ISLER.md:8 | done | - | [x] **A2. CEO anahtarını üret.** Bitti (2026-11-02); genel anahtar PR 
-- docs/ACIK-ISLER.md:9 | open | AGNCY-9 | [ ] **A3. Ajan belirteci** (yalnızca otonom koşu denemesi için): <path
+- docs/ACIK-ISLER.md:9 | open | AGNCY-9 | masked (home_tilde)
 - docs/ACIK-ISLER.md:10 | done | - | [x] **A4. Eski `claude-agency` reposu:** arşivlensin mi, README'sine "
 - docs/ACIK-ISLER.md:11 | done | - | [x] **A5. Eski global kurulum:** <path> içindeki eski orchestrator ve 
 - docs/ACIK-ISLER.md:12 | done | - | [x] **A6. Paket kayıtlarına çıkış:** CEO "bu sorunu çöz" dedi; karar: 
@@ -50,7 +50,7 @@ Format: `file:line | open|done | issue key | text (first 70 chars)`
 - docs/ACIK-ISLER.md:47 | open | AGNCY-18 | [ ] **B30. Ekip genişletme (spec 0008, lane 3, 2026-11-22):** `specs/d
 - docs/ACIK-ISLER.md:48 | open | AGNCY-19 | 1a: `product-designer`, `ux-writer` ve yönlendirme satırları (Bash yok
 - docs/ACIK-ISLER.md:49 | open | AGNCY-20 | Sonraki aşamalar (her biri kendi tetikleyicisiyle): `swift-engineer` (
-- docs/ACIK-ISLER.md:50 | open | AGNCY-21 | Bağlı: B26 raporu <path> bitince `rn-engineer` kılavuzunun içeriği ora
+- docs/ACIK-ISLER.md:50 | open | AGNCY-21 | masked (home_tilde)
 - docs/ACIK-ISLER.md:51 | open | AGNCY-22 | [ ] **B31. Mobil için guard sertleştirme (lane 3, spec yok; AppSec S-0
 - docs/ACIK-ISLER.md:53 | open | AGNCY-23 | [ ] **B25. Harness zorlama boşlukları ve tutarlılık (2026-11-21):** ta
 - docs/ACIK-ISLER.md:54 | open | AGNCY-24 | [ ] **B26. Mobil deneme (React Native + Expo, "dene"):** B25'ten sonra
@@ -66,10 +66,10 @@ Format: `file:line | open|done | issue key | text (first 70 chars)`
 - docs/ACIK-ISLER.md:70 | open | AGNCY-34 | [ ] **Zemin kat çakışması:** ayakta çalışma masaları güvenlik masası v
 - docs/ACIK-ISLER.md:71 | open | AGNCY-35 | [ ] **Metal parlaklığı:** metal, pirinç ve mermer mat malzemeye katlan
 - docs/ACIK-ISLER.md:72 | open | AGNCY-36 | [ ] **44 px dokunma hedefi:** `.card-close` 34 px (`tests/qa-r2b-card-
-- docs/ACIK-ISLER.md:73 | open | AGNCY-39 | [ ] **İmzasız gevşetilmiş test sınırı:** `budget-check.test.ts` 900 00
+- docs/ACIK-ISLER.md:73 | open | AGNCY-39 | title shortened (validation_failed)
 - docs/ACIK-ISLER.md:74 | open | AGNCY-37 | [ ] **Göz kontrolü:** çıta tavanın resepsiyonu kapatması, sarkıt lamba
-- docs/ACIK-ISLER.md:91 | open | AGNCY-40 | [ ] B35: Atılık Android anahtar parolasının izinli bir geçiş yolu yok 
-- docs/ACIK-ISLER.md:92 | open | AGNCY-38 | [ ] B36: `devops-sre` spawn 4132 > §6.6 başlığındaki 4090 (AC-20 işare
+- docs/ACIK-ISLER.md:91 | open | AGNCY-40 | title shortened (validation_failed)
+- docs/ACIK-ISLER.md:92 | open | AGNCY-38 | title shortened (validation_failed)
 
 Counts: open 34, done 27
 
@@ -79,7 +79,13 @@ Created 34 issues (AGNCY-7..AGNCY-40), one per open row, body `src: <file>:<line
 
 Masked titles (SC-N1, scan names only): docs/ACIK-ISLER.md:9 home_tilde; docs/ACIK-ISLER.md:50 home_tilde.
 
-Title deviations (D7-2: titles are not compared): the server refused (`validation_failed`) the full SC-N1 title of docs/ACIK-ISLER.md:73, :91, :92; cause not found. Shorter titles were sent: :73 (AGNCY-39) dropped backticks, bold markers and trailing period; :91 (AGNCY-40) cut at 105 chars before `REQ-7`; :92 (AGNCY-38) `[ ] B36: devops-sre spawn 4132 > 4090`. Bodies unchanged.
+Title deviations (D7-2: titles are not compared; D8-3: title text is never printed): the server refused (`validation_failed`) the full SC-N1 title of three rows; cause not found. Shorter titles were sent; bodies unchanged.
+
+| file:line | key | note |
+|---|---|---|
+| docs/ACIK-ISLER.md:73 | AGNCY-39 | title shortened (validation_failed) |
+| docs/ACIK-ISLER.md:91 | AGNCY-40 | title shortened (validation_failed) |
+| docs/ACIK-ISLER.md:92 | AGNCY-38 | title shortened (validation_failed) |
 
 ## Row to key
 

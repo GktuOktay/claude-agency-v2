@@ -1,6 +1,6 @@
 # 0017 footprint (AC-9, P-6)
 
-Head: 7bf326db35972a125327250fd1f31a4956f3be9e (branch spec/0017-desk-rollout). Temp HOME and CLAUDE_HOME only (scratchpad); real ~/.claude untouched.
+Head: 7bf326db35972a125327250fd1f31a4956f3be9e (branch spec/0017-desk-rollout). Temp HOME and CLAUDE_HOME only (scratchpad); the real Claude user directory untouched.
 Command: `node harness/bin/footprint.js --home <CLAUDE_HOME>` after `sh harness/bin/install-global.sh [--core-only]`.
 
 | Always loaded (est. tokens) | M-6 (0016-baseline B-2) | full install | --core-only |
@@ -24,10 +24,10 @@ Links: full = 24 agents, 29 skills, 4 rules (57 links); core = 9 agents, 11 skil
 
 ## Digest line count after the CEO step (AC-9 remainder, notes section H)
 Repo state checked by the agent (2026-12-10, working tree): `.claude/settings.json` hooks keys are PreToolUse, Notification, SubagentStop, Stop; no SessionStart key. The CEO deletion is in the working tree, uncommitted.
-The digest line count itself was UNPROVEN until the CEO run (see Not recorded): an auto-mode agent may not run the digest hook (company guard), and the digest is that hook's stdout. The CEO runs this in his own terminal (writes two files; nothing else changes):
+The digest line count itself was UNPROVEN until the CEO run (see Not recorded): an auto-mode agent may not run the digest hook (company guard), and the digest is that hook's stdout. The CEO runs this in his own terminal, from the repo root (writes two files; nothing else changes):
 
 ```sh
-cd /Users/goktugoktay/Desktop/Projects/claude-agency-v2 && node harness/session-start.js < /dev/null > docs/kanit/0017-digest-lines.txt; echo "rc=$?" > docs/kanit/0017-digest-lines.rc; wc -l -c docs/kanit/0017-digest-lines.txt
+node harness/session-start.js < /dev/null > docs/kanit/0017-digest-lines.txt; echo "rc=$?" > docs/kanit/0017-digest-lines.rc; wc -l -c docs/kanit/0017-digest-lines.txt
 ```
 
 Pass (an agent re-checks from the files, not from the CEO's word):
