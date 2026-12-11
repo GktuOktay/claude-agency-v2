@@ -16,7 +16,7 @@ class DeskError extends Error {
 }
 class Unreachable extends Error {}
 
-const EXIT = { unknown_op: 2, agent_not_allowed: 4, secret_in_payload: 4 };
+const EXIT = { unknown_op: 2, usage: 2, agent_not_allowed: 4, secret_in_payload: 4 };
 const exitOf = (code) => EXIT[code] || 1;
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');

@@ -1,3 +1,4 @@
+<!-- frozen: spec 0017; live record: desk; body-sha256 eb8b8ad5c89af9cf53a960d18e81336aed76b4138456bc52e9c27a2ae266b171 -->
 # STATE
 
 Last updated: 2026-12-03

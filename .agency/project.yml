@@ -1,0 +1,13 @@
+# surface: none
+schema: 1
+project:
+  code: AGNCY
+  human_language: tr
+desk:
+  backend: tabtab
+stacks: []
+profile: audit-heavy
+units:
+  disable: [flutter-engineer, product-designer, rn-engineer, swift-engineer]
+design:
+  tool: none
