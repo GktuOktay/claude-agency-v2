@@ -1,3 +1,4 @@
+<!-- frozen: spec 0017; live record: desk; body-sha256 d3db3b5a1eb95f3cf38221ddc46097330e7845da54dd6bb17ac2562ed801ad7d -->
 # Şirket Kuruluş Kararları (2026-11-01)
 
 Patron: Göktuğ. Çalışan: Claude. Hedef: plan fazı uzun ve sert, yürütme fazı tam otonom.

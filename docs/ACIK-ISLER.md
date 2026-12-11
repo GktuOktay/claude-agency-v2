@@ -1,3 +1,4 @@
+<!-- frozen: spec 0017; live record: desk; body-sha256 a120eeeda6d582e565d221810484a2b271a6b84847512a3dd2eddeee5de45b74 -->
 # Açık işler
 
 Son güncelleme: 2026-11-22. Tek takip yeri bu dosya. İş bitince `[x]` yapılır ve karar defterine (docs/KARARLAR.md) bir satır düşülür.
