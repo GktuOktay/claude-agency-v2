@@ -1,0 +1,6 @@
+agency: AGNCY tabtab lanes 0-3 units 18 sha12 bd09567b7dc7
+desk: digest not available (backend)
+spec: 0017 active-signed f0198c40122f, 0003 draft 78a695b43529, 0005 draft 086208b24b1e +8
+models: appsec=opus internal-auditor=opus qa-engineer=opus quality-office=opus
+graphifyy 0.9.54→0.9.126 (patch)
+tool-watch: +5 more; run harness/bin/tool-watch

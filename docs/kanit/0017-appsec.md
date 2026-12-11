@@ -49,3 +49,31 @@ Verdict: PASS
 - CI: run 47756212082, pull_request, headSha 38d52598..., conclusion success; LINT RULE TESTS GREEN 689/0.
 - R4-I1 [INFO] envelope note: harness/test line and .github/workflows change send the main PR to the CEO (rule 4). Not accepted-residual; no code action.
 Not scanned: dependencies (none changed); hook.test.js not run locally (guard), CI used; DAST not run.
+
+## Round 6 at e68d68a
+
+Head: e68d68ab379c1027817b01483760bec33996f9ef · Base: fd784f7 · Verdict: PASS
+Summary: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 1 (new)
+
+- S-R5-01 CLOSED: tabtab.js:279 ESC_RE `u` flag + U+200B-200D, U+2060-2064, U+E0000-E007F; tt-read.test.js:306-314; mutant (revert) fails 2 cases.
+- S-R5-02 CLOSED: footprint.md repo-relative command, no home path; history blob at fd784f7 accepted (purge needs force push, envelope).
+- S-R5-03 CLOSED: tabtab.js:197-198,219 CODE_ASCII + asciiUp in projectIdFor; tests at tt-read.test.js:315-335; mutant fails. `init` :434 toUpperCase safe behind CODE_RE :417.
+- S-R5-06 CLOSED: migration draft :16,:53 `masked (home_tilde)`; :73/:91/:92 `title shortened (validation_failed)`.
+- New files (0017-ac1.md, delta7.md, qa.md): no path, username, token or address hits.
+- S-R6-01 INFO: ESC_RE omits other Cf chars (U+00AD, U+180E, U+FFF9-FFFB, U+1D173-1D17A); cosmetic, `untrusted:` prefix kept; later spec: allowlist `\p{Cf}\p{Cc}\p{Zl}\p{Zp}`.
+
+Accepted residual: S-R5-02 (history), S-R5-04, S-R5-05, S-R6-01.
+Tests: tt-read 64 passed, 0 failed. Not scanned: full check, live server, dependency audit (no new dependency).
+
+## Round 7 at 98e480a
+
+Head: 98e480ad7ac73c5ab46b6f611895e585aea00997 · Base: e68d68a · Verdict: PASS
+Summary: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 1 (new)
+
+- Raw diff e68d68a..98e480a: 5 files, all `M`, 100644; nothing under `.github/workflows/` or `approvals/`, no quoted path.
+- rollout.test.js :251-252 (2 added lines): `update-index --no-fsmonitor` and `utimesSync` act only on the mkdtemp repo `C`; rollout 72 passed, 0 failed.
+- site/index.html: one `map-data` line; adds SessionStart hook entry; no path, username, token or URL.
+- footprint.md, qa.md, appsec.md round 6: no path, token or address.
+- S-R7-01 INFO: 0017-qa.md:36 lists a username fragment as a grep pattern; use `<username>` on next touch.
+
+Accepted residual: S-R5-02, S-R5-04, S-R5-05, S-R6-01, S-R7-01.
