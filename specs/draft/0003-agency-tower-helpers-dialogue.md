@@ -6,6 +6,7 @@
 - Previous spec: 0002, signed: `specs/active/0002-agency-tower-living-office.md` (signature 716c83971f30, `approvals/specs__active__0002-agency-tower-living-office.md.sig.json`); this spec builds on its engine events, simulation clock and pause reasons and changes only the clauses in §3.0. All 0002 references below cite the signed file. 0001 (base).
 - Next spec: 0004 (visual realism and guided tour)
 - Self-critique: done (round 5: E-1..E-10 folded in, see §14)
+- Location note (0031): the code this draft targets moved, as-is, to the agency-tower repository; this draft cannot be delivered from this repository and stays as a record until the tower joins the pipeline.
 - Model note: the CEO chose `opus` at high effort for this job (spec and build), a deliberate deviation from the routing lane-2 default (`sonnet`). Recorded so QA and audit do not flag it as a routing defect.
 
 > Location note: draft only. It goes to `specs/active/` after 0002 closes (`harness/bin/approve.sh` accepts one active spec). Work happens on a new branch `feat/agency-tower-helpers-dialogue` cut from `main` after the 0002 merge.
