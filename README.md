@@ -4,7 +4,7 @@ Tek kişilik yazılım şirketinin işletim sistemi: uzun ve itirazlı bir plan 
 
 Anayasa: [CLAUDE.md](CLAUDE.md) · Gereksinimler: [docs/GEREKSINIM-ANALIZI.md](docs/GEREKSINIM-ANALIZI.md) · Kararlar: [docs/KARARLAR.md](docs/KARARLAR.md)
 
-**Tanıtım:** [Şirketin tanıtım sayfası](https://claude.ai/artifact/U7NQCbyuULXMuogp5jbj78) (kaynak: [site/index.html](site/index.html)) · **Canlı demo:** [Yazılım Evi Kulesi](https://claude.ai/artifact/DsxQrs1c8ihHACL7RH8XMc): şirketin ajanlarının çalıştığı 3D kule, tarayıcıda çalışır ([kaynak](showcase/agency-tower)).
+**Tanıtım:** [Şirketin tanıtım sayfası](https://claude.ai/artifact/U7NQCbyuULXMuogp5jbj78) (kaynak: [site/index.html](site/index.html)) · **Canlı demo:** [Yazılım Evi Kulesi](https://claude.ai/artifact/DsxQrs1c8ihHACL7RH8XMc): şirketin ajanlarının çalıştığı 3D kule, tarayıcıda çalışır ([kaynak](https://github.com/GktuOktay/agency-tower), ayrı ve özel repo).
 
 ## Akış
 
@@ -93,7 +93,7 @@ Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `
 
 ## Vitrin
 
-- **Yazılım Evi Kulesi** (`showcase/agency-tower`): şirketin 18 agent'ının robot olarak çalıştığı 3D ofis kulesi. Şirketin ilk gerçek projesi; spec 0001 ve 0002 bu hattan geçti. Çalıştırma: `showcase/agency-tower/README.md`.
+- **Yazılım Evi Kulesi** ([agency-tower](https://github.com/GktuOktay/agency-tower), ayrı repo, spec 0031): şirketin agent'larının robot olarak çalıştığı 3D ofis kulesi; spec 0001 ve 0002 bu hattan geçti. Çalıştırma: bu reponun bir klonunda `showcase/agency-tower` yoluna klonlanır (gitignore'lu; worktree'lerde bulunmaz); testleri ve `roster:check` ajans dosyalarını bu göreli yoldan okur; tek başına klonda iki film testi kırılır. Bu reponun 0031 öncesi bir commit'ine geçmeden önce kuledeki iş commit'lenir ve klon kenara alınır: git, yok sayılan klondaki dosyaların üstüne yazabilir.
 - **Tanıtım sayfası** (`site/index.html`): şirketin sunumu. Rakamlar `harness/bin/site-data.js` ile depodan üretilir; `check` eskiyse kırmızı verir.
 
 ## Henüz yapılmadı
