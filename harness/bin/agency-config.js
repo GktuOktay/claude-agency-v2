@@ -496,7 +496,7 @@ function validateFile(file, root) {
 
 // ---------------------------------------------------------------- init / answers
 
-const STACK_UNIT = { dotnet: 'dotnet-engineer', react: 'react-engineer', rn: 'rn-engineer', flutter: 'flutter-engineer', swift: 'swift-engineer' };
+const STACK_UNIT = { dotnet: 'dotnet-engineer', react: 'react-engineer', rn: 'rn-engineer', flutter: 'flutter-engineer', swift: 'swift-engineer', python: 'python-engineer' };
 const MOBILE_UNITS = ['flutter-engineer', 'rn-engineer', 'swift-engineer'];
 
 function loadOnboarding(root) {
