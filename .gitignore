@@ -17,3 +17,6 @@ graphify-out/
 
 # talent-capacity usage extract (input data, never committed)
 docs/talent/data/
+
+# agency-tower lives in its own repository (spec 0031); clone it here, never commit it
+/showcase/agency-tower/

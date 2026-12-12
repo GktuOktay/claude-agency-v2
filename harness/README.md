@@ -337,6 +337,8 @@ Ana makinedeki hook'lar kazayı ve dürüst hatayı durdurur; kararlı bir ajan�
 | G-36 | Kaynak: B35. Atılabilir Android anahtar parolasının izinli yolu yoktur; `rn-engineering` içindeki noktalı adlı önek biçimi değişkeni ayarlamayabilir (BA okuması, çalıştırılmadı); komutta yazılı bir imza parolası reddedilmez. | Yalnız debug derlemeleri. |
 | G-37 | Kaynak: B36. 0008 §6.6 `devops-sre` için spawn başına 4.090 tahmini token der; 0008 sonrası ölçüm 4.132'dir (`docs/kanit/0008-qa.md:41`); hiçbir denetim iki rakamı da tutmaz. | `devops-sre`'ye dokunan sonraki spec kendi rakamını yazar. |
 
+- Bilinen boşluk (spec 0031): gitignore'lu iç içe bir klonun `.git/` klasörü, kökteki `.git/` gibi kesin reddedilmez (`policy.js` satır 1 yalnız kökü eşler). İmzalı etkin bir spec varken bir ajan oraya hook ya da `core.hooksPath` yazabilir ve bu, CEO'nun terminalinde çalışabilir. Artık risk olarak kabul edildi; düzeltme ayrı bir harness işidir.
+
 ### Penpot kurulumu (spec 0019)
 
 - Test: `harness/test/penpot.sh` (sahte Penpot, docker shim, geçici `$HOME`; `check` içinde `agency tests` adımında `agency.sh` ile birlikte koşar).

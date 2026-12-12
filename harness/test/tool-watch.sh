@@ -516,8 +516,7 @@ const p95 = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.mi
     const seed = JSON.parse(fs.readFileSync(path.join(HARNESS, "tools.json"), "utf8")).tools;
     const rows = [["graphifyy", "0.9.54", "pypi", "harness/docker/Dockerfile", "GRAPHIFY_VERSION"], ["@anthropic-ai/claude-code", "2.1.316", "npm", "harness/docker/Dockerfile", "CLAUDE_CODE_VERSION"],
       ["playwright-core", "1.64.1", "npm", "harness/docker/Dockerfile", "PLAYWRIGHT_VERSION"], ["@axe-core/playwright", "4.14.0", "npm", "harness/docker/Dockerfile", "AXE_PLAYWRIGHT_VERSION"],
-      ["three", "0.187.0", "npm", "showcase/agency-tower/package.json"], ["@types/three", "0.187.0", "npm", "showcase/agency-tower/package.json"], ["vitest", "5.1.0", "npm", "showcase/agency-tower/package.json"],
-      ["jsdom", "31.0.1", "npm", "showcase/agency-tower/package.json"], ...["frontend", "backend", "exporter", "mcp"].map((n) => ["penpotapp/" + n, "2.17.2", "docker-hub"])];
+      ...["frontend", "backend", "exporter", "mcp"].map((n) => ["penpotapp/" + n, "2.17.2", "docker-hub"])];
     const want = rows.map(([name, pinned, source, where, v]) => { const o = { name, pinned, source, id: name }; if (where) o.where = where; if (v) o.var = v; return o; });
     t("CB-10 seed manifest equals the spec table", want, seed);
     for (const tool of seed) {
