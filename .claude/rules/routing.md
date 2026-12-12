@@ -7,7 +7,8 @@ When the CEO describes a job, start the matching unit without asking. The main s
 | idea, market, competitors | `product-manager` (+ `scout`: ready-made solution?) |
 | new system, large change, migration | `software-architect` → `business-analyst` |
 | small job, bug | `business-analyst` (quick spec) |
-| other stack (Django, Vue, PHP, Java, Go) | `polyglot-engineer`; design: `software-architect` |
+| other stack (Vue, PHP, Java, Go) | `polyglot-engineer`; design: `software-architect` |
+| Python (FastAPI, Django, scripts, data) | `python-engineer`; design: `software-architect` |
 | "ready?", "done?" | [`qa-engineer` ‖ `appsec`] → `internal-auditor` → `quality-office` (as the lane requires) |
 | release, server, Docker, CI | `devops-sre` (prepares; CEO releases) |
 | store copy, brand, manual | `marketing`, `tech-comms` |
