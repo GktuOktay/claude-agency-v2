@@ -276,7 +276,7 @@ function createIssue(ctx, op, req, cn) {
 }
 
 // ---- structuredContent reads (Folds S-01, S-04, S-05, S-06, SC-F4) --------------------------------------------------------
-const ESC_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u061c\u200e\u200f\ufeff\u200b-\u200d\u2060-\u2064\u{E0000}-\u{E007F}]/u;
+const ESC_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{E0000}-\u{E007F}]/u;
 const hexEsc = (c) => '\\u{' + c.toString(16).toUpperCase().padStart(4, '0') + '}';
 // printable units; an escape is one unit, so a cut never splits it
 const unitsOf = (s, keep) => Array.from(String(s)).map((ch) => (ESC_RE.test(ch) || (keep && !keep.test(ch)) ? hexEsc(ch.codePointAt(0)) : ch));
