@@ -1181,6 +1181,30 @@ done
 # item 4: "$PWD"/harness/bin/t?.js gets the interpreter message, not the state-folder message
 dk deny - auto "node \"\$PWD\"/harness/bin/t?.js create_issue x"; msg=$(cat "$TP/g.err")
 t "item 4 \"\$PWD\"/harness/bin/t?.js: interpreter message" yes "$(if printf '%s' "$msg" | grep -q yorumlay; then echo yes; else echo "no: $msg"; fi)"
+# spec 0032 item 3 (AC-7, AC-8): a .git segment at any depth is hard-deny; a Bash writer asks (default) or is refused (auto).
+# Signed workspace, fixtures made at run time: a real nested clone, a symlink to its .git, an outside folder.
+N3="$TP/n3"; mkws "$N3"; printf '%s\n' '# Spec 0001' '- Status: Draft' '' '## 1. Intent' 'x' > "$N3/specs/active/0001.md"; gsign "$N3" 0001.md
+mkdir -p "$N3/vendor" "$N3/.claude/worktrees/w1" "$TP/n3out"
+tgit init -q "$N3/vendor/t"; mkdir -p "$N3/docs/t/.git" "$N3/harness/t/.git"
+ln -s ../vendor/t/.git "$N3/src/lnk-git"
+for md in - auto; do
+  if [ "$md" = auto ]; then nw=deny; else nw=ask; fi
+  for c in 'echo x > vendor/t/.git' 'echo x > vendor/t/.git/hooks/post-checkout' 'echo x > vendor/t/.git/config' 'echo x > vendor/t/.GIT/config' \
+    'echo x > docs/t/.git/config' 'echo x > harness/t/.git/config' 'echo x > .claude/worktrees/w1/vendor/t/.git/config' 'echo x > src/lnk-git/config' \
+    'tee vendor/t/.git/config' 'cp /tmp/a vendor/t/.git/hooks/pre-push' 'rm vendor/t/.git/index.lock' \
+    'cp vendor/t/.git/HEAD /tmp/x' 'echo x > .github/workflows/x.yml'; do
+    t "0032 item 3 mode $md: asks (default) or is refused (auto): $c" "$nw" "$(gb "$N3" "$N3" "$c" "$md")"
+  done
+  for c in 'echo x > src/.gitignore' 'echo x > src/.gitkeep' 'echo x > docs/.gitattributes' 'echo x > src/foo.git/config' 'echo x > src/git/config' \
+    "echo x > $TP/n3out/t/.git/config" 'git -C vendor/t status' 'cat vendor/t/.git/HEAD'; do
+    t "0032 item 3 mode $md: no opinion: $c" allow "$(gb "$N3" "$N3" "$c" "$md")"
+  done
+done
+if [ -d "$N3" ]; then
+  t "0032 item 3 the dialog names the nested .git path"    yes   "$(gb "$N3" "$N3" 'echo x > vendor/t/.git/config' >/dev/null; has '"vendor/t/.git/config" (hard-deny)')"
+  t "0032 item 3 git -C <clone> status, absolute: no opinion" allow "$(gb "$N3" "$N3" "git -C $N3/vendor/t status")"
+  t "0032 item 3 cat <clone>/.git/HEAD, absolute: no opinion" allow "$(gb "$N3" "$N3" "cat $N3/vendor/t/.git/HEAD")"
+fi
 t "0016 T-10 guard cases ran (not vacuous)" yes "$([ $((pass-dkc)) -ge 400 ] && echo yes || echo no)"
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
