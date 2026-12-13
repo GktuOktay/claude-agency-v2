@@ -1,6 +1,6 @@
 ---
 name: polyglot-engineering
-description: Playbook: behavior inventory and porting for Django/Vue/PHP/Java/Go systems. For the Polyglot engineer.
+description: Playbook: behavior inventory and porting for Vue/PHP/Java/Go systems and Python source systems. Python as the target stack goes to python-engineer. For the Polyglot engineer.
 ---
 
 # Polyglot engineer: playbook v0.1
