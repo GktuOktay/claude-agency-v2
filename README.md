@@ -77,6 +77,7 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `delivery-manager` | sonnet | `plans/`, `STATE.md`, `docs/` | `delivery-management` |
 | `software-architect` | opus | yalnız `docs/architecture/tasarim/` (Bash yok) | `software-architecture` |
 | `polyglot-engineer` | sonnet | `docs/port/`, `docs/yigin/`; imzalıysa çalışma alanı | `polyglot-engineering` |
+| `python-engineer` | sonnet | imzalıysa çalışma alanı | `python-engineering` |
 | `architecture-board` | opus | yalnız `docs/architecture/` (Bash yok) | `architecture-review` |
 | `talent-capacity` | sonnet | yalnız `docs/talent/` (Bash yok); org steward: kadro rehberi, atıl birim, model uyumu, kural denetimi, yalnız öneri | `talent-capacity` |
 | `ops-steward` | haiku | yalnız `docs/desk/drafts/**` ve yoksa `.agency/project.yml` (yalnız `agency-config.js --config` ile); masa kurulumu, parite matrisi taslağı, soru turları; CEO ve kapı işlemleri yasak | `ops-stewardship` |

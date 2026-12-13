@@ -49,8 +49,14 @@ Sonuç: OPEN ITEMS (2): AC-13 ve AC-5 tekrarı (`<T>`). Hukuk gerektiren madde y
 - **QA notları:** N-2 `roster:check` rc 1 her iki düzende aynı (kulenin işi, kapsam dışı).
 
 ## 5. CEO'da kalan adımlar
-- C-4: `test` -> `main` birleştirme (`<T>` yeşil, AC-13 ve AC-5 tekrarı kapandıktan sonra).
-- C-5: isteğe bağlı; CEO yerel kule kodunun gidebileceğini söyledi (2026-12-12).
+- C-4: YAPILDI. PR #79, `test` -> `main`, birleştirme `f779f54`, 2026-12-12; ağaç `<T>` ile aynı.
+- C-5: gerekmiyor; CEO yerel kule kodunun gidebileceğini söyledi (2026-12-12), ana checkout'ta `showcase/` yok.
+
+## 6. `<T>` kapanışı (2026-12-12)
+`<T>` = `e2f257df39dace5043af6acd8dc257d83b298ecb`. `e15eb40`'tan farkı yalnız üç eklenen rapor (`0031-appsec.md`, `0031-qa.md`, `0031-teslim.md`).
+- **AC-13 PASSED (QA):** temiz checkout, kule klonu yok, tam kontrol `CHECK GREEN (full)`. CI: push koşusu 48977122524 `success`; PR koşusu 48979619211 1. denemede CB-5 ile düştü (A-3), testte değişiklik yapılmadan 2. denemede `success`.
+- **AC-5 PASSED (QA):** yalnız `HEAD` ve `refs/heads/main`, ikisi de `147521b395074b4f72d46893c34bc2f79dfb88bb`; `PRIVATE`, `main`.
+- **AppSec farkı PASS:** düzeltme gerektiren bulgu yok; `.github`, `approvals`, `harness/keys` değişmedi.
 
 ## Sonuç
-OPEN ITEMS (2): AC-13 ve AC-5 tekrarı `<T>` üzerinde. AC-4 ve AC-6 geçmiş anları QA'ca UNPROVEN, P2 kaydına dayanıyor. Blokaj yok.
+Açık madde yok. AC-4 ve AC-6'nın geçmiş anları QA'ca UNPROVEN, P2 kaydına dayanıyor (iç denetim kabul etti).

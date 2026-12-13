@@ -5,7 +5,7 @@ Status: Draft
 Fits: One person building web products (API plus React front end) who wants the full spec-first pipeline for lanes 0 to 2 and no mobile or store work.
 
 ```
-units.enable: [appsec, architecture-board, business-analyst, devops-sre, dotnet-engineer, internal-auditor, ops-steward, polyglot-engineer, product-designer, product-manager, qa-engineer, react-engineer, scout, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
+units.enable: [appsec, architecture-board, business-analyst, devops-sre, dotnet-engineer, internal-auditor, ops-steward, polyglot-engineer, product-designer, product-manager, python-engineer, qa-engineer, react-engineer, scout, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
 units.disable: [delivery-manager, flutter-engineer, marketing, quality-office, rn-engineer, swift-engineer]
 models: {}
 lanes.max: 2
@@ -23,6 +23,7 @@ lanes.max: 2
 - polyglot-engineer
 - product-designer
 - product-manager
+- python-engineer
 - qa-engineer
 - react-engineer
 - scout
