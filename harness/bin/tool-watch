@@ -210,7 +210,7 @@ const lst = (p) => { try { return fs.lstatSync(p); } catch (e) { if (e.code === 
 function prepDir() {
   try {
     const st = lst(STATE_DIR);
-    if (st === null) fs.mkdirSync(STATE_DIR, { mode: 0o700 });
+    if (st === null) { try { fs.mkdirSync(STATE_DIR, { mode: 0o700 }); } catch (e) { if (e.code !== "EEXIST") throw e; } }
     else if (st.isSymbolicLink() || !st.isDirectory()) return false;
     const st2 = fs.lstatSync(STATE_DIR);
     if (st2.isSymbolicLink() || !st2.isDirectory()) return false;
