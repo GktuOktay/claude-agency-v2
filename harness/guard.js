@@ -470,7 +470,8 @@ const atCommand = (words, i) => {
 // split = may become several words, glob = * ? [, brace = { }, tilde = unquoted leading ~.
 // Result: segs [{ words, subs, bad }], bad = a quote or substitution without an end, sub = an unquoted substitution,
 // alt = a comment holds quote characters, so a shell without comments would pair them differently (read again with comments = false).
-function shLex(src, comments) {
+// flat = src comes from flatText(): its quotes are gone, so a `<<` opens no heredoc (S-31) and a `${` is not searched for its `}` (S-32).
+function shLex(src, comments, flat) {
   let s = src; let i = 0; let bad = false; let alt = false; let sub = false; const docs = [];
   let seg = null;                                                                        // the segment being read (inner lists save and restore it)
   const blanks = () => { for (;;) { if (s[i] === " " || s[i] === "\t" || s[i] === "\r") i++; else if (s[i] === "\\" && s[i + 1] === "\n") i += 2; else return; } };
@@ -491,6 +492,7 @@ function shLex(src, comments) {
     const from = i; const n = s[i + 1]; const rest = s.slice(i, i + 200);
     const take = () => { const raw = s.slice(from, i); w.dyn = true; w.t += raw; if (!dq) w.blank += raw; if (!dq || /@/.test(raw)) w.split = true; };
     if (n === "(") { i += 2; inner(); if (!dq) sub = true; return take(); }
+    if (n === "{" && flat) { i++; w.t += "$"; w.blank += "$"; w.dyn = true; w.split = true; return; }
     if (n === "{") {
       i += 2; const inn = { t: "", blank: "" };
       while (i < s.length && s[i] !== "}") {
@@ -559,13 +561,13 @@ function shLex(src, comments) {
       if (c === "\n") {
         i++; flush();
         while (docs.length) {                                                            // heredoc bodies start after this line
-          const d = docs.shift();
+          const d = docs.shift(); const body = i; let closed = false;
           while (i < s.length) {
             let e = s.indexOf("\n", i); if (e < 0) e = s.length;
             const ln = s.slice(i, e).replace(/\r$/, ""); i = e + 1;
-            if ((d.dash ? ln.replace(/^\t+/, "") : ln) === d.tag) { i = e; break; }
+            if ((d.dash ? ln.replace(/^\t+/, "") : ln) === d.tag) { i = e; closed = true; break; }
           }
-          if (i > s.length) i = s.length;
+          if (!closed) i = body;                                                         // no end line (a shift `1<<4`): the text is commands (S-30)
         }
       } else if (c === ";") { i++; flush(); }
       else if (c === "|") { i += n === "|" ? 2 : 1; flush(); }
@@ -583,7 +585,7 @@ function shLex(src, comments) {
       } else if ((c === "<" || c === ">" || c === "&") && !(n === "(" && c !== "&")) {
         if (c === "<" && n === "<" && s[i + 2] !== "<") {
           i += 2; const dash = s[i] === "-"; if (dash) i++;
-          blanks(); const w = word(); if (w) docs.push({ tag: w.t, dash });
+          blanks(); const w = word(); if (w && !flat) docs.push({ tag: w.t, dash });
         } else {
           const op = LEX_REDIR.exec(s.slice(i, i + 3))[0]; i += op.length;
           if (op.endsWith("!")) seg.bad = true;                                          // zsh: part of the redirect; bash: a file named "!"
@@ -1008,7 +1010,7 @@ function bashBranch(ev) {
     for (const sg of segs) {
       for (const sb of sg.subs) {
         judgeList(sb.segs, true);
-        if (runsText(sb.segs)) judgeList(shLex(flatText(heredocLine(sb.src)), true).segs, true);
+        if (runsText(sb.segs)) judgeList(shLex(flatText(sb.src), true, true).segs, true);
       }
       judgeWords(sg, inText);
     }
@@ -1017,7 +1019,7 @@ function bashBranch(ev) {
   judgeText(lexed, false);
   if (lexed.alt) judgeText(shLex(full, false), false);
   if (full.includes("<<")) for (const x of joinedTexts) judgeText(shLex(x, true), false);                     // spec §7.4: a heredoc is read twice more
-  if (opaque || lexed.bad) judgeText(shLex(flatText(full), true), true);
+  if (opaque || lexed.bad) judgeText(shLex(flatText(full), true, true), true);
 
   // --- spec 0016 T-10 (AC-29 guard part, AC-30): desk port, desk hook files, project config ---------------------------
   // Quote-aware segments: a `;` or `&&` inside a quoted string does not split a command; the text of a quoted string stays in its segment.
