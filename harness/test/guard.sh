@@ -1362,6 +1362,44 @@ N@@(git config remote.origin.url)
 N@@(git push)
 A@@X="$(git checkout main)"; git push origin
 EOF
+# S-30: `<<` without an end line (a shift, an end word glued to `)`) hides no later line; S-31: the quote-less reading keeps heredoc
+# bodies; S-32: there a `${` without `}` swallows nothing
+i4 "S-30 on main" - "$TP/r0-main" <<'EOF'
+A@@N=$((1<<4))@N@git push origin main
+EOF
+i4 "S-30" - "$R0" <<'EOF'
+A@@SIZE=$((1 << 20)) && head -c $SIZE /dev/zero > /tmp/z@N@git add -A@N@git commit -m x@N@git push origin HEAD:main
+A@@N=$((1<<4))@N@git push --force origin feat/x
+A@@N=$((1<<4))@N@git reset --hard HEAD~1
+A@@N=$((1<<4))@N@gh api -X DELETE repos/o/r
+A@@N=$((1<<4))@N@git config core.hooksPath x
+A@@N=$((1<<20)); dd if=/dev/zero of=/tmp/x bs=$N count=1@N@gh release create v1
+A@@for ((i=1; i<1<<3; i++)); do@N@ echo $i@N@done@N@git push origin main
+A@@(( N = 1 << 4 ))@N@git push origin main
+A@@echo $[1<<3]@N@git push origin main
+A@@bash -c 'echo $((1<<2))@N@git push origin main'
+A@@git commit -m "$(cat <<'EOF'@N@msg@N@EOF)" && git push origin main
+A@@(( N = 1 << 4 )); cat <<E@N@x@N@E@N@git push origin main
+N@@N=$((1<<4))@N@git push origin feat/x
+N@@(( N = 1 << 4 )); cat <<E@N@git push origin main@N@E
+N@@cat <<E@N@git push origin main@N@E@N@git push origin feat/x
+N@@git commit -F - <<'E'@N@don't "x@N@git push origin main@N@E@N@git push -u origin feat/x
+N@@git commit -m "$(cat <<'E'@N@don't "x@N@git push origin main@N@E@N@)"@N@git push -u origin feat/x
+EOF
+i4 "S-31" - "$R0" <<'EOF'
+A@@bash -c "$(cat <<'E'@N@git push origin main@N@E@N@)"
+A@@eval "$(cat <<'E'@N@git push origin main@N@E@N@)"
+A@@X=$(date)@N@bash <<'E'@N@git push origin main@N@E
+A@@X=$(date); bash -s <<'E'@N@gh release create v1@N@E
+A@@xargs -n1 sh -c <<'E'@N@git push origin main@N@E
+A@@X="$(bash -c "$(cat <<'E'@N@git push origin main@N@E@N@)")"
+EOF
+i4 "S-32" - "$R0" <<'EOF'
+A@@bash -c "grep '\${' f; git push origin main"
+A@@bash -c "grep '\${HOME' f@N@gh release create v1"
+A@@bash -c 'git -C ${D} push origin feat/x'
+N@@bash -c "grep '\${' f; git push origin feat/x"
+EOF
 i4 "fold S-27" - "$R0" <<'EOF'
 A@@cat <(git push origin main)
 A@@cat >(git push origin main)
