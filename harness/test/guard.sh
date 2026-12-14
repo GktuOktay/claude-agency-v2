@@ -1537,5 +1537,131 @@ for md in default auto; do
   t "0032 AC-12 every git call 3 s late: within 13 s ($md)" yes "$([ "$(cat "$TP/bg-stslow-$md/sec")" -le 13 ] && echo yes || echo no)"
 done
 
+# --- spec 0032 delta (docs/kanit/0032-delta.md, docs/kanit/0032-delta-cases.md): S-33 to S-35, the §4 texts, gh with -R ---
+# The "added by the delta" cases of docs/kanit/0032-delta-cases.md (asks, default and auto). <o> options before `push`, <A> a shift.
+i4 "delta S-33, S-34" - "$R0" <<'EOF'
+A@@bash -c 'git -C ${D:-$(pwd)} push origin main'
+A@@bash -c 'git -C "${D:-a b}" push origin main'
+A@@bash -c 'git --git-dir ${D:-a b} push origin main'
+A@@bash -c 'git -C ${X:-a&b} push origin main'
+A@@bash -c 'git -C "/x/R&D/app" push origin main'
+A@@bash -c 'git -c "a.b=c&d" push origin main'
+A@@eval 'git -C ${D:-$(pwd)} push origin main'
+A@@eval 'git -C "/x/R&D/app" push origin main'
+A@@bash -c 'git -C ${D:-$HOME/a b} push --force origin feat/x'
+A@@bash -c 'git -C "${D:-a b}" reset --hard'
+A@@bash -c 'git -C "/x/R&D/app" push --force origin feat/x'
+A@@bash -c 'git -C "/x/R&D/app" reset --hard'
+A@@bash -c 'git -C "/x/R&D/app" config core.hooksPath x'
+A@@bash -c "git push origin \"main\""
+EOF
+i4 "delta S-34 on main" - "$TP/r0-main" <<'EOF'
+A@@bash -c 'git -C "/x/R&D/app" push'
+EOF
+i4 "delta S-35" - "$R0" <<'EOF'
+A@@(( N = 1 << 4 ))@N@git push origin main@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@(( N = 1 << 4 ))@N@git reset --hard HEAD~1@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@(( N = 1 << 4 ))@N@git config core.hooksPath x@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@for ((i=1; i<1<<3; i++)); do echo $i; done@N@git push --force origin feat/x@N@cat > f <<E@N@3@N@E
+A@@cat <<A; (( N = 1 << 4 ))@N@git push origin main@N@A@N@git push origin main@N@4
+A@@echo $(( 1 << 4 ))@N@git push origin main@N@cat > f <<E@N@3@N@E
+EOF
+i4 "delta no opinion" - "$R0" <<'EOF'
+N@@bash -c 'cd "/x/R&D" && git push origin feat/x'
+N@@(( N = 1 << 4 ))@N@git push origin feat/x
+EOF
+# every §4 text in full, in both modes (AC-9); x4 <name> <project dir|-> <cwd> <command> <text> [VAR=value ...]
+x4() {
+  xn=$1; xp=$2; xc=$3; xcmd=$4; xw=$5; shift 5
+  for md in default auto; do
+    gb "$xp" "$xc" "$xcmd" "$md" "$@" > /dev/null
+    t "0032 text ($md): $xn" "CEO onayı gerekir: $xw" "$(reason)"
+  done
+}
+X_EXT="bu projenin origin'i dışında bir depoya push (dış mesaj)."
+X_TEST="test dalına doğrudan push; yol dev -> test PR'ıdır."
+X_READ="push komutu kesin okunamadı (seçenek, dizin ya da -c anahtarı)."
+X_RUN="push hedefi çalışma anında oluşuyor, okunamadı (fail closed)."
+X_FAIL="push hedefi yapılandırmadan okunamadı (fail closed)."
+x4 "remote word is not origin"       - "$R0" 'git push up feat/x' "$X_EXT"
+x4 "--repo value is not origin"      - "$R0" 'git push --repo up' "$X_EXT"
+x4 "configured remote is not origin" - "$(rcfg xpr branch.feat/x.pushRemote up)" 'git push' "$X_EXT"
+x4 "both addresses read and differ"  - "$R0" "git -C $CL push origin feat/x" "$X_EXT"
+x4 "origin on the clone's side only" "$R0" "$R0" "git -C $MN push origin feat/x" "$X_EXT"
+x4 "origin on the project root's side only" "$FN" "$FN" "git -C $R0 push origin feat/x" "$X_EXT"
+x4 "push origin test"                - "$R0" 'git push origin test' "$X_TEST"
+x4 "push HEAD:refs/heads/test"       - "$R0" 'git push origin HEAD:refs/heads/test' "$X_TEST"
+x4 "push feat/x:heads/test"          - "$R0" 'git push origin feat/x:heads/test' "$X_TEST"
+x4 "bare push on test"               - "$TP/r0-test" 'git push' "$X_TEST"
+x4 "configured push to test"         - "$(rcfg xct remote.origin.push refs/heads/feat/x:refs/heads/test)" 'git push' "$X_TEST"
+x4 "@{push} is origin/test"          - "$(rcfg xut push.default upstream >/dev/null; tgit -C "$TP/rc-xut" config branch.feat/x.merge refs/heads/test; echo "$TP/rc-xut")" 'git push' "$X_TEST"
+x4 "push origin main keeps its text" - "$R0" 'git push origin main' "korumalı dala (main) push."
+x4 "bare push on main keeps its text" - "$TP/r0-main" 'git push' "hedef belirtilmemiş push ve geçerli dal main veya bilinmiyor."
+x4 "option not accepted"             - "$R0" 'git push --unknown origin feat/x' "$X_READ"
+x4 "folder not literal"              - "$R0" 'git -C "$D" push origin feat/x' "$X_READ"
+x4 "-c key not accepted"             - "$R0" 'git -c core.sshCommand=x push origin feat/x' "$X_READ"
+x4 "xargs"                           - "$R0" 'echo x | xargs git push origin' "$X_READ"
+x4 "refspec built at run time"       - "$R0" 'git push origin "$B"' "$X_RUN"
+x4 "remote word built at run time"   - "$R0" 'B=feat/x; git push "$R" feat/x' "$X_RUN"
+x4 "same relative address on both sides" "$(rcfg xrel remote.origin.url ../x.git)" "$R0" "git -C $TP/rc-xrel push origin feat/x" "$X_FAIL"
+x4 "git remote with origin"          - "$R0" 'git remote set-url origin x' "origin adresini değiştirme."
+x4 "git remote rename to origin"     - "$R0" 'git remote rename up origin' "origin adresini değiştirme."
+x4 "git remote without origin"       - "$R0" 'git remote set-url --push up x' "git remote: uzak depo adresini değiştirme."
+x4 "git config write"                - "$R0" 'git config core.pager x' "git yapılandırmasına yazma."
+x4 "gh api with a method"            - "$R0" 'gh api -X DELETE repos/o/r' "GitHub API yazma/silme çağrısı."
+x4 "gh api without a method"         - "$R0" 'gh api repos/o/r/issues -f title=x' "GitHub API yazma/silme çağrısı. Okuma ise -X GET ekleyin."
+x4 "gh pr merge with -R"             - "$R0" 'gh pr merge 5 -R o/r' "-R ile adı verilen depoda PR birleştirme." COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS
+# gh with -R (REQ-15, AC-9): checks green and base `test` unless named
+i4g() {
+  ig=$1; ip=$2; ic=$3; shift 3
+  while IFS= read -r line; do
+    case "$line" in "A@@"*) ex=ask;; "N@@"*) ex=allow;; "D@@"*) ex=deny;; *) continue;; esac
+    line=${line#?@@}
+    for md in default auto; do t "0032 item 4 $ig ($md): $line" "$ex" "$(gb "$ip" "$ic" "$line" "$md" "$@")"; done
+  done
+}
+i4g "gh -R" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh -R o/r pr merge 5
+A@@gh -Ro/r pr merge 5
+A@@gh --repo o/r pr merge 5
+A@@gh --repo=o/r pr merge 5
+A@@gh pr -R o/r merge 5
+A@@gh pr -Ro/r merge 5
+A@@gh pr --repo o/r merge 5
+A@@gh pr --repo=o/r merge 5
+A@@gh pr merge 5 -R
+A@@gh pr merge 5 -R o/r
+A@@gh pr merge -R o/r 5
+A@@gh pr merge 5 -R "$X"
+A@@gh -R o/r release create v1
+A@@gh -R o/r repo delete x
+A@@gh -R o/r secret set X
+A@@gh -R o/r workflow run x
+A@@gh -R o/r issue delete 5
+A@@gh workflow -R o/r run x
+N@@gh -R o/r pr view 5
+N@@gh pr -R o/r checks 5
+EOF
+i4g "gh -R, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh -R o/r pr merge 5
+D@@gh pr merge 5 -R o/r
+EOF
+# AC-12: both lookups of a PR merge carry --repo=<value>, kept per PR and repository
+mkdir -p "$TP/stgh"; : > "$TP/stgh.log"
+printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *statusCheckRollup*) echo SUCCESS;; *baseRefName*) echo test;; esac\n' "$TP/stgh.log" > "$TP/stgh/gh"; chmod +x "$TP/stgh/gh"
+for md in default auto; do
+  : > "$TP/stgh.log"
+  xr=$( GPATH="$TP/stgh:$GPATH"; gb - "$R0" 'gh pr merge 5; gh -R o/r pr merge 5' "$md" )
+  t "0032 AC-12 gh stub, -R ($md): asks"                         ask "$xr"
+  t "0032 AC-12 gh stub, -R ($md): 4 lookups"                    4   "$(wc -l < "$TP/stgh.log" | tr -d ' ')"
+  t "0032 AC-12 gh stub, -R ($md): 2 of them with --repo=o/r"    2   "$(grep -c -- '--repo=o/r' "$TP/stgh.log")"
+  t "0032 AC-12 gh stub, -R ($md): all name PR 5"                4   "$(grep -c -w 5 "$TP/stgh.log")"
+done
+for md in default auto; do
+  for s in st128 sthang; do
+    t "0032 text ($md): remote get-url $s gives the unread-config text" yes "$( TP="$TP/bg-$s-$md"; has "$X_FAIL" )"
+  done
+done
+
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
