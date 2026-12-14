@@ -1570,6 +1570,28 @@ i4 "delta no opinion" - "$R0" <<'EOF'
 N@@bash -c 'cd "/x/R&D" && git push origin feat/x'
 N@@(( N = 1 << 4 ))@N@git push origin feat/x
 EOF
+# round-3 fixes (docs/kanit/0032-appsec-r3.md): S-37 a lone `{` in `${...}` hides nothing in the ordinary reading; S-38 `((` opens a range only where the shell sees it
+i4 "r3 S-37" - "$R0" <<'EOF'
+A@@{ B=${BODY:-{\}}; git push origin main; }
+A@@rel() {@N@  local b=${1:-{\}}@N@  git push origin main@N@}@N@rel
+A@@B=${BODY:-{\}}@N@git -C "$(git rev-parse --show-toplevel)" push origin main
+A@@B=${BODY:-{\}}@N@git -C "$(git rev-parse --show-toplevel)" reset --hard
+A@@B=${BODY:-{\}}@N@git -C "/x/my app" push origin main
+A@@{ N=${L%%{*}; git push origin main; }
+A@@{ N=${L##*{}; git push --force origin feat/x; }
+A@@{ N=${L##*{}; git reset --hard HEAD~1; }
+A@@{ N=${L##*{}; gh api -X DELETE repos/o/r; }
+A@@{ N=${L%%{*}; gh release create v1; }
+EOF
+i4 "r3 S-38 hidden" - "$R0" <<'EOF'
+A@@grep '((' f; cat > n <<\EOF@N@it's@N@EOF@N@git push origin main # don't
+A@@echo '((' ; cat <<\EOF@N@it's@N@EOF@N@git push origin main@N@echo 'x
+A@@# ((@N@cat <<'E F'@N@echo "@N@E F@N@git push origin main@N@echo "x
+EOF
+i4 "r3 S-38 no false ask" - "$R0" <<'EOF'
+N@@grep '((' f@N@cat > a <<'EOF'@N@f((x)=>{@N@EOF@N@cat > b <<'EOF'@N@git push origin main@N@EOF@N@git push origin feat/x
+N@@grep '((' f@N@git commit -F - <<'EOF'@N@...git push origin main...@N@EOF@N@git push origin feat/x
+EOF
 # every §4 text in full, in both modes (AC-9); x4 <name> <project dir|-> <cwd> <command> <text> [VAR=value ...]
 x4() {
   xn=$1; xp=$2; xc=$3; xcmd=$4; xw=$5; shift 5
@@ -1646,6 +1668,39 @@ i4g "gh -R, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FA
 D@@gh -R o/r pr merge 5
 D@@gh pr merge 5 -R o/r
 EOF
+# round-3 fixes: S-40 `R` in a short cluster and `-R=o/r` are -R (a value-taking letter t, b, F, A ends the cluster: its rest is a value); S-39 empty value
+i4g "r3 gh -R cluster" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh pr merge 5 -sR o/r
+A@@gh pr merge 5 -dR o/r
+A@@gh pr merge 5 -sdRo/r
+A@@gh pr merge -sR o/r 5
+A@@gh pr -dRo/r merge 5
+A@@gh pr -sdRo/r merge 5
+A@@gh pr merge 5 -R=o/r
+A@@gh pr merge 5 -sR=o/r
+A@@gh pr merge 5 --repo=
+A@@gh pr merge 5 -R ''
+A@@gh pr merge 5 -sR ""
+N@@gh pr merge 5 -tR x
+N@@gh pr merge 5 -bR x
+N@@gh pr merge 5 -AR x
+N@@gh pr merge 5 -FR x
+EOF
+i4g "r3 gh -R cluster, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr merge 5 -sR o/r
+D@@gh pr merge -sR o/r 5
+D@@gh pr -dRo/r merge 5
+D@@gh pr -sdRo/r merge 5
+D@@gh pr merge 5 -R=o/r
+D@@gh pr merge 5 --repo=
+D@@gh pr merge 5 -R ''
+D@@gh pr merge 5 -sR ""
+D@@gh pr merge 5 -tR x
+D@@gh pr merge 5 -AR x
+A@@gh pr merge 5 -R
+A@@gh pr merge 5 -R "$X"
+A@@gh pr merge 5 -t -R
+EOF
 # AC-12: both lookups of a PR merge carry --repo=<value>, kept per PR and repository
 mkdir -p "$TP/stgh"; : > "$TP/stgh.log"
 printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *statusCheckRollup*) echo SUCCESS;; *baseRefName*) echo test;; esac\n' "$TP/stgh.log" > "$TP/stgh/gh"; chmod +x "$TP/stgh/gh"
@@ -1656,6 +1711,15 @@ for md in default auto; do
   t "0032 AC-12 gh stub, -R ($md): 4 lookups"                    4   "$(wc -l < "$TP/stgh.log" | tr -d ' ')"
   t "0032 AC-12 gh stub, -R ($md): 2 of them with --repo=o/r"    2   "$(grep -c -- '--repo=o/r' "$TP/stgh.log")"
   t "0032 AC-12 gh stub, -R ($md): all name PR 5"                4   "$(grep -c -w 5 "$TP/stgh.log")"
+done
+# round-3: the lookups of the cluster and empty-value spellings (one PR number each, the lookups are kept per PR and repository)
+for md in default auto; do
+  : > "$TP/stgh.log"
+  ( GPATH="$TP/stgh:$GPATH"; gb - "$R0" 'gh pr merge 5 -sR o/r; gh pr merge 6 -R=o/r; gh pr merge 7 --repo=; gh pr merge 8 -R ""; gh pr merge 9 -tR x' "$md" > /dev/null )
+  t "0032 r3 gh stub, cluster and empty value ($md): 10 lookups"            10  "$(wc -l < "$TP/stgh.log" | tr -d ' ')"
+  t "0032 r3 gh stub, cluster and empty value ($md): 4 with --repo=o/r"     4   "$(grep -c -- '--repo=o/r' "$TP/stgh.log")"
+  t "0032 r3 gh stub, cluster and empty value ($md): none with --repo=="    0   "$(grep -c -- '--repo==' "$TP/stgh.log")"
+  t "0032 r3 gh stub, cluster and empty value ($md): 6 without --repo"      6   "$(grep -vc -- '--repo' "$TP/stgh.log")"
 done
 for md in default auto; do
   for s in st128 sthang; do
