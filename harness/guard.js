@@ -473,20 +473,14 @@ const atCommand = (words, i) => {
 // flat = src comes from flatText(): its quotes are gone, so a `<<` opens no heredoc (S-31) and a `${` is not searched for its `}` (S-32).
 // ext (with flat) = the same text read once more: `${...}` is one word and an `&` between two non-blank characters belongs to its word (S-33, S-34).
 // A `<<` inside `((` ... `))` (also `$((`) opens no heredoc (S-35); without a closing `))` the rest of the text counts as inside.
+// The range is found by the reader itself (S-38): a `((` in a quote, a comment or a heredoc body opens none.
 function shLex(src, comments, flat, ext) {
   let s = src; let i = 0; let bad = false; let alt = false; let sub = false; const docs = [];
   let seg = null;                                                                        // the segment being read (inner lists save and restore it)
-  const arith = [];
-  for (let q = s.indexOf("(("), last = -1; q >= 0; q = s.indexOf("((", q + 1)) {
-    if (q < last) continue;
-    let depth = 2, j = q + 2; for (; j < s.length && depth > 0; j++) { if (s[j] === "(") depth++; else if (s[j] === ")") depth--; }
-    last = depth > 0 ? s.length : j; arith.push([q, last]);
-  }
-  const inArith = (x) => arith.some((r) => x > r[0] && x < r[1]);
   const blanks = () => { for (;;) { if (s[i] === " " || s[i] === "\t" || s[i] === "\r") i++; else if (s[i] === "\\" && s[i + 1] === "\n") i += 2; else return; } };
   const toEnd = () => { bad = true; i = s.length; };
-  const inner = () => {                                                                  // after `$(`, `<(` or `>(`
-    const outer = seg; const from = i; const segs = list(true); seg = outer;
+  const inner = (ar) => {                                                                // after `$(`, `<(` or `>(`; ar = it is `$((`
+    const outer = seg; const from = i; const segs = list(true, ar); seg = outer;
     seg.subs.push({ segs, src: s.slice(from, Math.max(from, i - 1)) });
   };
   const tick = (w, dq) => {
@@ -500,7 +494,7 @@ function shLex(src, comments, flat, ext) {
   const dollar = (w, dq) => {
     const from = i; const n = s[i + 1]; const rest = s.slice(i, i + 200);
     const take = () => { const raw = s.slice(from, i); w.dyn = true; w.t += raw; if (!dq) w.blank += raw; if (!dq || /@/.test(raw)) w.split = true; };
-    if (n === "(") { i += 2; inner(); if (!dq) sub = true; return take(); }
+    if (n === "(") { const ar = s[i + 2] === "("; i += 2; inner(ar); if (!dq) sub = true; return take(); }
     if (n === "{" && flat && !ext) { i++; w.t += "$"; w.blank += "$"; w.dyn = true; w.split = true; return; }
     if (n === "{") {
       i += 2; const inn = { t: "", blank: "" }; let bd = 0;
@@ -511,7 +505,7 @@ function shLex(src, comments, flat, ext) {
         else if (c === '"') dquote(inn);
         else if (c === "$") dollar(inn, dq);
         else if (c === "`") tick(inn, dq);
-        else if (c === "{") { bd++; i++; }
+        else if (c === "{" && ext) { bd++; i++; }
         else if (c === "}") { bd--; i++; }
         else i++;
       }
@@ -560,8 +554,8 @@ function shLex(src, comments, flat, ext) {
     }
     return i > from && !w.fd ? w : null;
   };
-  const list = (nested) => {
-    const segs = []; let depth = 0; let cases = 0;
+  const list = (nested, ar0) => {
+    const segs = []; let depth = 0; let cases = 0; let arBase = ar0 ? -1 : null; let cEnd = -1;  // arBase: paren depth below the open `((` (-1: the whole list)
     const open = () => { seg = { words: [], subs: [], bad: false }; };
     const flush = () => { if (seg.words.length || seg.subs.length) segs.push(seg); open(); };
     const mark = (k) => { seg.words.push({ t: "", blank: "", mark: k }); i++; };
@@ -585,18 +579,18 @@ function shLex(src, comments, flat, ext) {
       else if (c === "|") { i += n === "|" ? 2 : 1; flush(); }
       else if (c === "&" && n === "&") { i += 2; flush(); }
       else if (c === "&" && n !== ">") mark("end");
-      else if (c === "(") { depth++; mark("open"); }
+      else if (c === "(") { if (arBase === null && n === "(" && i >= cEnd) arBase = depth; depth++; mark("open"); }
       else if (c === ")") {
         if (nested && depth === 0 && cases === 0) { i++; break; }
-        if (depth > 0) depth--; mark("end");
+        if (depth > 0) depth--; if (arBase !== null && arBase >= 0 && depth <= arBase) arBase = null; mark("end");
       } else if (c === "#") {
-        let e = s.indexOf("\n", i); if (e < 0) e = s.length;
+        let e = s.indexOf("\n", i); if (e < 0) e = s.length; cEnd = e;
         const body = s.slice(i, e);
         if (comments && /['"`\\$()<>]/.test(body)) { alt = true; s = s.slice(0, i) + body.replace(/['"`\\$()<>]/g, " ") + s.slice(e); }
         mark("end");
       } else if ((c === "<" || c === ">" || c === "&") && !(n === "(" && c !== "&")) {
         if (c === "<" && n === "<" && s[i + 2] !== "<") {
-          const shift = inArith(i);                                                      // S-35
+          const shift = arBase !== null;                                                   // S-35
           i += 2; const dash = s[i] === "-"; if (dash) i++;
           blanks(); const w = word(); if (w && !flat && !shift) docs.push({ tag: w.t, dash });
         } else {
@@ -996,12 +990,16 @@ function bashBranch(ev) {
   const merges = new Map();                                                           // one pair of `gh` lookups per PR and guard call
   const ghRules = (all, inText) => {
     // `-R`/`--repo` and its value stand wherever they like: the rules below read the words without them (REQ-15)
+    // A short cluster is read letter by letter: `R` is the option (value: the rest of the word, without a leading `=`, else the next word);
+    // a letter that takes a value (t b F A) ends the cluster, its rest is that value (S-40).
     const words = []; let repo = null;
     for (let j = 0; j < all.length; j++) {
-      const t = all[j].t;
-      if (t === "-R" || t === "--repo") { repo = { w: all[j + 1] || null }; j++; }
+      const t = all[j].t; let k = -1;
+      if (/^-[A-Za-z]/.test(t)) { for (let x = 1; x < t.length && /[A-Za-z]/.test(t[x]); x++) { if (t[x] === "R") { k = x; break; } if ("tbFA".includes(t[x])) break; } }
+      if (t === "--repo") { repo = { w: all[j + 1] || null }; j++; }
       else if (t.startsWith("--repo=")) repo = { w: Object.assign({}, all[j], { t: t.slice(7) }) };
-      else if (/^-R./.test(t)) repo = { w: Object.assign({}, all[j], { t: t.slice(2) }) };
+      else if (k > 0 && k === t.length - 1) { repo = { w: all[j + 1] || null }; j++; }
+      else if (k > 0) repo = { w: Object.assign({}, all[j], { t: t.slice(k + 1).replace(/^=/, "") }) };
       else words.push(all[j]);
     }
     const apiAt = all.length && all[0].t.startsWith("-") ? all.findIndex((x) => x.t === "api") : all.length && all[0].t === "api" ? 0 : -1;
@@ -1010,9 +1008,10 @@ function bashBranch(ev) {
     const a = words.map((x) => x.t);
     if (a[0] === "pr" && a[1] === "merge") {
       const target = a.slice(2).find((x) => !x.startsWith("-"));
-      const rv = repo && repo.w && litWord(repo.w) && repo.w.t !== "" ? repo.w.t : null;        // a missing or run-time value: no lookup, ask
+      const empty = repo && repo.w && litWord(repo.w) && repo.w.t === "";                    // an empty value: the lookup runs without the option (S-39)
+      const rv = repo && repo.w && litWord(repo.w) && !empty ? repo.w.t : null;                  // a missing or run-time value: no lookup, ask
       if (repo) envelope("-R ile adı verilen depoda PR birleştirme.");
-      if (repo && rv === null) return;
+      if (repo && rv === null && !empty) return;
       const key = target + "\0" + (rv || "");
       if (merges.has(key)) return; merges.set(key, true);
       // Branch protection is unavailable on this plan, so the guard is the merge gate: no merge unless CI is green.
