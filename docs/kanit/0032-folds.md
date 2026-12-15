@@ -38,3 +38,5 @@ Residual: S-39 (LOW) - docs/kanit/0032-appsec-r4.md - eksik ya da çalışma an�
 Residual: S-41 (LOW) - docs/kanit/0032-appsec-r4.md - `-R` değeri, CEO cevap vermeden yapılan `gh pr view` sorgusunun sunucusunu seçer (`-R evil.example/o/r`, `-sR evil.example/o/r`) - ayrı hızlı spec: yalnız `OWNER/REPO` ya da `github.com/OWNER/REPO` biçiminde sorgu, sorgulara toplam süre sınırı - §7.4 gh with -R
 Residual: S-42 (INFO) - docs/kanit/0032-appsec-r4.md - `bash -c` içinde klasör adında ayırıcılar, alt komuttan önce `-R` dışı seçenek, `(( ))` dışındaki kaydırma (`let`) - README G-42 ve sonraki hızlı spec - §7.4 Reading the words
 Residual: S-43 (LOW) - docs/kanit/0032-appsec-r4.md - `((cat) <<\E⏎it's⏎E⏎)⏎git push origin main # don't` sessiz (b515d20 ask) - `((` yalnız bitişik `))` ile kapanırsa aritmetik sayılsın, yoksa heredoc'lar açık olarak bir okuma daha yapılsın; ayrı hızlı spec - §7.4 Reading the words
+
+Bu katlamalar 8552d66d99ac imzalı metne de eklenir; S-33..S-35 için yukarıdaki 'accepted residual' satırları, 'Delta turu' bölümüne göre kapanmıştır.
