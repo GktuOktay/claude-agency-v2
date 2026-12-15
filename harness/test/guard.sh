@@ -1701,6 +1701,30 @@ A@@gh pr merge 5 -R
 A@@gh pr merge 5 -R "$X"
 A@@gh pr merge 5 -t -R
 EOF
+# --- spec 0034 item 1 (AC-1): S-43, nested subshells written `((` and arithmetic are told apart by the pair of the second `(` ---
+i4 "0034 S-43 nested subshells" - "$R0" <<'EOF'
+A@@((cat) <<\E@N@it's@N@E@N@)@N@git push origin main # don't
+A@@((cd a; ls); cat <<\E@N@it's@N@E@N@)@N@git push origin main@N@cat <<\E@N@don't@N@E
+A@@((cat) <<\E@N@it's@N@E@N@)@N@git reset --hard # don't
+A@@((cat) <<'E F'@N@it's@N@E F@N@)@N@git push origin main # don't
+A@@((cat) <<\E@N@it's@N@E@N@(true))@N@git push origin main # don't
+A@@((echo a); (cat <<\E@N@it's@N@E@N@))@N@git push origin main # don't
+A@@((cat <<\E@N@it's@N@E@N@) )@N@git push origin main # don't ))
+A@@(((cat) <<\E@N@it's@N@E@N@))@N@git push origin main # don't
+A@@x=$((cat) <<\E@N@it's@N@E@N@)@N@git -C "/x/my app" push origin main # don't
+EOF
+i4 "0034 S-43 no opinion" - "$R0" <<'EOF'
+N@@((cat) <<'E'@N@plain git push origin main@N@E@N@)
+N@@((cat) <<\E@N@it's@N@E@N@)@N@git push origin feat/x # don't
+EOF
+i4 "0034 S-43 arithmetic still asks" - "$R0" <<'EOF'
+A@@(( N = 1 << 4 ))@N@git push origin main@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@(( a = (1+2) << 3 ))@N@git push origin main@N@cat > f <<E@N@3@N@E
+A@@(( a = 1 << 2@N@))@N@git push origin main@N@cat <<E@N@2@N@E
+A@@f(){ (( a = 1 << 2 )); }@N@git push origin main@N@cat <<E@N@2@N@E
+A@@(( N = 1 << 4@N@git push origin main
+A@@((( a = 1 << 2 ))@N@git push origin main@N@cat <<E@N@2@N@E@N@)
+EOF
 # AC-12: both lookups of a PR merge carry --repo=<value>, kept per PR and repository
 mkdir -p "$TP/stgh"; : > "$TP/stgh.log"
 printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *statusCheckRollup*) echo SUCCESS;; *baseRefName*) echo test;; esac\n' "$TP/stgh.log" > "$TP/stgh/gh"; chmod +x "$TP/stgh/gh"
