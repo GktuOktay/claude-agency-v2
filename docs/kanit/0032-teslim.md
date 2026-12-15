@@ -1,11 +1,14 @@
 # Spec 0032 teslim kaydı: harness küçük düzeltmeleri
 
-Durum: PR #85 `dev` için hazır; `main` birleştirmesi CEO'ya gider (aşağıda).
+Durum: teslim edildi, 2026-12-15.
 
 ## Teslim yolu
 - PR #85, `spec/0032-harness-small-fixes` -> `dev`, taban `4e9719d`, baş `6fa0b7c3dee7e59c7e991c3e763440f47bff6d33`.
 - İmza `8552d66d99ac` (delta sonrası yeniden imza, `docs/kanit/0032-delta.md`). İlk imza `b2605a87d4a8`.
-- Sonraki yol: `dev` -> `test` -> `main`. `main` birleştirmesi CEO'nun (aşağıda "Açık kalanlar").
+- PR #85 `dev` birleştirmesi `41eeba8`.
+- PR #86, `dev` -> `test`, birleştirme `50dd723`. `pull_request` koşusu 49494412394 iki kez 10 dakikalık süre sınırında iptal oldu, üçüncüde yeşil.
+- PR #87, `test` -> `main`, baş `50dd723`, CI yeşil, CEO birleştirdi: `906b8b2`.
+- Açık kalan S-36, S-39 kalanı, S-41, S-42 ve S-43 için takip spec'i 0034.
 
 ## Doğrulama
 - CI: baş `6fa0b7c` üzerinde `check`, tamamlandı, başarılı.
@@ -60,7 +63,7 @@ Format: `Ruling: <karar> — <neden> — <yanlışsa maliyet>`.
 - Ruling (süre hataları): yük altındaki süre vakalarına (`tool-watch.sh` 50 ms `silent-path overhead` ve `silent --session p95`; `desk.sh` AC-40 p95) dokunulmadı, eşikler değişmedi — imzalı AC-3 yalnız iki `tool-watch.sh` vakasını (`silent-path overhead` ve `silent --session p95`) muaf tutar (13. bölüm: eşikler burada değişmez); `desk.sh` AC-40 p95 için gerekçe AC-14'tür: tam kontrol CI'da başta yeşil — yük altında yerel tam kontrol kırmızı çıkabilir; CI yeşil.
 
 ## Varsayımlar
-Spec sonundaki "Assumptions" bölümü (`specs/active/0032-harness-small-fixes.md`) ve imza turunun Type 1 kararları (D-1..D-3, §14):
+Spec sonundaki "Assumptions" bölümü (`specs/done/0032-harness-small-fixes.md`) ve imza turunun Type 1 kararları (D-1..D-3, §14):
 - `https` ve `ssh` biçimleri aynı depo için farklı sayılır ve sorar.
 - `bash -c` ya da tırnaksız `$(...)` içindeki commit metninde `git push <sözcük>` sorabilir, `git rebase` metni gibi.
 - Yeni sorular guard'ı kuran her projede geçerlidir.
