@@ -49,6 +49,22 @@ const MATRIX = [
   ["reverse: outside link into the workspace approvals",  "ws2", "@T/out/l2/x",                   "hard-deny",      BOTH],
   [".git/config",                                         "ws1", ".git/config",                   "hard-deny",      BOTH],
   [".git itself",                                         "ws1", ".git",                          "hard-deny",      BOTH],
+  // spec 0032 §7.3: a .git segment at any depth is row 1 (a clone under vendor/, docs/, harness/ or a nested worktree)
+  ["nested .git folder itself",                           "ws1", "vendor/t/.git",                 "hard-deny",      BOTH],
+  ["nested .git/hooks/post-checkout",                     "ws1", "vendor/t/.git/hooks/post-checkout", "hard-deny",  BOTH],
+  ["nested .git/config",                                  "ws1", "vendor/t/.git/config",          "hard-deny",      BOTH],
+  ["nested .GIT/config (case folded)",                    "ws1", "vendor/t/.GIT/config",          "hard-deny",      BOTH],
+  ["docs/t/.git/config",                                  "ws1", "docs/t/.git/config",            "hard-deny",      BOTH],
+  ["harness/t/.git/config",                               "ws1", "harness/t/.git/config",         "hard-deny",      BOTH],
+  ["nested root's own nested .git/config",                "ws1", ".claude/worktrees/w1/vendor/t/.git/config", "hard-deny", BOTH],
+  // spec 0032 §7.3 unchanged: names that only contain "git" keep their class
+  ["src/.gitignore (code)",                               "ws1", "src/.gitignore",                "code",           BOTH],
+  ["src/.gitkeep (code)",                                 "ws1", "src/.gitkeep",                  "code",           BOTH],
+  ["docs/.gitattributes (free)",                          "ws1", "docs/.gitattributes",           "free",           BOTH],
+  ["src/foo.git/config (code)",                           "ws1", "src/foo.git/config",            "code",           BOTH],
+  ["src/git/config (code)",                               "ws1", "src/git/config",                "code",           BOTH],
+  [".github/workflows/x.yml (enforcement)",               "ws1", ".github/workflows/x.yml",       "enforcement",    BOTH],
+  ["nested .git/config outside every root",               "ws1", "@T/out/t/.git/config",          "outside",        BOTH],
   ["APPROVALS/x.json (case folded)",                      "ws2", "APPROVALS/x.json",              "hard-deny",      BOTH],
   // row 2, enforcement
   ["CLAUDE.md",                                           "ws1", "CLAUDE.md",                     "enforcement",    BOTH],
@@ -121,7 +137,15 @@ const MATRIX = [
 ];
 const abs = (T, ws, p) => p.startsWith("@T/") ? path.join(T, p.slice(3)) : p.startsWith("@H/") ? path.join(T, "home", p.slice(3)) : path.join(T, ws, p);
 
+// Spec 0032 §7.3: a nested .git folder and a symlink to it, made at run time inside ws1 (idempotent; no fixture file in the tree).
+function nestedGit(T) {
+  fs.mkdirSync(path.join(T, "ws1", "vendor", "t", ".git"), { recursive: true });
+  try { fs.symlinkSync("../vendor/t/.git", path.join(T, "ws1", "src", "lnk-git")); } catch (e) { if (!e || e.code !== "EEXIST") throw e; }
+}
+
 function matrix(T) {
+  nestedGit(T);
+  for (const pf of BOTH) t(`[${pf}] a file under a symlink in src/ that points to a nested .git -> hard-deny`, "hard-deny", label(abs(T, "ws1", "src/lnk-git/config"), ctxFor(T, "ws1", pf)));
   for (const [name, ws, p, want, platforms] of MATRIX) for (const pf of platforms) t(`[${pf}] ${name} -> ${want}`, want, label(abs(T, ws, p), ctxFor(T, ws, pf)));
 
   // at least two paths per class of §7.1
@@ -310,6 +334,18 @@ function decide(T) {
   t("no specs/ directory: product-config -> none", "none", dec("ws3", "templates/x.md"));
   t("no specs/ directory: enforcement still asks", "ask", dec("ws3", "CLAUDE.md"));
   t("no specs/ directory: hard-deny still denies", "deny", dec("ws3", ".git/config"));
+  // spec 0032 §7.3: a nested .git is hard-deny for file tools, an ask for Bash writers; names that only contain "git" are unchanged
+  for (const p of ["vendor/t/.git/config", "vendor/t/.git/hooks/post-checkout", "vendor/t/.GIT/config", "docs/t/.git/config", "harness/t/.git/config"]) {
+    t(`signed: nested ${p} by file tool -> deny`, "deny", dec("dws", p));
+    t(`signed: nested ${p} by Bash writer -> ask`, "ask", dec("dws", p, { kind: "bash" }));
+    t(`signed: nested ${p} by Bash writer, mode auto -> deny`, "deny", dec("dws", p, { kind: "bash", mode: "auto" }));
+  }
+  t("no specs/ directory: nested .git by file tool -> deny", "deny", dec("ws3", "vendor/t/.git/config"));
+  t("signed: src/.gitignore by file tool -> allow", "allow", dec("dws", "src/.gitignore"));
+  t("signed: src/foo.git/config by file tool -> allow", "allow", dec("dws", "src/foo.git/config"));
+  t("signed: src/git/config by Bash writer -> allow", "allow", dec("dws", "src/git/config", { kind: "bash" }));
+  t("signed: docs/.gitattributes by file tool -> allow", "allow", dec("dws", "docs/.gitattributes"));
+  t("signed: outside nested .git/config -> none", "none", dec("dws", path.join(T, "out", "t", ".git", "config")));
   t("resolve error -> deny", "deny", dec("ws1", "src/loop"));
   // permission modes (§7.7): absent -> ask; proven -> ask; anything else -> deny naming the mode
   for (const mode of policy.ASK_MODES) t(`mode ${mode} (ASK_MODES): ask stays ask`, "ask", dec("ws1", "src/a.cs", { mode }));
@@ -469,6 +505,10 @@ function literal(T) {
   t("unlockKinds: a literal that resolves into harness/keys is locked", "enforcement= | locked=src/lnk-keys/new.pem | other=", show(policy.unlockKinds(["src/lnk-keys/new.pem"], path.join(T, "ws1"), ctxFor(T, "ws1", "linux"))));
   t("unlockKinds: a literal whose resolved path is enforcement is listed (R-23)", "enforcement=docs/x.md | locked= | other=", show(policy.unlockKinds(["docs/x.md"], path.join(T, "ws1"), ctxFor(T, "ws1", "linux"))));
   t("unlockKinds: empty and null lists", "enforcement= | locked= | other=|enforcement= | locked= | other=", show(policy.unlockKinds([], root, mk("lit1", {}))) + "|" + show(policy.unlockKinds(null, root, mk("lit1", {}))));
+  // spec 0032 §7.3: the literal entry of a nested .git is locked, also through a symlink; names that only contain "git" are not
+  nestedGit(T);
+  t("unlockKinds: nested .git entries are locked (literal and through a symlink), look-alikes are not", "enforcement= | locked=vendor/t/.git/config,vendor/t/.GIT/config,docs/t/.git/config,src/lnk-git/config | other=src/.gitignore,src/foo.git/config",
+    show(policy.unlockKinds(["vendor/t/.git/config", "vendor/t/.GIT/config", "docs/t/.git/config", "src/lnk-git/config", "src/.gitignore", "src/foo.git/config"], path.join(T, "ws1"), ctxFor(T, "ws1", "linux"))));
   t("unlockKinds: a minimal context (as lint gives)", "enforcement=CLAUDE.md | locked=harness/keys/k.pem | other=templates/**", show(policy.unlockKinds(["CLAUDE.md", "harness/keys/k.pem", "templates/**"], root, { root, mainRoot: root, mode: "host", cfgDirs: [], home: null, platform: "linux" })));
 }
 

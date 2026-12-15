@@ -313,6 +313,34 @@ server.listen(0, '127.0.0.1', async () => {
     t('AC-16 S-R5-01: summary, key and value each print the escapes', r.out.includes('untrusted:summary=sum' + want) && r.out.includes('untrusted:untrusted.k' + want + '=v' + want), r.out);
   }
   {
+    // 0032 AC-4, AC-5, AC-6: ESC_RE covers \p{Cc}\p{Cf}\p{Zl}\p{Zp} and the tag range
+    const Z = String.fromCodePoint(0xAD, 0x180E, 0xFFF9, 0xFFFA, 0xFFFB, 0x1D173, 0x1D17A);
+    const wantZ = '\\u{00AD}\\u{180E}\\u{FFF9}\\u{FFFA}\\u{FFFB}\\u{1D173}\\u{1D17A}';
+    script.get_context = [{ rpc: (id) => rpcOk(id, { untrusted: { ['k' + Z]: 'v' + Z } }, 'sum' + Z) }];
+    const r = await ttA(['get_context']);
+    t('AC-4 0032: format characters print as escapes in summary, key and value; none raw', r.out.includes('untrusted:summary=sum' + wantZ) && r.out.includes('untrusted:untrusted.k' + wantZ + '=v' + wantZ) && !/[\u00AD\u180E\u{FFF9}-\u{FFFB}\u{1D173}\u{1D17A}]/u.test(r.out), JSON.stringify(r.out));
+    // AC-5: the literal in the source file vs the old class, all code points except surrogates
+    const srcText = fs.readFileSync(ADAPTER, 'utf8');
+    const m = /^const ESC_RE = \/(.*)\/u;$/m.exec(srcText);
+    const NEW = m && new RegExp(m[1], 'u');
+    const OLD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\u061c\u200e\u200f\ufeff\u200b-\u200d\u2060-\u2064\u{E0000}-\u{E007F}]/u;
+    const CLS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+    let bad = 0; let first = ''; let n = 0;
+    if (NEW) {
+      for (let cp0 = 0; cp0 <= 0x10FFFF; cp0++) {
+        if (cp0 >= 0xD800 && cp0 <= 0xDFFF) continue;
+        const ch = String.fromCodePoint(cp0); n++;
+        if (NEW.test(ch) !== (OLD.test(ch) || CLS.test(ch))) { bad++; if (!first) first = cp0.toString(16); }
+      }
+    }
+    t('AC-5 0032: ESC_RE literal in source matches exactly old class union \\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}, whole code space', !!NEW && bad === 0 && n === 0x110000 - 0x800, 'literal ' + (m ? m[1] : 'not found') + ' mismatches ' + bad + ' first U+' + first);
+    // AC-6: control characters escape on one line; other text unchanged
+    script.get_context = [{ rpc: (id) => rpcOk(id, { untrusted: { k: 'a\nb\tc\rd', t: '\u011F\u00FC\u015F\u0130\u0131\u00E7\u00F6', c: 'e\u0301', j: '\u65E5\u672C\u8A9E', a: '\u0645\u0631\u062D\u0628\u0627', n: 'x\u00A0y', e: '\u{1F600}\uFE0F' } }, 'sum') }];
+    const r6 = await ttA(['get_context']);
+    t('AC-6 0032: a\\nb\\tc\\rd prints escaped on one line', r6.out.split('\n').some((l) => l === 'untrusted:untrusted.k=a\\u{000A}b\\u{0009}c\\u{000D}d'), JSON.stringify(r6.out));
+    t('AC-6 0032: Turkish, combining accent, CJK, Arabic, U+00A0 and emoji with U+FE0F print unchanged', ['t=\u011F\u00FC\u015F\u0130\u0131\u00E7\u00F6', 'c=e\u0301', 'j=\u65E5\u672C\u8A9E', 'a=\u0645\u0631\u062D\u0628\u0627', 'n=x\u00A0y', 'e=\u{1F600}\uFE0F'].every((s) => r6.out.includes('untrusted:untrusted.' + s)), JSON.stringify(r6.out));
+  }
+  {
     // FP-1: S-R5-03 ASCII-only fold, in a second project whose code holds S and I
     const PROJ2 = path.join(T, 'proj2');
     fs.mkdirSync(path.join(PROJ2, '.agency'), { recursive: true });

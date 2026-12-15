@@ -21,6 +21,7 @@ t() { # t <name> <expected> <actual>
   if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok    $1"; else fail=$((fail+1)); echo "FAIL  $1 (expected $2, got $3)"; fi
 }
 M="$T/main-repo"; F="$T/feat-repo"
+unset CLAUDE_PROJECT_DIR   # spec 0032 item 4: a project root from the caller would be compared with the test repositories
 
 t "push to main asks"                        ask   "$(run $F 'git push origin main')"
 t "push HEAD:main asks"                      ask   "$(run $F 'git push origin HEAD:main')"
@@ -1181,7 +1182,550 @@ done
 # item 4: "$PWD"/harness/bin/t?.js gets the interpreter message, not the state-folder message
 dk deny - auto "node \"\$PWD\"/harness/bin/t?.js create_issue x"; msg=$(cat "$TP/g.err")
 t "item 4 \"\$PWD\"/harness/bin/t?.js: interpreter message" yes "$(if printf '%s' "$msg" | grep -q yorumlay; then echo yes; else echo "no: $msg"; fi)"
+# spec 0032 item 3 (AC-7, AC-8): a .git segment at any depth is hard-deny; a Bash writer asks (default) or is refused (auto).
+# Signed workspace, fixtures made at run time: a real nested clone, a symlink to its .git, an outside folder.
+N3="$TP/n3"; mkws "$N3"; printf '%s\n' '# Spec 0001' '- Status: Draft' '' '## 1. Intent' 'x' > "$N3/specs/active/0001.md"; gsign "$N3" 0001.md
+mkdir -p "$N3/vendor" "$N3/.claude/worktrees/w1" "$TP/n3out"
+tgit init -q "$N3/vendor/t"; mkdir -p "$N3/docs/t/.git" "$N3/harness/t/.git"
+ln -s ../vendor/t/.git "$N3/src/lnk-git"
+for md in - auto; do
+  if [ "$md" = auto ]; then nw=deny; else nw=ask; fi
+  for c in 'echo x > vendor/t/.git' 'echo x > vendor/t/.git/hooks/post-checkout' 'echo x > vendor/t/.git/config' 'echo x > vendor/t/.GIT/config' \
+    'echo x > docs/t/.git/config' 'echo x > harness/t/.git/config' 'echo x > .claude/worktrees/w1/vendor/t/.git/config' 'echo x > src/lnk-git/config' \
+    'tee vendor/t/.git/config' 'cp /tmp/a vendor/t/.git/hooks/pre-push' 'rm vendor/t/.git/index.lock' \
+    'cp vendor/t/.git/HEAD /tmp/x' 'echo x > .github/workflows/x.yml'; do
+    t "0032 item 3 mode $md: asks (default) or is refused (auto): $c" "$nw" "$(gb "$N3" "$N3" "$c" "$md")"
+  done
+  for c in 'echo x > src/.gitignore' 'echo x > src/.gitkeep' 'echo x > docs/.gitattributes' 'echo x > src/foo.git/config' 'echo x > src/git/config' \
+    "echo x > $TP/n3out/t/.git/config" 'git -C vendor/t status' 'cat vendor/t/.git/HEAD'; do
+    t "0032 item 3 mode $md: no opinion: $c" allow "$(gb "$N3" "$N3" "$c" "$md")"
+  done
+done
+if [ -d "$N3" ]; then
+  t "0032 item 3 the dialog names the nested .git path"    yes   "$(gb "$N3" "$N3" 'echo x > vendor/t/.git/config' >/dev/null; has '"vendor/t/.git/config" (hard-deny)')"
+  t "0032 item 3 git -C <clone> status, absolute: no opinion" allow "$(gb "$N3" "$N3" "git -C $N3/vendor/t status")"
+  t "0032 item 3 cat <clone>/.git/HEAD, absolute: no opinion" allow "$(gb "$N3" "$N3" "cat $N3/vendor/t/.git/HEAD")"
+fi
 t "0016 T-10 guard cases ran (not vacuous)" yes "$([ $((pass-dkc)) -ge 400 ] && echo yes || echo no)"
+
+# --- spec 0032 item 4 (AC-9 to AC-12 and docs/kanit/0032-folds.md): pushes to another address, git config and git remote writes, gh api writes ---
+# i4 <group> <project dir|-> <cwd>: table on stdin, `A@@` asks, `N@@` no opinion, `D@@` refused, each line in default and in auto.
+# @N@ is a newline; @WT@ a linked worktree of R0, @CL@ a clone with another origin, @OTH@ another address.
+WT="$TP/r0-wt"; CL="$TP/r0-clone"; OTH="$TP/other.git"
+tgit -C "$R0" push -q origin main:test; tgit -C "$R0" worktree add -q --detach "$WT"
+tgit clone -q -b feat/x "$OR" "$CL"; tgit -C "$CL" remote set-url origin "$OTH"
+cp -R "$R0" "$TP/r0-main"; tgit -C "$TP/r0-main" checkout -q main
+cp -R "$R0" "$TP/r0-test"; tgit -C "$TP/r0-test" checkout -q -b test
+i4() {
+  ig=$1; ip=$2; ic=$3
+  while IFS= read -r line; do
+    case "$line" in "A@@"*) ex=ask;; "N@@"*) ex=allow;; "D@@"*) ex=deny;; *) continue;; esac
+    line=${line#?@@}
+    c=$(printf '%s\n' "$line" | awk -v wt="$WT" -v cl="$CL" -v oth="$OTH" '{ gsub(/@N@/, "\n"); gsub(/@WT@/, wt); gsub(/@CL@/, cl); gsub(/@OTH@/, oth); print }')
+    for md in default auto; do t "0032 item 4 $ig ($md): $line" "$ex" "$(gb "$ip" "$ic" "$c" "$md")"; done
+  done
+}
+i4 "push on main" - "$TP/r0-main" <<'EOF'
+A@@git push origin 2>&1
+A@@git push origin 2>/dev/null
+A@@git push origin > out.log
+A@@git push origin >| log
+A@@git push origin HEAD 2>&1
+A@@git push origin -o ci.skip
+A@@git push origin & echo x
+A@@git push origin # x
+A@@git push -o ci.skip origin
+EOF
+i4 "fold S-15 on main" - "$TP/r0-main" <<'EOF'
+A@@B=$(git branch --show-current); git push origin "$B"
+EOF
+i4 "push words" - "$R0" <<'EOF'
+A@@git push origin \@N@ main
+A@@git push origin main&
+A@@git push origin main>log
+A@@git push origin main</dev/null
+A@@git push origin heads/main
+A@@git push origin feat/x:heads/main
+A@@git push origin :
+A@@git push origin test
+A@@git push origin heads/test
+A@@git push origin HEAD:refs/heads/test
+A@@git push origin {feat/x,main}
+A@@git push origin "$(git branch --show-current)"
+A@@B=main; git push origin "$B"
+A@@(cd . && git push origin main)
+A@@(git push origin main)
+A@@OUT="$(git push origin main 2>&1)"
+A@@echo "$(git push origin "main")"
+A@@foo \\@N@git push origin main
+A@@git checkout main && git merge feat/x && git push origin 2>&1
+A@@cat <<E \@N@| git push origin main@N@x@N@E
+EOF
+i4 "push address" - "$R0" <<'EOF'
+A@@git push https://example.invalid/x.git feat/x
+A@@git push git@example.invalid:x.git feat/x
+A@@git push ../other feat/x
+A@@git push up feat/x
+A@@git push \@N@ https://example.invalid/x.git feat/x
+A@@git push --repo=https://example.invalid/x.git
+A@@git push --rep=https://example.invalid/x.git
+A@@git push --repo up
+A@@git push -o ci.skip up feat/x
+A@@git push -uo origin https://example.invalid/x.git feat/x
+A@@git push --recurse-submodules=on-demand origin feat/x
+A@@git push "$R" feat/x
+A@@git -c remote.origin.url=@OTH@ push origin feat/x
+A@@git -c remote.origin.pushurl=@OTH@ push origin feat/x
+A@@git -c url.@OTH@.pushInsteadOf=@OTH@ push origin feat/x
+A@@git -c core.sshCommand=@OTH@ push origin feat/x
+A@@git -C @CL@ push origin feat/x
+A@@git -C "$D" push origin feat/x
+A@@git --git-dir="$D" push origin feat/x
+A@@git --work-tree="$D" push origin feat/x
+A@@bash -c "git push https://example.invalid/x.git feat/x"
+EOF
+for k in branch.feat/x.pushRemote remote.pushDefault branch.feat/x.remote; do
+  i4 "bare push, $k=up" - "$(rcfg i4 "$k" up)" <<'EOF'
+A@@git push
+EOF
+done
+i4 "call folder is another clone" "$R0" "$CL" <<'EOF'
+A@@git push origin feat/x
+EOF
+i4 "bare push on test" - "$TP/r0-test" <<'EOF'
+A@@git push
+EOF
+i4 "configured push to test" - "$(rcfg i4 remote.origin.push refs/heads/feat/x:refs/heads/test)" <<'EOF'
+A@@git push origin feat/x
+EOF
+UT=$(rcfg i4 push.default upstream); [ -d "$UT/.git" ] || exit 1   # `git -C ""` would act on the caller's own repository
+tgit -C "$UT" config branch.feat/x.merge refs/heads/test
+i4 "upstream is origin/test" - "$UT" <<'EOF'
+A@@git push
+EOF
+tgit -C "$UT" push -q origin feat/x:feat/test; tgit -C "$UT" config branch.feat/x.merge refs/heads/feat/test
+i4 "upstream is origin/feat/test" - "$UT" <<'EOF'
+N@@git push
+EOF
+i4 "push" - "$R0" <<'EOF'
+N@@git push origin feat/x
+N@@git push -u origin feat/x
+N@@git push -u origin feat/x 2>&1 | tail -3
+N@@git push "origin" feat/x
+N@@git push origin dev
+N@@git push origin HEAD:dev
+N@@git push origin feat/test
+N@@git push -o ci.skip origin feat/x
+N@@git push \@N@ origin feat/x
+N@@(git push origin feat/x 2>&1)
+N@@git commit -m "$(cat <<'E'@N@git push origin main@N@E@N@)"
+N@@git push
+N@@git push 2>&1 | tail -3
+N@@git -C @WT@ push origin feat/x
+N@@git fetch up
+N@@gh pr create --fill
+EOF
+for md in default auto; do
+  t "0032 item 4 gh pr merge 5 into test, green checks ($md)" allow "$(gb - "$R0" 'gh pr merge 5' "$md" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,SUCCESS)"
+done
+# the binding folds, one group per finding
+i4 "fold S-12" - "$R0" <<'EOF'
+A@@OUT="`git push origin main`"
+A@@git checkout main && OUT="$(git push origin 2>&1)"
+EOF
+i4 "fold S-16" - "$R0" <<'EOF'
+D@@git commit --no-\@N@verify -m x
+D@@cat <<E \@N@| git commit --no-verify -F -@N@x@N@E
+EOF
+i4 "fold S-17" - "$R0" <<'EOF'
+A@@git --exec-path=/x push origin feat/x
+A@@git --attr-source HEAD push origin main
+EOF
+i4 "fold S-18" - "$R0" <<'EOF'
+A@@N=$(gh api repos/o/r --jq '.[] | .id' -X DELETE)
+EOF
+i4 "fold S-21" - "$R0" <<'EOF'
+A@@git config --fil=@OTH@ user.name y
+EOF
+i4 "fold S-23" - "$R0" <<'EOF'
+A@@git -C $(git rev-parse --show-toplevel) push origin main
+A@@git -C $(cd x; pwd) push origin main
+EOF
+i4 "fold S-24" - "$R0" <<'EOF'
+A@@echo "don't" && git push origin main && echo "it's"
+A@@echo "it's $(git push origin main), isn't it"
+EOF
+i4 "fold S-26" - "$R0" <<'EOF'
+N@@git commit -m "use \`git push origin main\`"
+N@@git commit -m 'run $(git push origin main)'
+N@@(git config remote.origin.url)
+N@@(git push)
+A@@X="$(git checkout main)"; git push origin
+EOF
+# S-30: `<<` without an end line (a shift, an end word glued to `)`) hides no later line; S-31: the quote-less reading keeps heredoc
+# bodies; S-32: there a `${` without `}` swallows nothing
+i4 "S-30 on main" - "$TP/r0-main" <<'EOF'
+A@@N=$((1<<4))@N@git push origin main
+EOF
+i4 "S-30" - "$R0" <<'EOF'
+A@@SIZE=$((1 << 20)) && head -c $SIZE /dev/zero > /tmp/z@N@git add -A@N@git commit -m x@N@git push origin HEAD:main
+A@@N=$((1<<4))@N@git push --force origin feat/x
+A@@N=$((1<<4))@N@git reset --hard HEAD~1
+A@@N=$((1<<4))@N@gh api -X DELETE repos/o/r
+A@@N=$((1<<4))@N@git config core.hooksPath x
+A@@N=$((1<<20)); dd if=/dev/zero of=/tmp/x bs=$N count=1@N@gh release create v1
+A@@for ((i=1; i<1<<3; i++)); do@N@ echo $i@N@done@N@git push origin main
+A@@(( N = 1 << 4 ))@N@git push origin main
+A@@echo $[1<<3]@N@git push origin main
+A@@bash -c 'echo $((1<<2))@N@git push origin main'
+A@@git commit -m "$(cat <<'EOF'@N@msg@N@EOF)" && git push origin main
+A@@(( N = 1 << 4 )); cat <<E@N@x@N@E@N@git push origin main
+N@@N=$((1<<4))@N@git push origin feat/x
+N@@(( N = 1 << 4 )); cat <<E@N@git push origin main@N@E
+N@@cat <<E@N@git push origin main@N@E@N@git push origin feat/x
+N@@git commit -F - <<'E'@N@don't "x@N@git push origin main@N@E@N@git push -u origin feat/x
+N@@git commit -m "$(cat <<'E'@N@don't "x@N@git push origin main@N@E@N@)"@N@git push -u origin feat/x
+EOF
+i4 "S-31" - "$R0" <<'EOF'
+A@@bash -c "$(cat <<'E'@N@git push origin main@N@E@N@)"
+A@@eval "$(cat <<'E'@N@git push origin main@N@E@N@)"
+A@@X=$(date)@N@bash <<'E'@N@git push origin main@N@E
+A@@X=$(date); bash -s <<'E'@N@gh release create v1@N@E
+A@@xargs -n1 sh -c <<'E'@N@git push origin main@N@E
+A@@X="$(bash -c "$(cat <<'E'@N@git push origin main@N@E@N@)")"
+EOF
+i4 "S-32" - "$R0" <<'EOF'
+A@@bash -c "grep '\${' f; git push origin main"
+A@@bash -c "grep '\${HOME' f@N@gh release create v1"
+A@@bash -c 'git -C ${D} push origin feat/x'
+N@@bash -c "grep '\${' f; git push origin feat/x"
+EOF
+i4 "fold S-27" - "$R0" <<'EOF'
+A@@cat <(git push origin main)
+A@@cat >(git push origin main)
+EOF
+i4 "git config and git remote" - "$R0" <<'EOF'
+A@@git config core.fsmonitor ./x
+A@@git config --global core.pager x
+A@@git config set core.pager x
+A@@git config --unset remote.origin.url
+A@@git config edit
+A@@git config -f x user.name y
+A@@git config "$K" v
+A@@git -C @CL@ config filter.a.smudge x
+A@@git remote set-url origin @OTH@
+A@@git remote set-url --push up @OTH@
+A@@git remote add origin @OTH@
+A@@git remote rename up origin
+A@@git remote remove origin
+N@@git config user.name x
+N@@git config --global user.email x@y
+N@@git config user.signingkey 2>/dev/null
+N@@git config --get remote.origin.url
+N@@git config --list --show-origin
+N@@git config get core.pager
+N@@git remote -v
+N@@git remote get-url origin
+N@@git remote add up @OTH@
+EOF
+i4 "gh api" - "$R0" <<'EOF'
+A@@ID="$(gh api -X DELETE repos/o/r/issues/1)"
+A@@gh api repos/o/r/issues -f title=x
+A@@gh api repos/o/r/issues -F title=x
+A@@gh api repos/o/r/issues --field title=x
+A@@gh api repos/o/r/issues --raw-field title=x
+A@@gh api repos/o/r/issues --field=title=x
+A@@gh api repos/o/r/issues -ftitle=x
+A@@gh api repos/o/r/issues -if title=x
+A@@gh api repos/o/r/issues --input b.json
+A@@gh api repos/o/r/issues --input=-
+A@@gh api repos/o/r/issues -XPOST
+A@@gh api repos/o/r/issues --method=PATCH
+A@@gh api repos/o/r/issues -X "DELETE"
+A@@gh api repos/o/r/issues -X "$M"
+A@@gh api repos/o/r/issues -X GET -X POST
+A@@gh api repos/o/r/issues --unknown
+A@@gh api \@N@ -X DELETE repos/o/r
+A@@gh api graphql -f query='mutation{x}'
+A@@gh api graphql --input q.json
+A@@gh api graphql -F query=@q.graphql
+A@@bash -c "gh api repos/o/r/issues -f title=x"
+N@@gh api user
+N@@gh api repos/o/r/pulls --paginate --jq '.[].number'
+N@@gh api repos/o/r -H "Accept: application/json"
+N@@gh api -i repos/o/r 2>&1
+N@@gh api \@N@ repos/o/r
+N@@gh api -X GET search/issues -f q=x
+N@@gh api --method=GET repos/o/r/pulls -F per_page=100
+N@@gh api graphql -f query='query($o:String!){user(login:$o){id}}' -f o=x
+N@@gh api --jq length graphql -f query='{viewer{login}}'
+N@@gh api repos/o/r --jq .name | grep -F x
+N@@N=$(gh api repos/o/r/pulls --jq length)
+N@@gh issue create --title x -F b.md
+EOF
+# engineer's cases: spellings that the words of the tables imply (rulings in the delivery record)
+i4 "reading the words" - "$R0" <<'EOF'
+A@@{ git push origin main}
+A@@echo main | xargs git push origin
+A@@echo "${X:-$(git push origin main)}"
+A@@echo "$(case x in x) git push origin main;; esac)"
+A@@# don't@N@git push origin main # it's
+A@@echo "a <<E"@N@git push origin main@N@E
+A@@X="$(bash -c 'git push origin main')"
+A@@"git" push origin main
+A@@git push origin $'main'
+A@@git push origin feat/x -- main
+A@@git --bare push origin feat/x
+A@@gh -X DELETE api repos/o/r/issues/1
+A@@git config --comment --get core.pager x
+A@@X=$(gh api graphql -f query='{viewer{login}}')
+A@@eval "gh api graphql -f query='{viewer{login}}'"
+N@@git commit -m "it's done" && git push origin feat/x
+N@@git push origin feat/x & echo done
+N@@git push --porcelain origin HEAD:refs/heads/feat/x 2>/dev/null || echo "didn't work"
+EOF
+# AC-11: an address with a credential never reaches the dialog or the refusal
+CN="$(rcfg canary remote.origin.url 'https://u:CANARY@example.invalid/x.git')"
+for md in default auto; do
+  while IFS='@' read -r ex dir c; do
+    case "$dir" in R0) ic=$R0;; CN) ic=$CN;; esac
+    c=$(printf '%s\n' "$c" | awk -v cn="$CN" '{ gsub(/%CN%/, cn); print }')
+    t "0032 AC-11 ($md, $dir): $c" "$ex" "$(gb "$R0" "$ic" "$c" "$md")"
+    t "0032 AC-11 no address in stdout or stderr ($md, $dir): $c" 0 "$(cat "$TP/g.out" "$TP/g.err" | grep -c CANARY)"
+  done <<'EOF'
+ask@R0@git push https://u:CANARY@example.invalid/x.git feat/x
+ask@R0@git push --repo=https://u:CANARY@example.invalid/x.git
+ask@R0@git push https://u:CANARY@example.invalid/x.git main
+ask@R0@git remote set-url origin https://u:CANARY@example.invalid/x.git
+ask@CN@git push origin feat/x
+ask@CN@git push
+ask@R0@git -C %CN% push origin feat/x
+EOF
+done
+if [ -s "$TP/all.out" ]; then
+  t "0032 AC-11 the whole run printed no address" 0 "$(grep -c CANARY "$TP/all.out")"
+fi
+# AC-12: origin missing on both sides, on the clone's side only, on the project root's side only
+i4 "AC-12 origin on neither side" "$FN" "$FN" <<EOF
+N@@git -C $MN push origin feat/x
+EOF
+i4 "AC-12 origin missing in the clone only" "$R0" "$R0" <<EOF
+A@@git -C $MN push origin feat/x
+EOF
+i4 "AC-12 origin missing in the project root only" "$FN" "$FN" <<EOF
+A@@git -C $R0 push origin feat/x
+EOF
+# AC-12: a stub git on PATH (exit 128, hangs, every call 3 s late). The slow ones run side by side, each with its own event files.
+RG=$(command -v git); mkdir -p "$TP/st128" "$TP/sthang" "$TP/stslow"
+printf '#!/bin/sh\ncase "$*" in *"remote get-url"*) exit 128;; esac\nexec %s "$@"\n' "$RG" > "$TP/st128/git"
+printf '#!/bin/sh\ncase "$*" in *"remote get-url"*) exec sleep 60;; esac\nexec %s "$@"\n' "$RG" > "$TP/sthang/git"
+printf '#!/bin/sh\nsleep 3\nexec %s "$@"\n' "$RG" > "$TP/stslow/git"
+chmod +x "$TP/st128/git" "$TP/sthang/git" "$TP/stslow/git"
+for md in default auto; do
+  for s in st128 sthang stslow; do
+    (
+      GPATH="$TP/$s:$GPATH"; TP="$TP/bg-$s-$md"; mkdir -p "$TP"; b=$(date +%s)
+      gb - "$R0" "git -C $WT push origin feat/x" "$md" > "$TP/res"; echo $(( $(date +%s) - b )) > "$TP/sec"
+    ) &
+  done
+done
+wait
+for md in default auto; do
+  t "0032 AC-12 remote get-url exits 128: asks ($md)"       ask "$(cat "$TP/bg-st128-$md/res")"
+  t "0032 AC-12 remote get-url hangs: asks ($md)"           ask "$(cat "$TP/bg-sthang-$md/res")"
+  t "0032 AC-12 every git call 3 s late: asks ($md)"        ask "$(cat "$TP/bg-stslow-$md/res")"
+  t "0032 AC-12 every git call 3 s late: within 13 s ($md)" yes "$([ "$(cat "$TP/bg-stslow-$md/sec")" -le 13 ] && echo yes || echo no)"
+done
+
+# --- spec 0032 delta (docs/kanit/0032-delta.md, docs/kanit/0032-delta-cases.md): S-33 to S-35, the §4 texts, gh with -R ---
+# The "added by the delta" cases of docs/kanit/0032-delta-cases.md (asks, default and auto). <o> options before `push`, <A> a shift.
+i4 "delta S-33, S-34" - "$R0" <<'EOF'
+A@@bash -c 'git -C ${D:-$(pwd)} push origin main'
+A@@bash -c 'git -C "${D:-a b}" push origin main'
+A@@bash -c 'git --git-dir ${D:-a b} push origin main'
+A@@bash -c 'git -C ${X:-a&b} push origin main'
+A@@bash -c 'git -C "/x/R&D/app" push origin main'
+A@@bash -c 'git -c "a.b=c&d" push origin main'
+A@@eval 'git -C ${D:-$(pwd)} push origin main'
+A@@eval 'git -C "/x/R&D/app" push origin main'
+A@@bash -c 'git -C ${D:-$HOME/a b} push --force origin feat/x'
+A@@bash -c 'git -C "${D:-a b}" reset --hard'
+A@@bash -c 'git -C "/x/R&D/app" push --force origin feat/x'
+A@@bash -c 'git -C "/x/R&D/app" reset --hard'
+A@@bash -c 'git -C "/x/R&D/app" config core.hooksPath x'
+A@@bash -c "git push origin \"main\""
+EOF
+i4 "delta S-34 on main" - "$TP/r0-main" <<'EOF'
+A@@bash -c 'git -C "/x/R&D/app" push'
+EOF
+i4 "delta S-35" - "$R0" <<'EOF'
+A@@(( N = 1 << 4 ))@N@git push origin main@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@(( N = 1 << 4 ))@N@git reset --hard HEAD~1@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@(( N = 1 << 4 ))@N@git config core.hooksPath x@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@for ((i=1; i<1<<3; i++)); do echo $i; done@N@git push --force origin feat/x@N@cat > f <<E@N@3@N@E
+A@@cat <<A; (( N = 1 << 4 ))@N@git push origin main@N@A@N@git push origin main@N@4
+A@@echo $(( 1 << 4 ))@N@git push origin main@N@cat > f <<E@N@3@N@E
+EOF
+i4 "delta no opinion" - "$R0" <<'EOF'
+N@@bash -c 'cd "/x/R&D" && git push origin feat/x'
+N@@(( N = 1 << 4 ))@N@git push origin feat/x
+EOF
+# round-3 fixes (docs/kanit/0032-appsec-r3.md): S-37 a lone `{` in `${...}` hides nothing in the ordinary reading; S-38 `((` opens a range only where the shell sees it
+i4 "r3 S-37" - "$R0" <<'EOF'
+A@@{ B=${BODY:-{\}}; git push origin main; }
+A@@rel() {@N@  local b=${1:-{\}}@N@  git push origin main@N@}@N@rel
+A@@B=${BODY:-{\}}@N@git -C "$(git rev-parse --show-toplevel)" push origin main
+A@@B=${BODY:-{\}}@N@git -C "$(git rev-parse --show-toplevel)" reset --hard
+A@@B=${BODY:-{\}}@N@git -C "/x/my app" push origin main
+A@@{ N=${L%%{*}; git push origin main; }
+A@@{ N=${L##*{}; git push --force origin feat/x; }
+A@@{ N=${L##*{}; git reset --hard HEAD~1; }
+A@@{ N=${L##*{}; gh api -X DELETE repos/o/r; }
+A@@{ N=${L%%{*}; gh release create v1; }
+EOF
+i4 "r3 S-38 hidden" - "$R0" <<'EOF'
+A@@grep '((' f; cat > n <<\EOF@N@it's@N@EOF@N@git push origin main # don't
+A@@echo '((' ; cat <<\EOF@N@it's@N@EOF@N@git push origin main@N@echo 'x
+A@@# ((@N@cat <<'E F'@N@echo "@N@E F@N@git push origin main@N@echo "x
+EOF
+i4 "r3 S-38 no false ask" - "$R0" <<'EOF'
+N@@grep '((' f@N@cat > a <<'EOF'@N@f((x)=>{@N@EOF@N@cat > b <<'EOF'@N@git push origin main@N@EOF@N@git push origin feat/x
+N@@grep '((' f@N@git commit -F - <<'EOF'@N@...git push origin main...@N@EOF@N@git push origin feat/x
+EOF
+# every §4 text in full, in both modes (AC-9); x4 <name> <project dir|-> <cwd> <command> <text> [VAR=value ...]
+x4() {
+  xn=$1; xp=$2; xc=$3; xcmd=$4; xw=$5; shift 5
+  for md in default auto; do
+    gb "$xp" "$xc" "$xcmd" "$md" "$@" > /dev/null
+    t "0032 text ($md): $xn" "CEO onayı gerekir: $xw" "$(reason)"
+  done
+}
+X_EXT="bu projenin origin'i dışında bir depoya push (dış mesaj)."
+X_TEST="test dalına doğrudan push; yol dev -> test PR'ıdır."
+X_READ="push komutu kesin okunamadı (seçenek, dizin ya da -c anahtarı)."
+X_RUN="push hedefi çalışma anında oluşuyor, okunamadı (fail closed)."
+X_FAIL="push hedefi yapılandırmadan okunamadı (fail closed)."
+x4 "remote word is not origin"       - "$R0" 'git push up feat/x' "$X_EXT"
+x4 "--repo value is not origin"      - "$R0" 'git push --repo up' "$X_EXT"
+x4 "configured remote is not origin" - "$(rcfg xpr branch.feat/x.pushRemote up)" 'git push' "$X_EXT"
+x4 "both addresses read and differ"  - "$R0" "git -C $CL push origin feat/x" "$X_EXT"
+x4 "origin on the clone's side only" "$R0" "$R0" "git -C $MN push origin feat/x" "$X_EXT"
+x4 "origin on the project root's side only" "$FN" "$FN" "git -C $R0 push origin feat/x" "$X_EXT"
+x4 "push origin test"                - "$R0" 'git push origin test' "$X_TEST"
+x4 "push HEAD:refs/heads/test"       - "$R0" 'git push origin HEAD:refs/heads/test' "$X_TEST"
+x4 "push feat/x:heads/test"          - "$R0" 'git push origin feat/x:heads/test' "$X_TEST"
+x4 "bare push on test"               - "$TP/r0-test" 'git push' "$X_TEST"
+x4 "configured push to test"         - "$(rcfg xct remote.origin.push refs/heads/feat/x:refs/heads/test)" 'git push' "$X_TEST"
+x4 "@{push} is origin/test"          - "$(rcfg xut push.default upstream >/dev/null; tgit -C "$TP/rc-xut" config branch.feat/x.merge refs/heads/test; echo "$TP/rc-xut")" 'git push' "$X_TEST"
+x4 "push origin main keeps its text" - "$R0" 'git push origin main' "korumalı dala (main) push."
+x4 "bare push on main keeps its text" - "$TP/r0-main" 'git push' "hedef belirtilmemiş push ve geçerli dal main veya bilinmiyor."
+x4 "option not accepted"             - "$R0" 'git push --unknown origin feat/x' "$X_READ"
+x4 "folder not literal"              - "$R0" 'git -C "$D" push origin feat/x' "$X_READ"
+x4 "-c key not accepted"             - "$R0" 'git -c core.sshCommand=x push origin feat/x' "$X_READ"
+x4 "xargs"                           - "$R0" 'echo x | xargs git push origin' "$X_READ"
+x4 "refspec built at run time"       - "$R0" 'git push origin "$B"' "$X_RUN"
+x4 "remote word built at run time"   - "$R0" 'B=feat/x; git push "$R" feat/x' "$X_RUN"
+x4 "same relative address on both sides" "$(rcfg xrel remote.origin.url ../x.git)" "$R0" "git -C $TP/rc-xrel push origin feat/x" "$X_FAIL"
+x4 "git remote with origin"          - "$R0" 'git remote set-url origin x' "origin adresini değiştirme."
+x4 "git remote rename to origin"     - "$R0" 'git remote rename up origin' "origin adresini değiştirme."
+x4 "git remote without origin"       - "$R0" 'git remote set-url --push up x' "git remote: uzak depo adresini değiştirme."
+x4 "git config write"                - "$R0" 'git config core.pager x' "git yapılandırmasına yazma."
+x4 "gh api with a method"            - "$R0" 'gh api -X DELETE repos/o/r' "GitHub API yazma/silme çağrısı."
+x4 "gh api without a method"         - "$R0" 'gh api repos/o/r/issues -f title=x' "GitHub API yazma/silme çağrısı. Okuma ise -X GET ekleyin."
+x4 "gh pr merge with -R"             - "$R0" 'gh pr merge 5 -R o/r' "-R ile adı verilen depoda PR birleştirme." COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS
+# gh with -R (REQ-15, AC-9): checks green and base `test` unless named
+i4g() {
+  ig=$1; ip=$2; ic=$3; shift 3
+  while IFS= read -r line; do
+    case "$line" in "A@@"*) ex=ask;; "N@@"*) ex=allow;; "D@@"*) ex=deny;; *) continue;; esac
+    line=${line#?@@}
+    for md in default auto; do t "0032 item 4 $ig ($md): $line" "$ex" "$(gb "$ip" "$ic" "$line" "$md" "$@")"; done
+  done
+}
+i4g "gh -R" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh -R o/r pr merge 5
+A@@gh -Ro/r pr merge 5
+A@@gh --repo o/r pr merge 5
+A@@gh --repo=o/r pr merge 5
+A@@gh pr -R o/r merge 5
+A@@gh pr -Ro/r merge 5
+A@@gh pr --repo o/r merge 5
+A@@gh pr --repo=o/r merge 5
+A@@gh pr merge 5 -R
+A@@gh pr merge 5 -R o/r
+A@@gh pr merge -R o/r 5
+A@@gh pr merge 5 -R "$X"
+A@@gh -R o/r release create v1
+A@@gh -R o/r repo delete x
+A@@gh -R o/r secret set X
+A@@gh -R o/r workflow run x
+A@@gh -R o/r issue delete 5
+A@@gh workflow -R o/r run x
+N@@gh -R o/r pr view 5
+N@@gh pr -R o/r checks 5
+EOF
+i4g "gh -R, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh -R o/r pr merge 5
+D@@gh pr merge 5 -R o/r
+EOF
+# round-3 fixes: S-40 `R` in a short cluster and `-R=o/r` are -R (a value-taking letter t, b, F, A ends the cluster: its rest is a value); S-39 empty value
+i4g "r3 gh -R cluster" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh pr merge 5 -sR o/r
+A@@gh pr merge 5 -dR o/r
+A@@gh pr merge 5 -sdRo/r
+A@@gh pr merge -sR o/r 5
+A@@gh pr -dRo/r merge 5
+A@@gh pr -sdRo/r merge 5
+A@@gh pr merge 5 -R=o/r
+A@@gh pr merge 5 -sR=o/r
+A@@gh pr merge 5 --repo=
+A@@gh pr merge 5 -R ''
+A@@gh pr merge 5 -sR ""
+N@@gh pr merge 5 -tR x
+N@@gh pr merge 5 -bR x
+N@@gh pr merge 5 -AR x
+N@@gh pr merge 5 -FR x
+EOF
+i4g "r3 gh -R cluster, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr merge 5 -sR o/r
+D@@gh pr merge -sR o/r 5
+D@@gh pr -dRo/r merge 5
+D@@gh pr -sdRo/r merge 5
+D@@gh pr merge 5 -R=o/r
+D@@gh pr merge 5 --repo=
+D@@gh pr merge 5 -R ''
+D@@gh pr merge 5 -sR ""
+D@@gh pr merge 5 -tR x
+D@@gh pr merge 5 -AR x
+A@@gh pr merge 5 -R
+A@@gh pr merge 5 -R "$X"
+A@@gh pr merge 5 -t -R
+EOF
+# AC-12: both lookups of a PR merge carry --repo=<value>, kept per PR and repository
+mkdir -p "$TP/stgh"; : > "$TP/stgh.log"
+printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *statusCheckRollup*) echo SUCCESS;; *baseRefName*) echo test;; esac\n' "$TP/stgh.log" > "$TP/stgh/gh"; chmod +x "$TP/stgh/gh"
+for md in default auto; do
+  : > "$TP/stgh.log"
+  xr=$( GPATH="$TP/stgh:$GPATH"; gb - "$R0" 'gh pr merge 5; gh -R o/r pr merge 5' "$md" )
+  t "0032 AC-12 gh stub, -R ($md): asks"                         ask "$xr"
+  t "0032 AC-12 gh stub, -R ($md): 4 lookups"                    4   "$(wc -l < "$TP/stgh.log" | tr -d ' ')"
+  t "0032 AC-12 gh stub, -R ($md): 2 of them with --repo=o/r"    2   "$(grep -c -- '--repo=o/r' "$TP/stgh.log")"
+  t "0032 AC-12 gh stub, -R ($md): all name PR 5"                4   "$(grep -c -w 5 "$TP/stgh.log")"
+done
+# round-3: the lookups of the cluster and empty-value spellings (one PR number each, the lookups are kept per PR and repository)
+for md in default auto; do
+  : > "$TP/stgh.log"
+  ( GPATH="$TP/stgh:$GPATH"; gb - "$R0" 'gh pr merge 5 -sR o/r; gh pr merge 6 -R=o/r; gh pr merge 7 --repo=; gh pr merge 8 -R ""; gh pr merge 9 -tR x' "$md" > /dev/null )
+  t "0032 r3 gh stub, cluster and empty value ($md): 10 lookups"            10  "$(wc -l < "$TP/stgh.log" | tr -d ' ')"
+  t "0032 r3 gh stub, cluster and empty value ($md): 4 with --repo=o/r"     4   "$(grep -c -- '--repo=o/r' "$TP/stgh.log")"
+  t "0032 r3 gh stub, cluster and empty value ($md): none with --repo=="    0   "$(grep -c -- '--repo==' "$TP/stgh.log")"
+  t "0032 r3 gh stub, cluster and empty value ($md): 6 without --repo"      6   "$(grep -vc -- '--repo' "$TP/stgh.log")"
+done
+for md in default auto; do
+  for s in st128 sthang; do
+    t "0032 text ($md): remote get-url $s gives the unread-config text" yes "$( TP="$TP/bg-$s-$md"; has "$X_FAIL" )"
+  done
+done
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
