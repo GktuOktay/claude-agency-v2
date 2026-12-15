@@ -1,0 +1,42 @@
+# Folds: spec 0032 (harness small fixes)
+
+These folds are binding for the engineer, QA, appsec, internal audit and quality office. They only add to the signed spec (sha12 b2605a87d4a8), and the signed spec wins on conflict.
+
+- Fold: S-12 (HIGH) - docs/kanit/0032-gates-r2.md - more "asks" cases: ``OUT="`git push origin main`"``; `git checkout main && OUT="$(git push origin 2>&1)"` on `feat/x` - AC-9
+- Fold: S-15 (MEDIUM) - docs/kanit/0032-gates-r2.md - one more "asks" case, on `main`: `B=$(git branch --show-current); git push origin "$B"` - AC-9
+- Fold: S-16 (LOW) - docs/kanit/0032-gates-r2.md - two refused cases (N-3): `git commit --no-\⏎verify -m x`; `cat <<E \⏎| git commit --no-verify -F -⏎x⏎E` - §7.4 Reading the words, AC-9
+- Fold: S-17 (LOW) - docs/kanit/0032-gates-r2.md - two "asks" cases: `git --exec-path=/x push origin feat/x`; `git --attr-source HEAD push origin main` - AC-9
+- Fold: S-18 (LOW) - docs/kanit/0032-gates-r2.md - one `gh api` "asks" case: `N=$(gh api repos/o/r --jq '.[] | .id' -X DELETE)` - AC-9
+- Fold: S-21 (LOW) - docs/kanit/0032-gates-r2.md - the `user.name`/`user.email` exemption holds only when every option is `--global`, `--local`, `--worktree` or `--replace-all`; "asks" case `git config --fil=<path> user.name y` - §7.4 `git config` and `git remote`, AC-9
+- Fold: S-23 (MEDIUM) - docs/kanit/0032-gates-r3.md - "asks" cases for the `$(...)` option value: `git -C $(git rev-parse --show-toplevel) push origin main`; `git -C $(cd x; pwd) push origin main` (the second proves the pair is taken as one word before the split at `;`) - §7.4 Reading the words, AC-9
+- Fold: S-24 (MEDIUM) - docs/kanit/0032-gates-r3.md - the git and `gh` views, the `opaque` test and the search for `$(...)` pair quotes left to right, as the shell does; "asks" cases: `echo "don't" && git push origin main && echo "it's"`; `echo "it's $(git push origin main), isn't it"` - §7.4 Reading the words, AC-9
+- Fold: S-26 (LOW) - docs/kanit/0032-gates-r3.md - cases for the new wording. No opinion: ``git commit -m "use \`git push origin main\`"``; `git commit -m 'run $(git push origin main)'`; `(git config remote.origin.url)`; `(git push)` on a branch that tracks `origin`. Asks: `X="$(git checkout main)"; git push origin` (a branch switch inside the content carries on to the rest of the call) - AC-9, AC-10
+- Fold: S-27 (LOW) - docs/kanit/0032-gates-r3.md - `<(` and `>(` are not redirects; their content is judged like `$(...)`; "asks" cases: `cat <(git push origin main)`; `cat >(git push origin main)` - §7.4 Reading the words, AC-9
+- Fold: S-29 (INFO) - docs/kanit/0032-gates-r3.md - G-28 in the README is out of date: `( … )` and a single `&` no longer hide the `git` and `gh` rules, but still hide the other rules (`(npm publish)`, `(rm -rf x)`, `(ssh h)` get no opinion) - §7.5 point 6
+- Fold: S-30 (MEDIUM) - docs/kanit/0032-appsec-r1.md - an arithmetic `<<` is not a heredoc: with no end line, the body is judged as commands and is not dropped; "asks" cases (first on `main`, the rest on `feat/x`): `N=$((1<<4))⏎git push origin main`; `SIZE=$((1 << 20)) && head -c $SIZE /dev/zero > /tmp/z⏎git add -A⏎git commit -m x⏎git push origin HEAD:main`; `N=$((1<<4))⏎git push --force origin feat/x`; `N=$((1<<4))⏎git reset --hard HEAD~1`; `N=$((1<<4))⏎gh api -X DELETE repos/o/r`; `N=$((1<<4))⏎git config core.hooksPath x`; `N=$((1<<20)); dd if=/dev/zero of=/tmp/x bs=$N count=1⏎gh release create v1`; `for ((i=1; i<1<<3; i++)); do⏎ echo $i⏎done⏎git push origin main`; `(( N = 1 << 4 ))⏎git push origin main`; `echo $[1<<3]⏎git push origin main`; `bash -c 'echo $((1<<2))⏎git push origin main'`; `git commit -m "$(cat <<'EOF'⏎msg⏎EOF)" && git push origin main` - §7.4 Reading the words, AC-9
+- Fold: S-31 (MEDIUM) - docs/kanit/0032-appsec-r1.md - the flat reading does not open heredocs, so bodies given to `bash -c`, `eval`, `bash <<` and `xargs sh -c` are judged again (old raw view); "asks" cases: `bash -c "$(cat <<'E'⏎git push origin main⏎E⏎)"`; `eval "$(cat <<'E'⏎git push origin main⏎E⏎)"`; `X=$(date)⏎bash <<'E'⏎git push origin main⏎E`; `X=$(date); bash -s <<'E'⏎gh release create v1⏎E`; `xargs -n1 sh -c <<'E'⏎git push origin main⏎E`; no opinion (AC-10): `git commit -m "$(cat <<'E'⏎git push origin main⏎E⏎)"` and a normal heredoc followed by `git push origin feat/x` - §7.4 Reading the words, AC-9
+- Fold: S-32 (LOW) - docs/kanit/0032-appsec-r1.md - in the flat reading `${` is ordinary text, so an unclosed `${` no longer discards the rest of the command; "asks" cases: `bash -c "grep '\${' f; git push origin main"`; `bash -c "grep '\${HOME' f⏎gh release create v1"` - §7.4 Reading the words, AC-9
+- Residual: S-33 (LOW) - docs/kanit/0032-appsec.md - accepted residual risk after round 2: in the flat reading a `${...}` with a blank inside, as the value of a global git option, shifts the git subcommand, so no rule runs; reproduction: `bash -c 'git -C "${D:-a b}" push origin main'` - fix in a follow-up quick spec - §7.4 Reading the words
+- Residual: S-34 (LOW) - docs/kanit/0032-appsec.md - accepted residual risk after round 2: a quoted `&` inside the value of a global git option hides the command (regression against base); reproduction: `bash -c 'git -C "/x/R&D/app" push origin main'` - fix in a follow-up quick spec - §7.4 Reading the words
+- Residual: S-35 (LOW) - docs/kanit/0032-appsec.md - accepted residual risk after round 2: a `<<` inside `(( ... ))` opens a heredoc with the shift operand as its end line, so a later line equal to that operand hides the commands before it; reproduction: `(( N = 1 << 4 ))⏎git push origin main⏎cat > f <<E⏎3⏎4⏎5⏎E` - fix in a follow-up quick spec - §7.4 Reading the words
+- Residual: S-36 (INFO) - docs/kanit/0032-appsec.md - accepted residual risk after round 2: run time grows with the square of unclosed `<<`; 4,000 lines of `x <<4` take about 1 s (the report gives no command, only this input shape) - no change planned - §7.4 Reading the words
+- QA probe (zsh, from gates-r3 "Not verified"): does `#` start a comment in the agent's shell, and does `{ git push origin main}` (glued `}`) run? If the second runs, the refspec `main}` is not caught; the "with and without" reading already covers the first.
+
+## Delta turu (51baafa)
+
+S-33, S-34 ve S-35 artık kalan risk değil: delta ile kapandı (`docs/kanit/0032-appsec-r3.md`, `docs/kanit/0032-qa.md`).
+
+Fold: S-37 — docs/kanit/0032-appsec-r3.md — `${...}` içinde süslü parantez yalnız eklenen okumada iç içe sayılır; S-37 satırları `guard.sh`'ta iki modda sorar — AC-9, §7.4 "Reading the words"
+Fold: S-38 — docs/kanit/0032-appsec-r3.md — tırnak, yorum ve heredoc gövdesindeki `((` aralık açmaz; üç gizleme satırı sorar, iki yanlış soru satırı sessizdir — AC-9, §7.4 "Reading the words"
+Fold: S-39 — docs/kanit/0032-appsec-r3.md — `-R`/`--repo` boş değerle gelirse sorgu seçeneksiz yapılır, kırmızı CI reddedilir — AC-12, §7.4 "gh with -R"
+Fold: S-40 — docs/kanit/0032-appsec-r3.md — birleşik kısa seçenekteki `R` (`-sR o/r`, `-dRo/r`) ve `-R=o/r` de `-R` sayılır — AC-9, AC-12, §7.4 "gh with -R"
+
+## Son tur (6fa0b7c)
+
+Residual: S-36 (INFO) - docs/kanit/0032-appsec-r4.md - kapanmamış `<<` sayısıyla süre karesel artar; 3.000 satır `(( x << 4 ))` yaklaşık 0,6 sn - değişiklik planlanmadı - §7.4 Reading the words
+Residual: S-39 (LOW) - docs/kanit/0032-appsec-r4.md - eksik ya da çalışma anında oluşan `-R` değeri, kırmızı CI'da ret yerine sorar (`gh pr merge 5 -R`, `-R "$X"`, `-t -R`, `--subject -R`, `-sR`); imzalı metin - ayrı hızlı spec: değer yoksa sorgu seçeneksiz yapılsın - §7.4 gh with -R
+Residual: S-41 (LOW) - docs/kanit/0032-appsec-r4.md - `-R` değeri, CEO cevap vermeden yapılan `gh pr view` sorgusunun sunucusunu seçer (`-R evil.example/o/r`, `-sR evil.example/o/r`) - ayrı hızlı spec: yalnız `OWNER/REPO` ya da `github.com/OWNER/REPO` biçiminde sorgu, sorgulara toplam süre sınırı - §7.4 gh with -R
+Residual: S-42 (INFO) - docs/kanit/0032-appsec-r4.md - `bash -c` içinde klasör adında ayırıcılar, alt komuttan önce `-R` dışı seçenek, `(( ))` dışındaki kaydırma (`let`) - README G-42 ve sonraki hızlı spec - §7.4 Reading the words
+Residual: S-43 (LOW) - docs/kanit/0032-appsec-r4.md - `((cat) <<\E⏎it's⏎E⏎)⏎git push origin main # don't` sessiz (b515d20 ask) - `((` yalnız bitişik `))` ile kapanırsa aritmetik sayılsın, yoksa heredoc'lar açık olarak bir okuma daha yapılsın; ayrı hızlı spec - §7.4 Reading the words
+
+Bu katlamalar 8552d66d99ac imzalı metne de eklenir; S-33..S-35 için yukarıdaki 'accepted residual' satırları, 'Delta turu' bölümüne göre kapanmıştır.

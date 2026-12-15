@@ -200,8 +200,8 @@ function classifyOne(abs, R, M, env) {
   const fabs = foldCase(absPosix);
   const at = (dir, s) => s === dir || s.startsWith(dir + "/");
 
-  // row 1, hard-deny
-  if (root !== null && (at("approvals", lrel) || at(".git", lrel))) return out(1);
+  // row 1, hard-deny: approvals/ at the root, or a `.git` segment at any depth (spec 0032 §7.3; case-folded; a nested clone's hooks and config)
+  if (root !== null && (at("approvals", lrel) || lrel.split("/").includes(".git"))) return out(1);
   // row 2, enforcement: anywhere on disk
   if (ENFORCEMENT.test(absPosix) || ENFORCEMENT.test(fabs) || ANYWHERE.test(fabs) || homeMember(abs, env)) return out(2);
   if (root === null) return out(7);

@@ -370,6 +370,30 @@ const p95 = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.mi
     const [p1, p2] = await Promise.all([run(r9, [], { base: s9.url }), run(r9, [], { base: s9.url })]);
     t("CB-5 two parallel runs: one set of requests, one B", [2, 1], [s9.log.length, [p1.out, p2.out].filter((o) => /busy/.test(o)).length]);
     s9.close();
+    // 0032 AC-1, AC-2: .company appears between the lstat and the mkdir (preload wraps fs.mkdirSync)
+    {
+      const PRE = path.join(T, "pre-mkdir.js");
+      fs.writeFileSync(PRE, 'const fs=require("fs"),path=require("path");const o=fs.mkdirSync;fs.mkdirSync=function(p,...a){if(path.basename(String(p))===".company"&&!process.env.PRE_DONE){process.env.PRE_DONE="1";const m=process.env.PRE_MODE;if(m==="dir"||m==="lock"){o.call(fs,p,{mode:0o700});if(m==="lock")fs.writeFileSync(path.join(String(p),"tool-watch.lock"),"1\\n",{mode:0o600});}else if(m==="link")fs.symlinkSync(process.env.PRE_TARGET,p);else if(m==="file")fs.writeFileSync(p,"x");}return o.call(fs,p,...a);};\n');
+      const penv = (mode, extra) => Object.assign({ NODE_OPTIONS: "--require " + PRE, PRE_MODE: mode }, extra || {});
+      const sP = await stub(answer({ a: "9.0.0" }));
+      const rA = newRepo(mani(tl("a", "1.0.0")));
+      const xA = await run(rA, [], { base: sP.url, env: penv("dir") });
+      t("CB-5 raced mkdir, folder appears: run proceeds, 1 request, finding printed, only tool-watch.json left", [1, "a 1.0.0→9.0.0 (major)", ["tool-watch.json"]], [sP.log.length, xA.out.trim(), fs.readdirSync(rA.cdir)]);
+      const nB = sP.log.length;
+      const rB = newRepo(mani(tl("a", "1.0.0")));
+      const xB = await run(rB, [], { base: sP.url, env: penv("lock") });
+      t("CB-5 raced mkdir, folder with fresh lock: exactly 'tool-watch: busy', 0 requests", ["tool-watch: busy\n", 0], [xB.out, sP.log.length - nB]);
+      const nC = sP.log.length;
+      const otherC = path.join(T, "elsewhere-raced"); fs.mkdirSync(otherC);
+      const rC = newRepo(mani(tl("a", "1.0.0")));
+      const xC = await run(rC, [], { base: sP.url, env: penv("link", { PRE_TARGET: otherC }) });
+      t("CB-5 raced mkdir, symlink to another folder: exit 0, silent, 0 requests, target untouched", [0, "", 0, []], [xC.code, xC.out, sP.log.length - nC, fs.readdirSync(otherC)]);
+      const nD = sP.log.length;
+      const rD = newRepo(mani(tl("a", "1.0.0")));
+      const xD = await run(rD, [], { base: sP.url, env: penv("file") });
+      t("CB-5 raced mkdir, regular file: exit 0, silent, 0 requests, file kept", [0, "", 0, "x"], [xD.code, xD.out, sP.log.length - nD, fs.readFileSync(rD.cdir, "utf8")]);
+      sP.close();
+    }
     // stale lock renamed once
     const s10 = await stub(answer({ a: "9.0.0" }));
     const r10 = newRepo(mani(tl("a", "1.0.0"))); fs.mkdirSync(r10.cdir, { mode: 0o700 }); fs.writeFileSync(r10.lock, "999999\n", { mode: 0o600 });
