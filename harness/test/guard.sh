@@ -1697,9 +1697,9 @@ D@@gh pr merge 5 -R ''
 D@@gh pr merge 5 -sR ""
 D@@gh pr merge 5 -tR x
 D@@gh pr merge 5 -AR x
-A@@gh pr merge 5 -R
+D@@gh pr merge 5 -R
 A@@gh pr merge 5 -R "$X"
-A@@gh pr merge 5 -t -R
+D@@gh pr merge 5 -t -R
 EOF
 # --- spec 0034 item 1 (AC-1): S-43, nested subshells written `((` and arithmetic are told apart by the pair of the second `(` ---
 i4 "0034 S-43 nested subshells" - "$R0" <<'EOF'
@@ -1750,6 +1750,73 @@ for md in default auto; do
     t "0032 text ($md): remote get-url $s gives the unread-config text" yes "$( TP="$TP/bg-$s-$md"; has "$X_FAIL" )"
   done
 done
+
+# --- spec 0034 items 2 and 3 (AC-2, AC-3): S-39 rest (a missing -R value) and S-41 (repository form, PR argument) ---
+i4g "0034 -R without a value, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr merge 5 -R
+D@@gh pr merge 5 -sR
+D@@gh pr merge 5 -t -R
+D@@gh pr merge 5 --subject -R
+D@@gh pr merge 5 -R -t x
+D@@gh pr merge 5 -R $(echo o/r)
+A@@gh pr merge 5 -R "$X"
+EOF
+i4g "0034 -R without a value, green" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh pr merge 5 -R
+A@@gh pr merge 5 -sR
+A@@gh pr merge 5 -t -R
+A@@gh pr merge 5 --subject -R
+A@@gh pr merge 5 -R -t x
+A@@gh -R -x pr merge 5
+A@@gh -R -x release create v1
+A@@gh --repo --yes repo delete o/r
+A@@gh -R -x secret set X
+EOF
+# an override is read before the form: a red merge naming a repository or a PR URL of any shape is refused
+i4g "0034 forms, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr merge https://github.com/o/r/pull/5
+D@@gh pr merge o:b
+D@@gh pr merge 5 -R evil.example/o/r
+EOF
+# stub gh that logs its arguments and answers SUCCESS and test; no override set
+mkdir -p "$TP/st4gh"; : > "$TP/st4gh.log"
+printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *statusCheckRollup*) echo SUCCESS;; *baseRefName*) echo test;; esac\n' "$TP/st4gh.log" > "$TP/st4gh/gh"; chmod +x "$TP/st4gh/gh"
+# each row: <A|N>@@<lookups>@@<pattern every lookup holds: - none, ! none holds --repo>@@<command>
+while IFS= read -r line; do
+  case "$line" in *@@*@@*@@*) ;; *) continue;; esac
+  ex=${line%%@@*}; rr=${line#*@@}; n=${rr%%@@*}; rr=${rr#*@@}; pat=${rr%%@@*}; cmd=${rr#*@@}
+  case "$ex" in A) ex=ask;; *) ex=allow;; esac
+  for md in default auto; do
+    : > "$TP/st4gh.log"
+    got=$( GPATH="$TP/st4gh:$GPATH"; gb - "$R0" "$cmd" "$md" )
+    t "0034 stub ($md): $cmd" "$ex" "$got"
+    t "0034 stub ($md): $cmd: lookups" "$n" "$(wc -l < "$TP/st4gh.log" | tr -d ' ')"
+    case "$pat" in
+      -) ;;
+      '!') t "0034 stub ($md): $cmd: none with --repo" 0 "$(grep -c -- '--repo' "$TP/st4gh.log")";;
+      *) t "0034 stub ($md): $cmd: every lookup holds $pat" 0 "$(grep -vcwF -- "$pat" "$TP/st4gh.log")";;
+    esac
+  done
+done <<'EOF'
+A@@2@@!@@gh pr merge 5 -R
+A@@2@@--repo=o/r@@gh pr merge 5 -R o/r
+A@@2@@--repo=github.com/o/r@@gh pr merge 5 -R github.com/o/r
+A@@2@@--repo=my-org/repo.name_1@@gh pr merge 5 -R my-org/repo.name_1
+A@@2@@--repo=o/r@@gh pr merge 5 -sR o/r
+A@@2@@--repo=o/r@@gh pr merge 5 --repo=o/r
+A@@0@@-@@gh pr merge 5 -R evil.example/o/r
+A@@0@@-@@gh pr merge 5 -R h/a/1
+A@@0@@-@@gh pr merge 5 -R o/r/x
+A@@0@@-@@gh pr merge 5 -sR evil.example/o/r
+A@@0@@-@@gh pr merge 5 --repo=https://x/o/r
+A@@0@@-@@gh pr merge 5 -R ghe.com/o/r
+A@@0@@-@@gh pr merge 5 -R 'o/r --web'
+A@@0@@-@@gh pr merge https://evil.example/o/r/pull/5
+A@@2@@-@@gh pr merge https://github.com/o/r/pull/5
+N@@2@@-@@gh pr merge o:b
+N@@2@@5@@gh pr merge --subject "fix: a" 5
+N@@2@@5@@gh pr merge -sbfeat 5
+EOF
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
