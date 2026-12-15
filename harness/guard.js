@@ -463,6 +463,30 @@ const atCommand = (words, i) => {
   let from = i; while (from > 0 && !words[from - 1].mark) from--;
   return words.slice(from, i).every((w) => isAssign(w) || /^(-|\d+$)/.test(w.t) || LEX_RESERVED.has(w.t) || WRAPPERS.has(path.basename(w.t)));
 };
+// For each position of s: where the first `)` without its own `(` stands when reading starts there outside quotes (s.length: nowhere).
+// Skips quotes, backslash escapes, `$(...)`, `${...}` and backticks; comments and heredoc bodies are read like any text. One pass from
+// the end to the start, so the cost is linear however many `((` there are (S-55).
+function closers(s) {
+  const N = s.length; const tab = () => new Int32Array(N + 3).fill(N);
+  const p = tab(); const dq = tab(); const bt = tab(); const ds = tab(); const br = tab(); const bq = tab();   // end of: `(`, `"`, backtick, `$'`, `${`, `${` inside `"`
+  let sq = N;                                                                            // the next `'`
+  for (let j = N - 1; j >= 0; j--) {
+    const c = s[j]; const n = c === "$" ? s[j + 1] : "";
+    if (c === "\\") { for (const t of [p, dq, bt, ds, br, bq]) t[j] = t[j + 2]; continue; }
+    const tick = c === "`" ? bt[j + 1] + 1 : 0; const sub = n === "(" ? p[j + 2] + 1 : 0;
+    const str = c === '"' ? dq[j + 1] + 1 : 0;
+    const bare = str || tick || sub || (c === "'" ? sq + 1 : n === "'" ? ds[j + 2] + 1 : n === "{" ? br[j + 2] + 1 : j + 1);   // after the item at j, outside `"`
+    const quoted = tick || sub || (n === "{" ? bq[j + 2] + 1 : j + 1);                    // the same inside `"`
+    p[j] = c === ")" ? j : c === "(" ? p[p[j + 1] + 1] : p[bare];
+    br[j] = c === "}" ? j : br[bare];
+    dq[j] = c === '"' ? j : dq[quoted];
+    bq[j] = c === "}" ? j : bq[str || quoted];
+    bt[j] = c === "`" ? j : bt[j + 1];
+    ds[j] = c === "'" ? j : ds[j + 1];
+    if (c === "'") sq = j;
+  }
+  return p;
+}
 // Reads a command line as the shell splits it. Quotes are paired left to right (S-24). `$(...)`, backticks, `<(...)` and `>(...)`
 // stay inside one run-time word and their content is kept as a command list of its own (seg.subs). Redirects and heredoc bodies are
 // dropped. An unquoted `&`, `)` or `#` becomes a mark "end", an unquoted `(` a mark "open".
@@ -472,10 +496,20 @@ const atCommand = (words, i) => {
 // alt = a comment holds quote characters, so a shell without comments would pair them differently (read again with comments = false).
 // flat = src comes from flatText(): its quotes are gone, so a `<<` opens no heredoc (S-31) and a `${` is not searched for its `}` (S-32).
 // ext (with flat) = the same text read once more: `${...}` is one word and an `&` between two non-blank characters belongs to its word (S-33, S-34).
-// A `<<` inside `((` ... `))` (also `$((`) opens no heredoc (S-35); without a closing `))` the rest of the text counts as inside.
+// A `((` (also `$((`) is decided by the `)` that pairs with its second `(` (S-43). Next character not `)`: nested subshells, only the
+// first `(` is consumed and heredocs open. Next character `)`, or no pair: arithmetic, where a `<<` opens no heredoc (S-35; without a
+// closing `))` the rest of the text counts as inside), and arith is set: bash and zsh disagree there, so the caller reads the text once
+// more with docsOpen = true, which takes every `((` as nested subshells.
 // The range is found by the reader itself (S-38): a `((` in a quote, a comment or a heredoc body opens none.
-function shLex(src, comments, flat, ext) {
-  let s = src; let i = 0; let bad = false; let alt = false; let sub = false; const docs = [];
+function shLex(src, comments, flat, ext, docsOpen) {
+  let s = src; let i = 0; let bad = false; let alt = false; let sub = false; let arith = false; let ends = null; const docs = [];
+  const isArith = (p) => {                                                               // p = the second `(`; src, because comments are not skipped here
+    if (docsOpen) return false;
+    if (!ends) ends = closers(src);
+    const e = ends[p + 1]; const yes = e >= src.length || src[e + 1] === ")";
+    if (yes) arith = true;
+    return yes;
+  };
   let seg = null;                                                                        // the segment being read (inner lists save and restore it)
   const blanks = () => { for (;;) { if (s[i] === " " || s[i] === "\t" || s[i] === "\r") i++; else if (s[i] === "\\" && s[i + 1] === "\n") i += 2; else return; } };
   const toEnd = () => { bad = true; i = s.length; };
@@ -487,14 +521,14 @@ function shLex(src, comments, flat, ext) {
     const from = i; let j = i + 1; while (j < s.length && s[j] !== "`") j += s[j] === "\\" ? 2 : 1;
     if (j >= s.length) return toEnd();
     const body = s.slice(i + 1, j).replace(dq ? /\\([`$\\"])/g : /\\([`$\\])/g, "$1");
-    const r = shLex(body, comments); bad = bad || r.bad; alt = alt || r.alt;
+    const r = shLex(body, comments, false, false, docsOpen); bad = bad || r.bad; alt = alt || r.alt; arith = arith || r.arith;
     seg.subs.push({ segs: r.segs, src: body });
     i = j + 1; w.dyn = true; w.t += s.slice(from, i); if (!dq) { w.split = true; w.blank += s.slice(from, i); sub = true; }
   };
   const dollar = (w, dq) => {
     const from = i; const n = s[i + 1]; const rest = s.slice(i, i + 200);
     const take = () => { const raw = s.slice(from, i); w.dyn = true; w.t += raw; if (!dq) w.blank += raw; if (!dq || /@/.test(raw)) w.split = true; };
-    if (n === "(") { const ar = s[i + 2] === "("; i += 2; inner(ar); if (!dq) sub = true; return take(); }
+    if (n === "(") { const ar = s[i + 2] === "(" && isArith(i + 2); i += 2; inner(ar); if (!dq) sub = true; return take(); }
     if (n === "{" && flat && !ext) { i++; w.t += "$"; w.blank += "$"; w.dyn = true; w.split = true; return; }
     if (n === "{") {
       i += 2; const inn = { t: "", blank: "" }; let bd = 0;
@@ -579,7 +613,7 @@ function shLex(src, comments, flat, ext) {
       else if (c === "|") { i += n === "|" ? 2 : 1; flush(); }
       else if (c === "&" && n === "&") { i += 2; flush(); }
       else if (c === "&" && n !== ">") mark("end");
-      else if (c === "(") { if (arBase === null && n === "(" && i >= cEnd) arBase = depth; depth++; mark("open"); }
+      else if (c === "(") { if (arBase === null && n === "(" && i >= cEnd && isArith(i + 1)) arBase = depth; depth++; mark("open"); }
       else if (c === ")") {
         if (nested && depth === 0 && cases === 0) { i++; break; }
         if (depth > 0) depth--; if (arBase !== null && arBase >= 0 && depth <= arBase) arBase = null; mark("end");
@@ -608,7 +642,7 @@ function shLex(src, comments, flat, ext) {
     return segs;
   };
   const segs = list(false);
-  return { segs, bad, alt, sub };
+  return { segs, bad, alt, sub, arith };
 }
 // The quote-less view, for words hidden in the quotes of `bash -c`, `eval` and `xargs`.
 const flatText = (s) => joinLines(s).replace(/\\+(["'`$()])?/g, (m, c) => c || m).replace(/[<>]\(/g, " ").replace(/["'`()]/g, " ").replace(/\$\s/g, " ");
@@ -1062,9 +1096,11 @@ function bashBranch(ev) {
   };
   const judgeText = (lx, inText) => { st = { b: null, touched: false }; judgeList(lx.segs, inText); };
   judgeText(lexed, false);
+  const opened = lexed.arith ? shLex(full, true, false, false, true) : null;              // S-43: arithmetic is read once more with heredocs open
+  if (opened) judgeText(opened, false);
   if (lexed.alt) judgeText(shLex(full, false), false);
   if (full.includes("<<")) for (const x of joinedTexts) judgeText(shLex(x, true), false);                     // spec §7.4: a heredoc is read twice more
-  if (opaque || lexed.bad) {
+  if (opaque || lexed.bad || (opened && runsText(opened.segs))) {
     judgeText(shLex(flatText(full), true, true), true);
     if (/[&{]/.test(full)) judgeText(shLex(flatText(full), true, true, true), true);                          // S-33, S-34: read again, only adds asks
   }
