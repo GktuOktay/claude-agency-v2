@@ -1819,5 +1819,51 @@ N@@2@@5@@gh pr merge -sbfeat 5
 A@@2@@5@@gh pr merge -R -t x 5
 EOF
 
+# --- spec 0034 items 4 and 9 (AC-4, AC-14): the deadline of the `gh` lookups, and O-4 (a `git commit` whose branch lookup was killed) ---
+# Stubs run side by side in the background, each with its own event files: <a> logs, then sleeps; <b> sleeps only for the checks; <c> fails at once for the checks.
+ghbg() { # ghbg <variant> <a|b|c> <cwd> <command> <mode>
+  (
+    TP="$TP/bg-gh-$1-$5"; mkdir -p "$TP/stub"; : > "$TP/log"; b=$(date +%s)
+    case "$2" in
+      a) printf '#!/bin/sh\necho "$*" >> "%s/log"\nexec sleep 60\n' "$TP";;
+      b) printf '#!/bin/sh\necho "$*" >> "%s/log"\ncase "$*" in *statusCheckRollup*) exec sleep 60;; *baseRefName*) echo test;; esac\n' "$TP";;
+      c) printf '#!/bin/sh\necho "$*" >> "%s/log"\ncase "$*" in *statusCheckRollup*) exit 1;; *baseRefName*) echo test;; esac\n' "$TP";;
+    esac > "$TP/stub/gh"; chmod +x "$TP/stub/gh"
+    GPATH="$TP/stub:$GPATH"; gb - "$3" "$4" "$5" > "$TP/res"; echo $(( $(date +%s) - b )) > "$TP/sec"
+  ) &
+}
+RG=$(command -v git); mkdir -p "$TP/gsl" "$TP/gs128"
+printf '#!/bin/sh\ncase "$*" in *symbolic-ref*) exec sleep 60;; esac\nexec %s "$@"\n' "$RG" > "$TP/gsl/git"
+printf '#!/bin/sh\ncase "$*" in *symbolic-ref*) exit 128;; esac\nexec %s "$@"\n' "$RG" > "$TP/gs128/git"
+chmod +x "$TP/gsl/git" "$TP/gs128/git"
+for md in default auto; do
+  ghbg a1 a "$R0" 'gh pr merge 5' $md
+  ghbg a4 a "$R0" 'gh pr merge 5 -R o/a; gh pr merge 6 -R o/b; gh pr merge 7 -R o/c; gh pr merge 8 -R o/d' $md
+  ghbg b b "$R0" 'gh pr merge 5' $md
+  ghbg c c "$R0" 'gh pr merge 5' $md
+  ghbg d1 a "$R0" 'gh pr merge 5 && git push origin feat/x' $md
+  ghbg d2 a "$TP/r0-main" 'gh pr merge 5; git commit -m x' $md
+  ( TP="$TP/bg-o4sl-$md"; mkdir -p "$TP"; GPATH="$TP/../gsl:$GPATH"; gb - "$R0" 'git commit -m x' "$md" > "$TP/res" ) &
+  ( TP="$TP/bg-o4128-$md"; mkdir -p "$TP"; GPATH="$TP/../gs128:$GPATH"; gb - "$R0" 'git commit -m x' "$md" > "$TP/res" ) &
+done
+wait
+for md in default auto; do
+  t "0034 AC-4 (a) gh hangs ($md): asks"                    ask "$(cat "$TP/bg-gh-a1-$md/res")"
+  t "0034 AC-4 (a) gh hangs ($md): 2 calls"                 2   "$(wc -l < "$TP/bg-gh-a1-$md/log" | tr -d ' ')"
+  t "0034 AC-4 (a) gh hangs ($md): taban dalı text"         yes "$( TP="$TP/bg-gh-a1-$md"; has "taban dalı doğrulanamadı" )"
+  t "0034 AC-4 (a) gh hangs ($md): within 40 s"             yes "$([ "$(cat "$TP/bg-gh-a1-$md/sec")" -lt 40 ] && echo yes || echo no)"
+  t "0034 AC-4 (a) four merges ($md): asks"                 ask "$(cat "$TP/bg-gh-a4-$md/res")"
+  t "0034 AC-4 (a) four merges ($md): at most 3 calls"      yes "$([ "$(wc -l < "$TP/bg-gh-a4-$md/log" | tr -d ' ')" -le 3 ] && echo yes || echo no)"
+  t "0034 AC-4 (a) four merges ($md): within 40 s"          yes "$([ "$(cat "$TP/bg-gh-a4-$md/sec")" -lt 40 ] && echo yes || echo no)"
+  t "0034 AC-4 (b) only the checks hang ($md): asks"        ask "$(cat "$TP/bg-gh-b-$md/res")"
+  t "0034 AC-4 (b) only the checks hang ($md): taban dalı text" yes "$( TP="$TP/bg-gh-b-$md"; has "taban dalı doğrulanamadı" )"
+  t "0034 AC-4 (c) the checks fail at once ($md): no opinion" allow "$(cat "$TP/bg-gh-c-$md/res")"
+  t "0034 AC-4 (d) push after a hung gh ($md): no unread-config text" no "$( TP="$TP/bg-gh-d1-$md"; has "$X_FAIL" )"
+  t "0034 AC-4 (d) commit on main after a hung gh ($md): commit text" yes "$( TP="$TP/bg-gh-d2-$md"; has "doğrudan main dalına commit." )"
+  t "0034 AC-14 symbolic-ref hangs ($md): asks"             ask   "$(cat "$TP/bg-o4sl-$md/res")"
+  t "0034 AC-14 symbolic-ref hangs ($md): hedef dizin text" yes "$( TP="$TP/bg-o4sl-$md"; has "commit: hedef dizin okunamadı" )"
+  t "0034 AC-14 symbolic-ref exits 128 ($md): no opinion"   allow "$(cat "$TP/bg-o4128-$md/res")"
+done
+
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
