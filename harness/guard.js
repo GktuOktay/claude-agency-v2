@@ -21,23 +21,30 @@ const PUSH_PROTECTED = [...new Set([...PROTECTED, "test"])];
 const refDst = (r) => r.replace(/^\+/, "").replace(/^.*:/, "").replace(/^(refs\/)?heads\//, "");
 
 // Lookups always run `git` and `gh` from PATH, never the word written in the command (REQ-37).
+// One 10 s deadline of their own for all `gh` lookups of a guard call (spec 0034 REQ-5); the `git` deadline in qgit is separate.
+// ghLate: a lookup was killed or not started because of it.
+let ghDeadline = 0; let ghLate = false;
+function ghLook(a, cwd) {
+  if (!ghDeadline) ghDeadline = Date.now() + 10000;
+  const left = ghDeadline - Date.now();
+  if (left <= 0) { ghLate = true; return null; }
+  try { return execFileSync("gh", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(5000, left), killSignal: "SIGKILL" }).trim(); }
+  catch (e) { if (e.killed || e.signal || e.code === "ETIMEDOUT") ghLate = true; return null; }
+}
 function prBase(arg, cwd, repo) {
   if (process.env.COMPANY_PR_BASE) return process.env.COMPANY_PR_BASE;
-  try {
-    const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo); a.push("--json", "baseRefName", "-q", ".baseRefName");
-    return execFileSync("gh", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15000 }).trim() || null;
-  } catch { return null; }
+  const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo); a.push("--json", "baseRefName", "-q", ".baseRefName");
+  return ghLook(a, cwd) || null;
 }
 
 // CI state of a PR as a list of check results (conclusion, or status while running); null when unknown.
 // COMPANY_PR_CI="SUCCESS,FAILURE" overrides for tests.
 function prChecks(arg, cwd, repo) {
   if (process.env.COMPANY_PR_CI !== undefined) return process.env.COMPANY_PR_CI.split(",").map((s) => s.trim()).filter(Boolean);
-  try {
-    const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo);
-    a.push("--json", "statusCheckRollup", "-q", '[.statusCheckRollup[] | (.conclusion // .status)] | join(",")');
-    return execFileSync("gh", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15000 }).trim().split(",").filter(Boolean);
-  } catch { return null; }
+  const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo);
+  a.push("--json", "statusCheckRollup", "-q", '[.statusCheckRollup[] | (.conclusion // .status)] | join(",")');
+  const r = ghLook(a, cwd);
+  return r === null ? null : r.split(",").filter(Boolean);
 }
 const fs = require("fs"); const path = require("path");
 const GOOD_CHECK = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
@@ -827,10 +834,10 @@ function bashBranch(ev) {
     const key = JSON.stringify([pre, copts, args, dir || cwd]);
     if (asked.has(key)) return asked.get(key);
     if (!deadline) deadline = Date.now() + 10000;
-    const left = deadline - Date.now(); let r = { rc: -1, out: "" };
+    const left = deadline - Date.now(); let r = { rc: -1, out: "", late: true };
     if (left > 0) {
       try { r = { rc: 0, out: execFileSync("git", [...pre, ...copts, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir || cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(5000, left), killSignal: "SIGKILL" }).trim() }; }
-      catch (e) { r = { rc: typeof e.status === "number" ? e.status : -1, out: "" }; }
+      catch (e) { r = { rc: typeof e.status === "number" ? e.status : -1, out: "", late: !!(e.killed || e.signal || e.code === "ETIMEDOUT") }; }
     }
     asked.set(key, r); return r;
   };
@@ -998,7 +1005,7 @@ function bashBranch(ev) {
     }
     if (sub === "merge" && (br === null || isProtected(br))) envelope("main dalına birleştirme.");
     if (sub === "commit" && br !== null && isProtected(br)) envelope("doğrudan main dalına commit.");
-    if (sub === "commit" && dirUnknown) envelope("commit: hedef dizin okunamadı, dal doğrulanamadı.");
+    if (sub === "commit" && (dirUnknown || (br === null && qgit(look, [], ["symbolic-ref", "--short", "HEAD"]).late))) envelope("commit: hedef dizin okunamadı, dal doğrulanamadı.");
     if (sub === "reset" && T.includes("--hard")) envelope("git reset --hard geri alınamaz.");
     if (sub === "clean" && T.some((x) => /^-[a-z]*f/.test(x))) envelope("git clean -f geri alınamaz.");
     if (sub === "rebase") envelope("geçmişi yeniden yazmak.");
@@ -1071,7 +1078,7 @@ function bashBranch(ev) {
       if (checks && checks.length === 0 && fs.existsSync(path.join(cwd, ".github", "workflows"))) refuse("CI henüz sonuç bildirmedi (kontrol listesi boş): ilk koşu bitmeden birleştirilmez.");
       if (checks && checks.length && checks.some((c) => !GOOD_CHECK.has(c.toUpperCase()))) refuse("CI yeşil değil (" + [...new Set(checks)].map(quote).join(", ") + "): kırmızı veya sürmekte olan PR birleştirilmez.");
       const base = odd && !process.env.COMPANY_PR_BASE ? null : prBase(target, cwd, rv);
-      if (base === null) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
+      if (base === null || ghLate) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
       else if (isProtected(base)) envelope("main'e giden PR birleştirme.");
     }
     if (a[0] === "release") envelope("sürüm yayını.");
