@@ -1075,16 +1075,20 @@ function bashBranch(ev) {
         }
         target = x; break;
       }
+      // GH_REPO= is read as -R <value> (an option wins); GH_HOST= asks and is looked up only as `github.com`; a bare earlier assignment only asks (REQ-9)
+      const env = ghEnv || { repo: null, host: null, bare: false };
+      if (!repo && env.repo) repo = { w: Object.assign({}, env.repo, { t: env.repo.t.slice(env.repo.t.indexOf("=") + 1) }) };
+      const hostOdd = !!env.host && !(litWord(env.host) && env.host.t.slice(env.host.t.indexOf("=") + 1) === "github.com");
       const empty = repo && repo.w && litWord(repo.w) && repo.w.t === "";                    // an empty value: the lookup runs without the option (S-39)
       const missing = repo && (!repo.w || (litWord(repo.w) && repo.w.t.startsWith("-")));    // no value, or the next option: the lookup runs without it (REQ-3)
       const rv = repo && repo.w && litWord(repo.w) && !empty && !missing ? repo.w.t : null;      // a run-time value: no lookup, ask
       const urlArg = target !== undefined && target.includes("://");                          // a PR URL names its repository (REQ-4)
-      if (repo || urlArg) envelope("-R ile adı verilen depoda PR birleştirme.");
+      if (repo || urlArg || env.host || env.bare) envelope("-R ile adı verilen depoda PR birleştirme.");
       if (repo && rv === null && !empty && !missing) return;
-      const key = target + "\0" + (rv || "");
+      const key = target + "\0" + (rv || "") + (hostOdd ? "\0h" : "");
       if (merges.has(key)) return; merges.set(key, true);
       // Only a repository or a PR URL of a known form is looked up (REQ-4); the COMPANY_PR_* overrides are read before the form.
-      const odd = (rv !== null && !/^(github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rv))
+      const odd = hostOdd || (rv !== null && !/^(github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rv))
         || (target !== undefined && target.includes("://") && !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+\/?$/.test(target));
       // Branch protection is unavailable on this plan, so the guard is the merge gate: no merge unless CI is green.
       const checks = odd && process.env.COMPANY_PR_CI === undefined ? null : prChecks(target, cwd, rv);
@@ -1104,6 +1108,15 @@ function bashBranch(ev) {
 
   // The git and gh rules are tried at every word whose basename is `git` or `gh` (REQ-37); an option or an assignment is never one, a
   // quoted word only where a command name stands. An end mark (`&`, `)`, `#`) ends the command: judged with and without the words after it.
+  // Environment (spec 0034 §7.2, REQ-9): `GH_REPO=` and `GH_HOST=` words before `gh` in the same segment (`env` too) or exported in an earlier segment;
+  // of two the last wins. An earlier assignment without `export` is bare: the PR merge only asks. ghEnv is set before each `gh` rule run.
+  let ghAsg = []; let ghEnv = null;
+  const asgOf = (ws, exp) => ws.filter((x) => !x.mark && /^GH_(REPO|HOST)=/.test(x.t)).map((x) => ({ n: x.t.slice(0, x.t.indexOf("=")), w: x, exp }));
+  const ghEnvOf = (pre) => {
+    const all = ghAsg.filter((x) => x.exp).concat(asgOf(pre, true));
+    const rep = all.filter((x) => x.n === "GH_REPO").pop(); const host = all.filter((x) => x.n === "GH_HOST").pop();
+    return { repo: rep ? rep.w : null, host: host ? host.w : null, bare: ghAsg.some((x) => !x.exp) };
+  };
   const judgeWords = (sg, inText) => {
     const ws = sg.words;
     for (let i = 0; i < ws.length; i++) {
@@ -1113,7 +1126,7 @@ function bashBranch(ev) {
       const own = end < 0 ? after : after.slice(0, end);
       const run = (list) => {
         const a = list.filter((x) => !x.mark);
-        if (b === "gh") ghRules(a, inText); else gitRules(pre, a, { bad: sg.bad || own.some((x) => x.mark === "open") });
+        if (b === "gh") { ghEnv = ghEnvOf(pre); ghRules(a, inText); } else gitRules(pre, a, { bad: sg.bad || own.some((x) => x.mark === "open") });
       };
       if (end >= 0) { const before = Object.assign({}, st); run(after); st = before; }
       run(own);
@@ -1130,9 +1143,10 @@ function bashBranch(ev) {
         }
       }
       judgeWords(sg, inText);
+      const first = sg.words.find((x) => !x.mark); ghAsg = ghAsg.concat(asgOf(sg.words, !!first && path.basename(first.t) === "export"));
     }
   };
-  const judgeText = (lx, inText) => { st = { b: null, touched: false }; judgeList(lx.segs, inText); };
+  const judgeText = (lx, inText) => { st = { b: null, touched: false }; ghAsg = []; judgeList(lx.segs, inText); };
   judgeText(lexed, false);
   const opened = lexed.arith ? shLex(full, true, false, false, true) : null;              // S-43: arithmetic is read once more with heredocs open
   if (opened) judgeText(opened, false);
