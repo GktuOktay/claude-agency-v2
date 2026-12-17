@@ -1816,6 +1816,7 @@ A@@2@@-@@gh pr merge https://github.com/o/r/pull/5
 N@@2@@-@@gh pr merge o:b
 N@@2@@5@@gh pr merge --subject "fix: a" 5
 N@@2@@5@@gh pr merge -sbfeat 5
+A@@2@@5@@gh pr merge -R -t x 5
 EOF
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
