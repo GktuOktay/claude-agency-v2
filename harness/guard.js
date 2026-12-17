@@ -1047,10 +1047,24 @@ function bashBranch(ev) {
     const apiAt = all.length && all[0].t.startsWith("-") ? all.findIndex((x) => x.t === "api") : all.length && all[0].t === "api" ? 0 : -1;
     const api = apiAt >= 0 ? apiWrites(all.filter((_, j) => j !== apiAt), inText) : 0;
     if (api) envelope("GitHub API yazma/silme çağrısı." + (api === 2 ? " Okuma ise -X GET ekleyin." : ""));
-    const a = words.map((x) => x.t);
+    // Subcommand (spec 0034 §7.2, REQ-6): a word that starts with `-` is skipped; a word right after an option without `=` is tried and,
+    // unless it is a guarded subcommand, skipped; the first word that follows no such option is the subcommand. `a` is then group + subcommand + rest.
+    const ghSub = (w, names) => {
+      let opt = false;
+      for (let j = 1; j < w.length; j++) {
+        if (w[j].startsWith("-")) { opt = !w[j].includes("="); continue; }
+        if (names.includes(w[j])) return j;
+        if (!opt) return -1;
+        opt = false;
+      }
+      return -1;
+    };
+    const GH_GUARDED = new Map([["pr", ["merge"]], ["repo", ["delete", "archive", "rename", "edit", "transfer", "create", "fork"]], ["issue", ["delete"]], ["workflow", ["run"]]]);
+    const a0 = words.map((x) => x.t); const si = GH_GUARDED.has(a0[0]) ? ghSub(a0, GH_GUARDED.get(a0[0])) : -1;
+    const a = si > 1 ? [a0[0]].concat(a0.slice(si)) : a0;
     if (a[0] === "pr" && a[1] === "merge") {
       // PR argument (spec 0034 §7.2): the first operand after `merge`, never the value of an option that takes one (S-47, S-59)
-      let target; const pa = prw.map((x) => x.t); const rest = pa.slice(pa.indexOf("pr") + 2);
+      let target; const pa = prw.map((x) => x.t); const pg = pa.indexOf("pr"); const ps = ghSub(pa.slice(pg), ["merge"]); const rest = pa.slice(pg + (ps > 0 ? ps : 1) + 1);
       for (let j = 0; j < rest.length; j++) {
         const x = rest[j];
         if (x.startsWith("--")) { if (/^--(subject|body|body-file|author-email|match-head-commit)$/.test(x)) j++; continue; }
