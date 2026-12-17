@@ -1026,34 +1026,51 @@ function bashBranch(ev) {
     // `-R`/`--repo` and its value stand wherever they like: the rules below read the words without them (REQ-15)
     // A short cluster is read letter by letter: `R` is the option (value: the rest of the word, without a leading `=`, else the next word);
     // a letter that takes a value (t b F A) ends the cluster, its rest is that value (S-40).
-    const words = []; let repo = null;
+    const words = []; const prw = []; let repo = null;      // prw: the words as the PR argument sees them (a missing -R value stays in)
     for (let j = 0; j < all.length; j++) {
       const t = all[j].t; let k = -1;
+      const drop = () => { const v = all[j + 1]; if (v && litWord(v) && v.t.startsWith("-")) prw.push(v); };
       if (/^-[A-Za-z]/.test(t)) { for (let x = 1; x < t.length && /[A-Za-z]/.test(t[x]); x++) { if (t[x] === "R") { k = x; break; } if ("tbFA".includes(t[x])) break; } }
-      if (t === "--repo") { repo = { w: all[j + 1] || null }; j++; }
+      if (t === "--repo") { repo = { w: all[j + 1] || null }; drop(); j++; }
       else if (t.startsWith("--repo=")) repo = { w: Object.assign({}, all[j], { t: t.slice(7) }) };
-      else if (k > 0 && k === t.length - 1) { repo = { w: all[j + 1] || null }; j++; }
+      else if (k > 0 && k === t.length - 1) { repo = { w: all[j + 1] || null }; drop(); j++; }
       else if (k > 0) repo = { w: Object.assign({}, all[j], { t: t.slice(k + 1).replace(/^=/, "") }) };
-      else words.push(all[j]);
+      else { words.push(all[j]); prw.push(all[j]); }
     }
     const apiAt = all.length && all[0].t.startsWith("-") ? all.findIndex((x) => x.t === "api") : all.length && all[0].t === "api" ? 0 : -1;
     const api = apiAt >= 0 ? apiWrites(all.filter((_, j) => j !== apiAt), inText) : 0;
     if (api) envelope("GitHub API yazma/silme çağrısı." + (api === 2 ? " Okuma ise -X GET ekleyin." : ""));
     const a = words.map((x) => x.t);
     if (a[0] === "pr" && a[1] === "merge") {
-      const target = a.slice(2).find((x) => !x.startsWith("-"));
+      // PR argument (spec 0034 §7.2): the first operand after `merge`, never the value of an option that takes one (S-47, S-59)
+      let target; const pa = prw.map((x) => x.t); const rest = pa.slice(pa.indexOf("pr") + 2);
+      for (let j = 0; j < rest.length; j++) {
+        const x = rest[j];
+        if (x.startsWith("--")) { if (/^--(subject|body|body-file|author-email|match-head-commit)$/.test(x)) j++; continue; }
+        if (x.startsWith("-")) {
+          let v = -1; for (let y = 1; y < x.length && /[A-Za-z]/.test(x[y]); y++) if ("tbFA".includes(x[y])) { v = y; break; }
+          if (v === x.length - 1 && v > 0) j++;
+          continue;
+        }
+        target = x; break;
+      }
       const empty = repo && repo.w && litWord(repo.w) && repo.w.t === "";                    // an empty value: the lookup runs without the option (S-39)
-      const rv = repo && repo.w && litWord(repo.w) && !empty ? repo.w.t : null;                  // a missing or run-time value: no lookup, ask
-      if (repo) envelope("-R ile adı verilen depoda PR birleştirme.");
-      if (repo && rv === null && !empty) return;
+      const missing = repo && (!repo.w || (litWord(repo.w) && repo.w.t.startsWith("-")));    // no value, or the next option: the lookup runs without it (REQ-3)
+      const rv = repo && repo.w && litWord(repo.w) && !empty && !missing ? repo.w.t : null;      // a run-time value: no lookup, ask
+      const urlArg = target !== undefined && target.includes("://");                          // a PR URL names its repository (REQ-4)
+      if (repo || urlArg) envelope("-R ile adı verilen depoda PR birleştirme.");
+      if (repo && rv === null && !empty && !missing) return;
       const key = target + "\0" + (rv || "");
       if (merges.has(key)) return; merges.set(key, true);
+      // Only a repository or a PR URL of a known form is looked up (REQ-4); the COMPANY_PR_* overrides are read before the form.
+      const odd = (rv !== null && !/^(github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rv))
+        || (target !== undefined && target.includes("://") && !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+\/?$/.test(target));
       // Branch protection is unavailable on this plan, so the guard is the merge gate: no merge unless CI is green.
-      const checks = prChecks(target, cwd, rv);
+      const checks = odd && process.env.COMPANY_PR_CI === undefined ? null : prChecks(target, cwd, rv);
       // A repo with CI workflows but no reported checks yet (PR just opened) is NOT green: wait for the first run.
       if (checks && checks.length === 0 && fs.existsSync(path.join(cwd, ".github", "workflows"))) refuse("CI henüz sonuç bildirmedi (kontrol listesi boş): ilk koşu bitmeden birleştirilmez.");
       if (checks && checks.length && checks.some((c) => !GOOD_CHECK.has(c.toUpperCase()))) refuse("CI yeşil değil (" + [...new Set(checks)].map(quote).join(", ") + "): kırmızı veya sürmekte olan PR birleştirilmez.");
-      const base = prBase(target, cwd, rv);
+      const base = odd && !process.env.COMPANY_PR_BASE ? null : prBase(target, cwd, rv);
       if (base === null) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
       else if (isProtected(base)) envelope("main'e giden PR birleştirme.");
     }
