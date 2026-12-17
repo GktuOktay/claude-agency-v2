@@ -1819,6 +1819,63 @@ N@@2@@5@@gh pr merge -sbfeat 5
 A@@2@@5@@gh pr merge -R -t x 5
 EOF
 
+# --- spec 0034 item 5 (AC-5): option words before the `gh` subcommand ---
+i4g "0034 option words, base main green" - "$R0" COMPANY_PR_BASE=main COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh pr -t x merge 5
+A@@gh pr --squash=true merge 5
+A@@gh pr -t x -b y merge 5
+N@@gh pr list --search merge
+N@@gh pr -t x view 5
+N@@gh pr --squash=true list
+A@@gh repo --yes=true delete o/r
+A@@gh issue --yes=true delete 5
+A@@gh workflow --ref=x run y
+EOF
+i4g "0034 option words, base test one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr -t x merge 5
+D@@gh pr --squash=true merge 5
+D@@gh pr -t x -b y merge 5
+N@@gh pr list --search merge
+N@@gh pr -t x view 5
+N@@gh pr --squash=true list
+A@@gh repo --yes=true delete o/r
+A@@gh issue --yes=true delete 5
+A@@gh workflow --ref=x run y
+EOF
+i4g "0034 option words, base test green" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+N@@gh pr -t x merge 5
+N@@gh pr list --search merge
+N@@gh pr -t x view 5
+N@@gh pr --squash=true list
+A@@gh repo --yes=true delete o/r
+A@@gh issue --yes=true delete 5
+A@@gh workflow --ref=x run y
+EOF
+# the stub variant of the same: a PR merge behind options names PR 5 in both lookups (row: <A|N>@@<lookups>@@<pattern, - none, ! no --repo>@@<command>)
+ghrows() {
+  while IFS= read -r line; do
+    case "$line" in *@@*@@*@@*) ;; *) continue;; esac
+    ex=${line%%@@*}; rr=${line#*@@}; n=${rr%%@@*}; rr=${rr#*@@}; pat=${rr%%@@*}; cmd=${rr#*@@}
+    case "$ex" in A) ex=ask;; *) ex=allow;; esac
+    for md in default auto; do
+      : > "$TP/st4gh.log"
+      got=$( GPATH="$TP/st4gh:$GPATH"; gb - "$R0" "$cmd" "$md" )
+      t "0034 AC-5/8 stub ($md): $cmd" "$ex" "$got"
+      t "0034 AC-5/8 stub ($md): $cmd: lookups" "$n" "$(wc -l < "$TP/st4gh.log" | tr -d ' ')"
+      case "$pat" in
+        -) ;;
+        '!') t "0034 AC-5/8 stub ($md): $cmd: none with --repo" 0 "$(grep -c -- '--repo' "$TP/st4gh.log")";;
+        *) t "0034 AC-5/8 stub ($md): $cmd: every lookup holds $pat" 0 "$(grep -vcwF -- "$pat" "$TP/st4gh.log")";;
+      esac
+    done
+  done
+}
+ghrows <<'EOF'
+N@@2@@5@@gh pr -t x merge 5
+N@@2@@5@@gh pr --squash=true merge 5
+N@@2@@5@@gh pr -t x -b y merge 5
+EOF
+
 # --- spec 0034 items 4 and 9 (AC-4, AC-14): the deadline of the `gh` lookups, and O-4 (a `git commit` whose branch lookup was killed) ---
 # Stubs run side by side in the background, each with its own event files: <a> logs, then sleeps; <b> sleeps only for the checks; <c> fails at once for the checks.
 ghbg() { # ghbg <variant> <a|b|c> <cwd> <command> <mode>
