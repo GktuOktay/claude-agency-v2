@@ -1876,6 +1876,41 @@ N@@2@@5@@gh pr --squash=true merge 5
 N@@2@@5@@gh pr -t x -b y merge 5
 EOF
 
+# --- spec 0034 item 6 (AC-8): GH_REPO= and GH_HOST= before `gh pr merge` (a bare assignment in an earlier segment only asks) ---
+i4g "0034 GH_REPO and GH_HOST, base test green" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@GH_REPO=o/r gh pr merge 5
+A@@env GH_REPO=o/r gh pr merge 5
+A@@export GH_REPO=o/r && gh pr merge 5
+A@@GH_HOST=evil.example gh pr merge 5
+A@@GH_REPO=a/b gh pr view 5; gh pr merge 5
+A@@GH_REPO=a/b; gh pr merge 5
+N@@GH_REPO=o/r gh pr view 5
+EOF
+i4g "0034 GH_REPO and GH_HOST, base test one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@GH_REPO=o/r gh pr merge 5
+D@@env GH_REPO=o/r gh pr merge 5
+D@@export GH_REPO=o/r && gh pr merge 5
+D@@GH_HOST=evil.example gh pr merge 5
+D@@GH_REPO=a/b gh pr view 5; gh pr merge 5
+D@@GH_REPO=a/b; gh pr merge 5
+N@@GH_REPO=o/r gh pr view 5
+EOF
+ghrows <<'EOF'
+A@@2@@--repo=o/r@@GH_REPO=o/r gh pr merge 5
+A@@2@@--repo=o/r@@GH_REPO=a/b GH_REPO=o/r gh pr merge 5
+A@@2@@--repo=o/r@@GH_REPO=a/b gh pr merge 5 -R o/r
+A@@2@@--repo=o/r@@env GH_REPO=o/r gh pr merge 5
+A@@2@@--repo=o/r@@export GH_REPO=o/r && gh pr merge 5
+A@@2@@!@@GH_REPO= gh pr merge 5
+A@@2@@!@@GH_HOST=github.com gh pr merge 5
+A@@0@@-@@GH_REPO=evil.example/o/r gh pr merge 5
+A@@0@@-@@GH_REPO="$X" gh pr merge 5
+A@@0@@-@@GH_HOST=evil.example gh pr merge 5
+A@@2@@!@@GH_REPO=a/b gh pr view 5; gh pr merge 5
+A@@2@@!@@GH_REPO=a/b; gh pr merge 5
+N@@0@@-@@GH_REPO=o/r gh pr view 5
+EOF
+
 # --- spec 0034 items 4 and 9 (AC-4, AC-14): the deadline of the `gh` lookups, and O-4 (a `git commit` whose branch lookup was killed) ---
 # Stubs run side by side in the background, each with its own event files: <a> logs, then sleeps; <b> sleeps only for the checks; <c> fails at once for the checks.
 ghbg() { # ghbg <variant> <a|b|c> <cwd> <command> <mode>
