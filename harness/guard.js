@@ -509,11 +509,15 @@ function closers(s) {
 // more with docsOpen = true, which takes every `((` as nested subshells.
 // The range is found by the reader itself (S-38): a `((` in a quote, a comment or a heredoc body opens none.
 function shLex(src, comments, flat, ext, docsOpen) {
-  let s = src; let i = 0; let bad = false; let alt = false; let sub = false; let arith = false; let ends = null; const docs = [];
+  let s = src; let i = 0; let bad = false; let alt = false; let sub = false; let arith = false; let zq = false; let ends = null; let endsZ = null; const docs = [];
+  // S-63: zsh does not honour quotes when it looks for the `))`, so a second pairing reads quote characters as plain text;
+  // when the two disagree (zq), the caller reads the text flat as well (heredocs closed).
   const isArith = (p) => {                                                               // p = the second `(`; src, because comments are not skipped here
     if (docsOpen) return false;
-    if (!ends) ends = closers(src);
+    if (!ends) { ends = closers(src); endsZ = closers(src.replace(/["'`]/g, " ")); }
     const e = ends[p + 1]; const yes = e >= src.length || src[e + 1] === ")";
+    const z = endsZ[p + 1]; const yesZ = z >= src.length || src[z + 1] === ")";
+    if (yes !== yesZ || (yes && e !== z)) zq = true;
     if (yes) arith = true;
     return yes;
   };
@@ -528,7 +532,7 @@ function shLex(src, comments, flat, ext, docsOpen) {
     const from = i; let j = i + 1; while (j < s.length && s[j] !== "`") j += s[j] === "\\" ? 2 : 1;
     if (j >= s.length) return toEnd();
     const body = s.slice(i + 1, j).replace(dq ? /\\([`$\\"])/g : /\\([`$\\])/g, "$1");
-    const r = shLex(body, comments, false, false, docsOpen); bad = bad || r.bad; alt = alt || r.alt; arith = arith || r.arith;
+    const r = shLex(body, comments, false, false, docsOpen); bad = bad || r.bad; alt = alt || r.alt; arith = arith || r.arith; zq = zq || r.zq;
     seg.subs.push({ segs: r.segs, src: body });
     i = j + 1; w.dyn = true; w.t += s.slice(from, i); if (!dq) { w.split = true; w.blank += s.slice(from, i); sub = true; }
   };
@@ -650,7 +654,7 @@ function shLex(src, comments, flat, ext, docsOpen) {
     return segs;
   };
   const segs = list(false);
-  return { segs, bad, alt, sub, arith };
+  return { segs, bad, alt, sub, arith, zq };
 }
 // The quote-less view, for words hidden in the quotes of `bash -c`, `eval` and `xargs`.
 const flatText = (s) => joinLines(s).replace(/\\+(["'`$()])?/g, (m, c) => c || m).replace(/[<>]\(/g, " ").replace(/["'`()]/g, " ").replace(/\$\s/g, " ");
@@ -1086,8 +1090,9 @@ function bashBranch(ev) {
       const missing = repo && (!repo.w || (litWord(repo.w) && repo.w.t.startsWith("-")));    // no value, or the next option: the lookup runs without it (REQ-3)
       const rv = repo && repo.w && litWord(repo.w) && !empty && !missing ? repo.w.t : null;      // a run-time value: no lookup, ask
       const urlArg = target !== undefined && target.includes("://");                          // a PR URL names its repository (REQ-4)
-      if (repo || urlArg || env.host || env.bare) envelope("-R ile adı verilen depoda PR birleştirme.");
-      if (repo && rv === null && !empty && !missing) return;
+      // S-65: inside `git submodule foreach` the merge runs in each submodule's own repository: ask, no lookup
+      if (repo || urlArg || env.host || env.bare || foreign) envelope("-R ile adı verilen depoda PR birleştirme.");
+      if (foreign || (repo && rv === null && !empty && !missing)) return;
       const key = target + "\0" + (rv || "") + (hostOdd ? "\0h" : "");
       if (merges.has(key)) return; merges.set(key, true);
       // Only a repository or a PR URL of a known form is looked up (REQ-4); the COMPANY_PR_* overrides are read before the form.
@@ -1155,14 +1160,31 @@ function bashBranch(ev) {
   const scriptsOf = (sg) => {
     const ws = sg.words; const out = [];
     const upto = (k) => { let e = ws.findIndex((x, j) => j >= k && x.mark === "end"); if (e < 0) e = ws.length; return ws.slice(k, e).filter((x) => !x.mark); };
+    const feText = (f) => { const r = upto(f + 1); let k = 0; while (k < r.length && r[k].t.startsWith("-")) k++; if (k < r.length) out.push({ text: r.slice(k).map((x) => x.t).join(" "), foreign: true }); };
+    // S-62: only the first `eval` or `foreach` of a command is read (the later ones are inside its text), and a chain of them
+    // (`eval eval ...`, `git submodule foreach git submodule foreach ...`) once more from its last link.
+    let taken = false;
     for (let i = 0; i < ws.length; i++) {
-      const w = ws[i]; if (w.mark || isAssign(w) || w.t.startsWith("-")) continue;
+      const w = ws[i]; if (w.mark === "end") taken = false;
+      if (w.mark || isAssign(w) || w.t.startsWith("-")) continue;
       const b = path.basename(w.t);
-      if (b === "eval" && !w.q) { const r = upto(i + 1); if (r.length) out.push({ text: r.map((x) => x.t).join(" "), foreign: false }); continue; }
+      if (b === "eval" && !w.q) {
+        if (taken) continue; taken = true;
+        const r = upto(i + 1); if (r.length) out.push({ text: r.map((x) => x.t).join(" "), foreign: false });
+        let j = i; while (ws[j + 1] && !ws[j + 1].mark && !ws[j + 1].q && path.basename(ws[j + 1].t) === "eval") j++;
+        if (j > i) { const r2 = upto(j + 1); if (r2.length) out.push({ text: r2.map((x) => x.t).join(" "), foreign: false }); }
+        continue;
+      }
       if (b === "git" && gitWord(ws, i)) {
-        const f = foreachAt(ws, i); if (f < 0) continue;
-        const r = upto(f + 1); let k = 0; while (k < r.length && r[k].t.startsWith("-")) k++;
-        if (k < r.length) out.push({ text: r.slice(k).map((x) => x.t).join(" "), foreign: true });
+        const f = foreachAt(ws, i); if (f < 0 || taken) continue;
+        taken = true; feText(f);
+        let last = f;
+        for (;;) {
+          let m = last + 1; while (ws[m] && !ws[m].mark && ws[m].t.startsWith("-")) m++;
+          const f2 = ws[m] && path.basename(ws[m].t) === "git" && gitWord(ws, m) ? foreachAt(ws, m) : -1;
+          if (f2 < 0) break; last = f2;
+        }
+        if (last !== f) feText(last);
         continue;
       }
       if (!SHELL_WORDS.has(b) || (w.q && !atCommand(ws, i))) continue;
@@ -1183,6 +1205,9 @@ function bashBranch(ev) {
     return out;
   };
   const scripts = new Set(); let flatRead = 0; let level = 0;
+  // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments are applied again);
+  // at most SCRIPT_CAP script reads per call, past that the call asks.
+  const readDone = new Map(); let reads = 0; const SCRIPT_CAP = 32;
   // The content of a substitution is judged at that point of the call, before the command it belongs to; a branch switch in it carries on.
   const judgeList = (segs, inText) => {
     for (const sg of segs) {
@@ -1199,9 +1224,14 @@ function bashBranch(ev) {
       if (!flatRead && level < 3) {
         for (const sc of scriptsOf(sg)) {
           scripts.add(sc.text);
-          const keep = Object.assign({}, st); level++; if (sc.foreign) foreign++;
+          const key = JSON.stringify([level, foreign > 0 || sc.foreign, st, ghAsg, sc.text]);
+          if (readDone.has(key)) { ghAsg = ghAsg.concat(readDone.get(key)); continue; }
+          if (reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
+          reads++;
+          const keep = Object.assign({}, st); const g0 = ghAsg.length; level++; if (sc.foreign) foreign++;
           judgeList(shLex(sc.text, true).segs, true);
           level--; if (sc.foreign) foreign--; st = keep;
+          readDone.set(key, ghAsg.slice(g0));
         }
       }
       judgeWords(sg, inText);
@@ -1214,7 +1244,7 @@ function bashBranch(ev) {
   if (opened) judgeText(opened, false);
   if (lexed.alt) judgeText(shLex(full, false), false);
   if (full.includes("<<")) for (const x of joinedTexts) judgeText(shLex(x, true), false);                     // spec §7.4: a heredoc is read twice more
-  if (opaque || lexed.bad || (opened && runsText(opened.segs))) {
+  if (opaque || lexed.bad || lexed.zq || (opened && runsText(opened.segs))) {
     flatRead++;
     judgeText(shLex(flatText(full), true, true), true);
     if (/[&{]/.test(full)) judgeText(shLex(flatText(full), true, true, true), true);                          // S-33, S-34: read again, only adds asks
