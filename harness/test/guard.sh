@@ -2024,5 +2024,35 @@ EOF
 x4 "0034 push in git submodule foreach, quoted" - "$R0" "git submodule foreach 'git push origin feat/x'" "$X_EXT"
 x4 "0034 push in git submodule foreach, unquoted" - "$R0" "git submodule foreach git push origin feat/x" "$X_EXT"
 
+# spec 0034 gate round 2. S-62: a chain of eval or foreach is read once per link level, so 300 or 800 links end well inside a 10 s
+# bound (a run past it is stopped and reads error(rc=3)) and still ask; equal script texts are read once; past 32 script reads one
+# call asks. S-63: zsh ends `((` at a quoted `))`, so the text is read flat as well. S-65: gh pr merge inside git submodule foreach
+# merges in another repository: it asks with the -R text and runs no lookup (a red check would refuse).
+printf '%s\n' 'const r = require("child_process").spawnSync(process.execPath, [process.env.S62_GUARD], { input: require("fs").readFileSync(0), timeout: 10000, maxBuffer: 1 << 26 });' \
+  'if (r.error || r.status === null) process.exit(3);' 'process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exit(r.status);' > "$TP/s62.js"
+s62() { # s62 <name> <expected> <command>
+  for md in default auto; do GUARD="$TP/s62.js"; s62r=$(gb - "$R0" "$3" "$md" S62_GUARD="$H/guard.js"); GUARD=; t "0034 round 2 S-62 ($md): $1" "$2" "$s62r"; done
+}
+s62 "eval x300, then a push" ask "$(printf 'eval %.0s' $(seq 300))true; git push origin main"
+s62 "eval x800, then a push" ask "$(printf 'eval %.0s' $(seq 800))true; git push origin main"
+s62 "foreach x300, then a push" ask "$(printf 'git submodule foreach %.0s' $(seq 300))true; git push origin main"
+s62 "foreach x300, a push at the end" ask "$(printf 'git submodule foreach %.0s' $(seq 300))git push origin feat/x"
+s62 "eval x5 before a quoted rm" ask "eval eval eval eval eval 'rm -rf build'"
+s62 "eval x5 before a quoted push" ask "eval eval eval eval eval 'git push origin main'"
+s62 "40 different script texts" ask "$(for n in $(seq 40); do printf "bash -c 'echo %s'; " "$n"; done)"
+s62 "40 equal script texts" allow "$(printf "bash -c 'echo hi'; %.0s" $(seq 40))"
+i4 "0034 round 2 S-63 zsh ends (( at a quoted ))" - "$R0" <<'EOF'
+A@@((x '));' ) <<E@N@'@N@git push origin main@N@E@N@) # '
+A@@((x "));" ) <<E@N@"@N@git push origin main@N@E@N@) # "
+A@@((x $'));' ) <<E@N@'@N@git push origin main@N@E@N@) # '
+N@@((x '));' ) <<E@N@'@N@echo hi@N@E@N@) # '
+EOF
+i4g "0034 round 2 S-65 gh pr merge in foreach, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+A@@git submodule foreach 'gh pr merge 5'
+A@@git submodule foreach gh pr merge 5
+A@@bash -c 'git submodule foreach "gh pr merge 5"'
+EOF
+x4 "0034 round 2 S-65 gh pr merge in foreach, green checks" - "$R0" "git submodule foreach 'gh pr merge 5'" "-R ile adı verilen depoda PR birleştirme." COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS
+
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
