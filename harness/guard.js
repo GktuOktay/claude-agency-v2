@@ -611,8 +611,8 @@ function shLex(src, comments, flat, ext, docsOpen) {
           const d = docs.shift(); const body = i; let closed = false;
           while (i < s.length) {
             let e = s.indexOf("\n", i); if (e < 0) e = s.length;
-            const ln = s.slice(i, e).replace(/\r$/, ""); i = e + 1;
-            if ((d.dash ? ln.replace(/^\t+/, "") : ln) === d.tag) { i = e; closed = true; break; }
+            const at = i; const ln = s.slice(i, e).replace(/\r$/, ""); i = e + 1;
+            if ((d.dash ? ln.replace(/^\t+/, "") : ln) === d.tag) { i = e; closed = true; (d.seg.bodies || (d.seg.bodies = [])).push(s.slice(body, at)); break; }
           }
           if (!closed) i = body;                                                         // no end line (a shift `1<<4`): the text is commands (S-30)
         }
@@ -633,11 +633,12 @@ function shLex(src, comments, flat, ext, docsOpen) {
         if (c === "<" && n === "<" && s[i + 2] !== "<") {
           const shift = arBase !== null;                                                   // S-35
           i += 2; const dash = s[i] === "-"; if (dash) i++;
-          blanks(); const w = word(); if (w && !flat && !shift) docs.push({ tag: w.t, dash });
+          blanks(); const w = word(); if (w && !flat && !shift) docs.push({ tag: w.t, dash, seg });   // the body is recorded on its segment (spec 0034 §7.3)
         } else {
           const op = LEX_REDIR.exec(s.slice(i, i + 3))[0]; i += op.length;
           if (op.endsWith("!")) seg.bad = true;                                          // zsh: part of the redirect; bash: a file named "!"
-          blanks(); word();                                                              // the target, if there is one
+          blanks(); const tw = word();                                                   // the target, if there is one; a `<<<` word is recorded
+          if (op === "<<<" && tw) (seg.here || (seg.here = [])).push(tw.t);
         }
       } else {
         const w = word(); if (!w) continue;
@@ -845,6 +846,7 @@ function bashBranch(ev) {
 
   // spec 0011: effective branch within one call (REQ-4, §7.2), destination lookups (REQ-5, §7.3)
   let st = { b: null, touched: false };
+  let foreign = 0;                                                                    // > 0: inside `git submodule foreach`, a push goes to another repository (REQ-12)
   const SAME = {};
   const LIT_BRANCH = /^[\w.\/+-]+$/;
   const PUSH_DEST_KEY = /^(push\.|remote\.pushdefault$|remote\..+\.push$|branch\.)/i;
@@ -917,6 +919,7 @@ function bashBranch(ev) {
       const pbr = dirUnknown || (look.length && st.touched) ? null : look.length || !st.touched ? branchOf(look) : st.b;   // REQ-4: branch after an earlier switch
       const repo = p.opts.filter((o) => o.n === "--repo" && o.v).pop();
       const remote = p.ops[0] || (repo && repo.v) || null;                           // git: the operand wins over --repo
+      if (foreign) pe(ADDRESS);                                                      // each submodule's own origin (spec 0034 §7.3)
       // spec 0016 AC-30: the desk branch is the CEO's to publish; ask in default, refused in auto
       if (refs.some((x) => deskRefspec(x.t, x.dyn)) || ((bare || byHead) && pbr === "agency/desk")) { hit = true; pathless("masa dalı agency/desk push'u (dış mesaj)."); }
       if (force || emptySource) pe("force/silme push'u geri alınamaz.");
@@ -1117,8 +1120,18 @@ function bashBranch(ev) {
     const rep = all.filter((x) => x.n === "GH_REPO").pop(); const host = all.filter((x) => x.n === "GH_HOST").pop();
     return { repo: rep ? rep.w : null, host: host ? host.w : null, bare: ghAsg.some((x) => !x.exp) };
   };
+  // spec 0034 §7.3: `git [global options] submodule [options] foreach` at word i: the index of `foreach`, else -1
+  const foreachAt = (ws, i) => {
+    const n = (k) => (ws[k] && !ws[k].mark ? ws[k].t : null); let j = i + 1;
+    while (n(j) !== null && n(j).startsWith("-")) { if (GIT_VALUE_OPTS.has(n(j))) j++; j++; }
+    if (n(j) !== "submodule") return -1;
+    j++; while (n(j) !== null && n(j).startsWith("-")) j++;
+    return n(j) === "foreach" ? j : -1;
+  };
+  const gitWord = (ws, i) => { const w = ws[i]; return !w.mark && path.basename(w.t) === "git" && !isAssign(w) && (!w.q || atCommand(ws, i)); };
   const judgeWords = (sg, inText) => {
     const ws = sg.words;
+    const fe = ws.map((x, k) => (gitWord(ws, k) ? foreachAt(ws, k) : -1)).filter((f) => f >= 0);
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; const b = w.mark ? "" : path.basename(w.t);
       if ((b !== "git" && b !== "gh") || w.t.startsWith("-") || isAssign(w) || (w.q && path.basename(w.blank) !== b && !atCommand(ws, i))) continue;
@@ -1128,18 +1141,67 @@ function bashBranch(ev) {
         const a = list.filter((x) => !x.mark);
         if (b === "gh") { ghEnv = ghEnvOf(pre); ghRules(a, inText); } else gitRules(pre, a, { bad: sg.bad || own.some((x) => x.mark === "open") });
       };
+      // a word of an unquoted `foreach` command: its push goes to another repository, its branch switch ends with it
+      const inFe = fe.some((f) => f < i && !ws.slice(f, i).some((x) => x.mark === "end"));
+      const keep = Object.assign({}, st); if (inFe) foreign++;
       if (end >= 0) { const before = Object.assign({}, st); run(after); st = before; }
       run(own);
+      if (inFe) { foreign--; st = keep; }
     }
   };
+  // spec 0034 §7.3: the script texts of a segment, as the shell gets them: after `-c` (options before it), `eval`, `foreach`,
+  // or a heredoc body or `<<<` word given to a shell with no operand.
+  const SHELL_WORDS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+  const scriptsOf = (sg) => {
+    const ws = sg.words; const out = [];
+    const upto = (k) => { let e = ws.findIndex((x, j) => j >= k && x.mark === "end"); if (e < 0) e = ws.length; return ws.slice(k, e).filter((x) => !x.mark); };
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i]; if (w.mark || isAssign(w) || w.t.startsWith("-")) continue;
+      const b = path.basename(w.t);
+      if (b === "eval" && !w.q) { const r = upto(i + 1); if (r.length) out.push({ text: r.map((x) => x.t).join(" "), foreign: false }); continue; }
+      if (b === "git" && gitWord(ws, i)) {
+        const f = foreachAt(ws, i); if (f < 0) continue;
+        const r = upto(f + 1); let k = 0; while (k < r.length && r[k].t.startsWith("-")) k++;
+        if (k < r.length) out.push({ text: r.slice(k).map((x) => x.t).join(" "), foreign: true });
+        continue;
+      }
+      if (!SHELL_WORDS.has(b) || (w.q && !atCommand(ws, i))) continue;
+      const r = upto(i + 1); let c = false; let k = 0;
+      for (; k < r.length; k++) {
+        const t = r[k].t;
+        if (!litWord(r[k])) break;
+        if (t === "--rcfile" || t === "--init-file") { k++; continue; }
+        if (t === "--") { k++; break; }
+        if (t.startsWith("--")) continue;
+        if (/^[-+][A-Za-z]+$/.test(t)) { if (t[0] === "-" && t.includes("c")) c = true; if (/[oO]$/.test(t)) k++; continue; }
+        break;
+      }
+      if (c) { if (k < r.length) out.push({ text: r[k].t, foreign: false }); continue; }
+      if ((r[k] && r[k].t !== "-" && r[k].t !== "/dev/stdin") || !atCommand(ws, i)) continue;   // an operand: the body is data
+      for (const x of (sg.bodies || []).concat(sg.here || [])) out.push({ text: x, foreign: false });
+    }
+    return out;
+  };
+  const scripts = new Set(); let flatRead = 0; let level = 0;
   // The content of a substitution is judged at that point of the call, before the command it belongs to; a branch switch in it carries on.
   const judgeList = (segs, inText) => {
     for (const sg of segs) {
       for (const sb of sg.subs) {
         judgeList(sb.segs, true);
         if (runsText(sb.segs)) {
+          flatRead++;
           judgeList(shLex(flatText(sb.src), true, true).segs, true);
           if (/[&{]/.test(sb.src)) judgeList(shLex(flatText(sb.src), true, true, true).segs, true);
+          flatRead--;
+        }
+      }
+      // spec 0034 §7.3: each script text is judged where it stands, with its quotes, at most 3 levels deep; its branch switch ends with it
+      if (!flatRead && level < 3) {
+        for (const sc of scriptsOf(sg)) {
+          scripts.add(sc.text);
+          const keep = Object.assign({}, st); level++; if (sc.foreign) foreign++;
+          judgeList(shLex(sc.text, true).segs, true);
+          level--; if (sc.foreign) foreign--; st = keep;
         }
       }
       judgeWords(sg, inText);
@@ -1153,8 +1215,10 @@ function bashBranch(ev) {
   if (lexed.alt) judgeText(shLex(full, false), false);
   if (full.includes("<<")) for (const x of joinedTexts) judgeText(shLex(x, true), false);                     // spec §7.4: a heredoc is read twice more
   if (opaque || lexed.bad || (opened && runsText(opened.segs))) {
+    flatRead++;
     judgeText(shLex(flatText(full), true, true), true);
     if (/[&{]/.test(full)) judgeText(shLex(flatText(full), true, true, true), true);                          // S-33, S-34: read again, only adds asks
+    flatRead--;
   }
 
   // --- spec 0016 T-10 (AC-29 guard part, AC-30): desk port, desk hook files, project config ---------------------------
@@ -1254,10 +1318,12 @@ function bashBranch(ev) {
     if (projHit(segs, full, 0)) refuse("proje yapılandırması .agency/project.yml bir Bash komutuyla silinemez, taşınamaz, kırpılamaz veya yönlendirmeyle yazılamaz.");
   }
 
-  for (const view of views) {
-    const v = map.clean(view);
+  // spec 0034 §7.3: each script text is one more view, prepared like the whole command
+  const scriptViews = [...scripts].map((x) => { const m = stripMap(x, HEREDOC_LINE, true); return [m.s, m]; });
+  for (const [view, vm] of views.map((x) => [x, map]).concat(scriptViews)) {
+    const v = vm.clean(view);
     for (const segm of segments(view)) {
-      const seg = map.clean(segm);
+      const seg = vm.clean(segm);
       const w = seg.split(/\s+/).filter(Boolean);                   // the words as strip() shows them
       const t = w.filter((x) => !/^\w+=/.test(x));                  // = tokens(seg)
       const bin = baseCmd(t); const rest = t.slice(t.findIndex((x) => path.basename(x) === bin) + 1);
