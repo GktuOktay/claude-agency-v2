@@ -21,23 +21,30 @@ const PUSH_PROTECTED = [...new Set([...PROTECTED, "test"])];
 const refDst = (r) => r.replace(/^\+/, "").replace(/^.*:/, "").replace(/^(refs\/)?heads\//, "");
 
 // Lookups always run `git` and `gh` from PATH, never the word written in the command (REQ-37).
+// One 10 s deadline of their own for all `gh` lookups of a guard call (spec 0034 REQ-5); the `git` deadline in qgit is separate.
+// ghLate: a lookup was killed or not started because of it.
+let ghDeadline = 0; let ghLate = false;
+function ghLook(a, cwd) {
+  if (!ghDeadline) ghDeadline = Date.now() + 10000;
+  const left = ghDeadline - Date.now();
+  if (left <= 0) { ghLate = true; return null; }
+  try { return execFileSync("gh", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(5000, left), killSignal: "SIGKILL" }).trim(); }
+  catch (e) { if (e.killed || e.signal || e.code === "ETIMEDOUT") ghLate = true; return null; }
+}
 function prBase(arg, cwd, repo) {
   if (process.env.COMPANY_PR_BASE) return process.env.COMPANY_PR_BASE;
-  try {
-    const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo); a.push("--json", "baseRefName", "-q", ".baseRefName");
-    return execFileSync("gh", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15000 }).trim() || null;
-  } catch { return null; }
+  const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo); a.push("--json", "baseRefName", "-q", ".baseRefName");
+  return ghLook(a, cwd) || null;
 }
 
 // CI state of a PR as a list of check results (conclusion, or status while running); null when unknown.
 // COMPANY_PR_CI="SUCCESS,FAILURE" overrides for tests.
 function prChecks(arg, cwd, repo) {
   if (process.env.COMPANY_PR_CI !== undefined) return process.env.COMPANY_PR_CI.split(",").map((s) => s.trim()).filter(Boolean);
-  try {
-    const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo);
-    a.push("--json", "statusCheckRollup", "-q", '[.statusCheckRollup[] | (.conclusion // .status)] | join(",")');
-    return execFileSync("gh", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15000 }).trim().split(",").filter(Boolean);
-  } catch { return null; }
+  const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo);
+  a.push("--json", "statusCheckRollup", "-q", '[.statusCheckRollup[] | (.conclusion // .status)] | join(",")');
+  const r = ghLook(a, cwd);
+  return r === null ? null : r.split(",").filter(Boolean);
 }
 const fs = require("fs"); const path = require("path");
 const GOOD_CHECK = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
@@ -463,6 +470,30 @@ const atCommand = (words, i) => {
   let from = i; while (from > 0 && !words[from - 1].mark) from--;
   return words.slice(from, i).every((w) => isAssign(w) || /^(-|\d+$)/.test(w.t) || LEX_RESERVED.has(w.t) || WRAPPERS.has(path.basename(w.t)));
 };
+// For each position of s: where the first `)` without its own `(` stands when reading starts there outside quotes (s.length: nowhere).
+// Skips quotes, backslash escapes, `$(...)`, `${...}` and backticks; comments and heredoc bodies are read like any text. One pass from
+// the end to the start, so the cost is linear however many `((` there are (S-55).
+function closers(s) {
+  const N = s.length; const tab = () => new Int32Array(N + 3).fill(N);
+  const p = tab(); const dq = tab(); const bt = tab(); const ds = tab(); const br = tab(); const bq = tab();   // end of: `(`, `"`, backtick, `$'`, `${`, `${` inside `"`
+  let sq = N;                                                                            // the next `'`
+  for (let j = N - 1; j >= 0; j--) {
+    const c = s[j]; const n = c === "$" ? s[j + 1] : "";
+    if (c === "\\") { for (const t of [p, dq, bt, ds, br, bq]) t[j] = t[j + 2]; continue; }
+    const tick = c === "`" ? bt[j + 1] + 1 : 0; const sub = n === "(" ? p[j + 2] + 1 : 0;
+    const str = c === '"' ? dq[j + 1] + 1 : 0;
+    const bare = str || tick || sub || (c === "'" ? sq + 1 : n === "'" ? ds[j + 2] + 1 : n === "{" ? br[j + 2] + 1 : j + 1);   // after the item at j, outside `"`
+    const quoted = tick || sub || (n === "{" ? bq[j + 2] + 1 : j + 1);                    // the same inside `"`
+    p[j] = c === ")" ? j : c === "(" ? p[p[j + 1] + 1] : p[bare];
+    br[j] = c === "}" ? j : br[bare];
+    dq[j] = c === '"' ? j : dq[quoted];
+    bq[j] = c === "}" ? j : bq[str || quoted];
+    bt[j] = c === "`" ? j : bt[j + 1];
+    ds[j] = c === "'" ? j : ds[j + 1];
+    if (c === "'") sq = j;
+  }
+  return p;
+}
 // Reads a command line as the shell splits it. Quotes are paired left to right (S-24). `$(...)`, backticks, `<(...)` and `>(...)`
 // stay inside one run-time word and their content is kept as a command list of its own (seg.subs). Redirects and heredoc bodies are
 // dropped. An unquoted `&`, `)` or `#` becomes a mark "end", an unquoted `(` a mark "open".
@@ -472,10 +503,24 @@ const atCommand = (words, i) => {
 // alt = a comment holds quote characters, so a shell without comments would pair them differently (read again with comments = false).
 // flat = src comes from flatText(): its quotes are gone, so a `<<` opens no heredoc (S-31) and a `${` is not searched for its `}` (S-32).
 // ext (with flat) = the same text read once more: `${...}` is one word and an `&` between two non-blank characters belongs to its word (S-33, S-34).
-// A `<<` inside `((` ... `))` (also `$((`) opens no heredoc (S-35); without a closing `))` the rest of the text counts as inside.
+// A `((` (also `$((`) is decided by the `)` that pairs with its second `(` (S-43). Next character not `)`: nested subshells, only the
+// first `(` is consumed and heredocs open. Next character `)`, or no pair: arithmetic, where a `<<` opens no heredoc (S-35; without a
+// closing `))` the rest of the text counts as inside), and arith is set: bash and zsh disagree there, so the caller reads the text once
+// more with docsOpen = true, which takes every `((` as nested subshells.
 // The range is found by the reader itself (S-38): a `((` in a quote, a comment or a heredoc body opens none.
-function shLex(src, comments, flat, ext) {
-  let s = src; let i = 0; let bad = false; let alt = false; let sub = false; const docs = [];
+function shLex(src, comments, flat, ext, docsOpen) {
+  let s = src; let i = 0; let bad = false; let alt = false; let sub = false; let arith = false; let zq = false; let ends = null; let endsZ = null; const docs = [];
+  // S-63: zsh does not honour quotes when it looks for the `))`, so a second pairing reads quote characters as plain text;
+  // when the two disagree (zq), the caller reads the text flat as well (heredocs closed).
+  const isArith = (p) => {                                                               // p = the second `(`; src, because comments are not skipped here
+    if (docsOpen) return false;
+    if (!ends) { ends = closers(src); endsZ = closers(src.replace(/["'`]/g, " ")); }
+    const e = ends[p + 1]; const yes = e >= src.length || src[e + 1] === ")";
+    const z = endsZ[p + 1]; const yesZ = z >= src.length || src[z + 1] === ")";
+    if (yes !== yesZ || (yes && e !== z)) zq = true;
+    if (yes) arith = true;
+    return yes;
+  };
   let seg = null;                                                                        // the segment being read (inner lists save and restore it)
   const blanks = () => { for (;;) { if (s[i] === " " || s[i] === "\t" || s[i] === "\r") i++; else if (s[i] === "\\" && s[i + 1] === "\n") i += 2; else return; } };
   const toEnd = () => { bad = true; i = s.length; };
@@ -487,14 +532,14 @@ function shLex(src, comments, flat, ext) {
     const from = i; let j = i + 1; while (j < s.length && s[j] !== "`") j += s[j] === "\\" ? 2 : 1;
     if (j >= s.length) return toEnd();
     const body = s.slice(i + 1, j).replace(dq ? /\\([`$\\"])/g : /\\([`$\\])/g, "$1");
-    const r = shLex(body, comments); bad = bad || r.bad; alt = alt || r.alt;
+    const r = shLex(body, comments, false, false, docsOpen); bad = bad || r.bad; alt = alt || r.alt; arith = arith || r.arith; zq = zq || r.zq;
     seg.subs.push({ segs: r.segs, src: body });
     i = j + 1; w.dyn = true; w.t += s.slice(from, i); if (!dq) { w.split = true; w.blank += s.slice(from, i); sub = true; }
   };
   const dollar = (w, dq) => {
     const from = i; const n = s[i + 1]; const rest = s.slice(i, i + 200);
     const take = () => { const raw = s.slice(from, i); w.dyn = true; w.t += raw; if (!dq) w.blank += raw; if (!dq || /@/.test(raw)) w.split = true; };
-    if (n === "(") { const ar = s[i + 2] === "("; i += 2; inner(ar); if (!dq) sub = true; return take(); }
+    if (n === "(") { const ar = s[i + 2] === "(" && isArith(i + 2); i += 2; inner(ar); if (!dq) sub = true; return take(); }
     if (n === "{" && flat && !ext) { i++; w.t += "$"; w.blank += "$"; w.dyn = true; w.split = true; return; }
     if (n === "{") {
       i += 2; const inn = { t: "", blank: "" }; let bd = 0;
@@ -570,8 +615,8 @@ function shLex(src, comments, flat, ext) {
           const d = docs.shift(); const body = i; let closed = false;
           while (i < s.length) {
             let e = s.indexOf("\n", i); if (e < 0) e = s.length;
-            const ln = s.slice(i, e).replace(/\r$/, ""); i = e + 1;
-            if ((d.dash ? ln.replace(/^\t+/, "") : ln) === d.tag) { i = e; closed = true; break; }
+            const at = i; const ln = s.slice(i, e).replace(/\r$/, ""); i = e + 1;
+            if ((d.dash ? ln.replace(/^\t+/, "") : ln) === d.tag) { i = e; closed = true; (d.seg.bodies || (d.seg.bodies = [])).push(s.slice(body, at)); break; }
           }
           if (!closed) i = body;                                                         // no end line (a shift `1<<4`): the text is commands (S-30)
         }
@@ -579,7 +624,7 @@ function shLex(src, comments, flat, ext) {
       else if (c === "|") { i += n === "|" ? 2 : 1; flush(); }
       else if (c === "&" && n === "&") { i += 2; flush(); }
       else if (c === "&" && n !== ">") mark("end");
-      else if (c === "(") { if (arBase === null && n === "(" && i >= cEnd) arBase = depth; depth++; mark("open"); }
+      else if (c === "(") { if (arBase === null && n === "(" && i >= cEnd && isArith(i + 1)) arBase = depth; depth++; mark("open"); }
       else if (c === ")") {
         if (nested && depth === 0 && cases === 0) { i++; break; }
         if (depth > 0) depth--; if (arBase !== null && arBase >= 0 && depth <= arBase) arBase = null; mark("end");
@@ -592,11 +637,12 @@ function shLex(src, comments, flat, ext) {
         if (c === "<" && n === "<" && s[i + 2] !== "<") {
           const shift = arBase !== null;                                                   // S-35
           i += 2; const dash = s[i] === "-"; if (dash) i++;
-          blanks(); const w = word(); if (w && !flat && !shift) docs.push({ tag: w.t, dash });
+          blanks(); const w = word(); if (w && !flat && !shift) docs.push({ tag: w.t, dash, seg });   // the body is recorded on its segment (spec 0034 §7.3)
         } else {
           const op = LEX_REDIR.exec(s.slice(i, i + 3))[0]; i += op.length;
           if (op.endsWith("!")) seg.bad = true;                                          // zsh: part of the redirect; bash: a file named "!"
-          blanks(); word();                                                              // the target, if there is one
+          blanks(); const tw = word();                                                   // the target, if there is one; a `<<<` word is recorded
+          if (op === "<<<" && tw) (seg.here || (seg.here = [])).push(tw.t);
         }
       } else {
         const w = word(); if (!w) continue;
@@ -608,7 +654,7 @@ function shLex(src, comments, flat, ext) {
     return segs;
   };
   const segs = list(false);
-  return { segs, bad, alt, sub };
+  return { segs, bad, alt, sub, arith, zq };
 }
 // The quote-less view, for words hidden in the quotes of `bash -c`, `eval` and `xargs`.
 const flatText = (s) => joinLines(s).replace(/\\+(["'`$()])?/g, (m, c) => c || m).replace(/[<>]\(/g, " ").replace(/["'`()]/g, " ").replace(/\$\s/g, " ");
@@ -793,10 +839,10 @@ function bashBranch(ev) {
     const key = JSON.stringify([pre, copts, args, dir || cwd]);
     if (asked.has(key)) return asked.get(key);
     if (!deadline) deadline = Date.now() + 10000;
-    const left = deadline - Date.now(); let r = { rc: -1, out: "" };
+    const left = deadline - Date.now(); let r = { rc: -1, out: "", late: true };
     if (left > 0) {
       try { r = { rc: 0, out: execFileSync("git", [...pre, ...copts, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir || cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(5000, left), killSignal: "SIGKILL" }).trim() }; }
-      catch (e) { r = { rc: typeof e.status === "number" ? e.status : -1, out: "" }; }
+      catch (e) { r = { rc: typeof e.status === "number" ? e.status : -1, out: "", late: !!(e.killed || e.signal || e.code === "ETIMEDOUT") }; }
     }
     asked.set(key, r); return r;
   };
@@ -804,6 +850,7 @@ function bashBranch(ev) {
 
   // spec 0011: effective branch within one call (REQ-4, §7.2), destination lookups (REQ-5, §7.3)
   let st = { b: null, touched: false };
+  let foreign = 0;                                                                    // > 0: inside `git submodule foreach`, a push goes to another repository (REQ-12)
   const SAME = {};
   const LIT_BRANCH = /^[\w.\/+-]+$/;
   const PUSH_DEST_KEY = /^(push\.|remote\.pushdefault$|remote\..+\.push$|branch\.)/i;
@@ -876,6 +923,7 @@ function bashBranch(ev) {
       const pbr = dirUnknown || (look.length && st.touched) ? null : look.length || !st.touched ? branchOf(look) : st.b;   // REQ-4: branch after an earlier switch
       const repo = p.opts.filter((o) => o.n === "--repo" && o.v).pop();
       const remote = p.ops[0] || (repo && repo.v) || null;                           // git: the operand wins over --repo
+      if (foreign) pe(ADDRESS);                                                      // each submodule's own origin (spec 0034 §7.3)
       // spec 0016 AC-30: the desk branch is the CEO's to publish; ask in default, refused in auto
       if (refs.some((x) => deskRefspec(x.t, x.dyn)) || ((bare || byHead) && pbr === "agency/desk")) { hit = true; pathless("masa dalı agency/desk push'u (dış mesaj)."); }
       if (force || emptySource) pe("force/silme push'u geri alınamaz.");
@@ -964,7 +1012,7 @@ function bashBranch(ev) {
     }
     if (sub === "merge" && (br === null || isProtected(br))) envelope("main dalına birleştirme.");
     if (sub === "commit" && br !== null && isProtected(br)) envelope("doğrudan main dalına commit.");
-    if (sub === "commit" && dirUnknown) envelope("commit: hedef dizin okunamadı, dal doğrulanamadı.");
+    if (sub === "commit" && (dirUnknown || (br === null && qgit(look, [], ["symbolic-ref", "--short", "HEAD"]).late))) envelope("commit: hedef dizin okunamadı, dal doğrulanamadı.");
     if (sub === "reset" && T.includes("--hard")) envelope("git reset --hard geri alınamaz.");
     if (sub === "clean" && T.some((x) => /^-[a-z]*f/.test(x))) envelope("git clean -f geri alınamaz.");
     if (sub === "rebase") envelope("geçmişi yeniden yazmak.");
@@ -992,35 +1040,71 @@ function bashBranch(ev) {
     // `-R`/`--repo` and its value stand wherever they like: the rules below read the words without them (REQ-15)
     // A short cluster is read letter by letter: `R` is the option (value: the rest of the word, without a leading `=`, else the next word);
     // a letter that takes a value (t b F A) ends the cluster, its rest is that value (S-40).
-    const words = []; let repo = null;
+    const words = []; const prw = []; let repo = null;      // prw: the words as the PR argument sees them (a missing -R value stays in)
     for (let j = 0; j < all.length; j++) {
       const t = all[j].t; let k = -1;
+      const drop = () => { const v = all[j + 1]; if (v && litWord(v) && v.t.startsWith("-")) prw.push(v); };
       if (/^-[A-Za-z]/.test(t)) { for (let x = 1; x < t.length && /[A-Za-z]/.test(t[x]); x++) { if (t[x] === "R") { k = x; break; } if ("tbFA".includes(t[x])) break; } }
-      if (t === "--repo") { repo = { w: all[j + 1] || null }; j++; }
+      if (t === "--repo") { repo = { w: all[j + 1] || null }; drop(); j++; }
       else if (t.startsWith("--repo=")) repo = { w: Object.assign({}, all[j], { t: t.slice(7) }) };
-      else if (k > 0 && k === t.length - 1) { repo = { w: all[j + 1] || null }; j++; }
+      else if (k > 0 && k === t.length - 1) { repo = { w: all[j + 1] || null }; drop(); j++; }
       else if (k > 0) repo = { w: Object.assign({}, all[j], { t: t.slice(k + 1).replace(/^=/, "") }) };
-      else words.push(all[j]);
+      else { words.push(all[j]); prw.push(all[j]); }
     }
     const apiAt = all.length && all[0].t.startsWith("-") ? all.findIndex((x) => x.t === "api") : all.length && all[0].t === "api" ? 0 : -1;
     const api = apiAt >= 0 ? apiWrites(all.filter((_, j) => j !== apiAt), inText) : 0;
     if (api) envelope("GitHub API yazma/silme çağrısı." + (api === 2 ? " Okuma ise -X GET ekleyin." : ""));
-    const a = words.map((x) => x.t);
+    // Subcommand (spec 0034 §7.2, REQ-6): a word that starts with `-` is skipped; a word right after an option without `=` is tried and,
+    // unless it is a guarded subcommand, skipped; the first word that follows no such option is the subcommand. `a` is then group + subcommand + rest.
+    const ghSub = (w, names) => {
+      let opt = false;
+      for (let j = 1; j < w.length; j++) {
+        if (w[j].startsWith("-")) { opt = !w[j].includes("="); continue; }
+        if (names.includes(w[j])) return j;
+        if (!opt) return -1;
+        opt = false;
+      }
+      return -1;
+    };
+    const GH_GUARDED = new Map([["pr", ["merge"]], ["repo", ["delete", "archive", "rename", "edit", "transfer", "create", "fork"]], ["issue", ["delete"]], ["workflow", ["run"]]]);
+    const a0 = words.map((x) => x.t); const si = GH_GUARDED.has(a0[0]) ? ghSub(a0, GH_GUARDED.get(a0[0])) : -1;
+    const a = si > 1 ? [a0[0]].concat(a0.slice(si)) : a0;
     if (a[0] === "pr" && a[1] === "merge") {
-      const target = a.slice(2).find((x) => !x.startsWith("-"));
+      // PR argument (spec 0034 §7.2): the first operand after `merge`, never the value of an option that takes one (S-47, S-59)
+      let target; const pa = prw.map((x) => x.t); const pg = pa.indexOf("pr"); const ps = ghSub(pa.slice(pg), ["merge"]); const rest = pa.slice(pg + (ps > 0 ? ps : 1) + 1);
+      for (let j = 0; j < rest.length; j++) {
+        const x = rest[j];
+        if (x.startsWith("--")) { if (/^--(subject|body|body-file|author-email|match-head-commit)$/.test(x)) j++; continue; }
+        if (x.startsWith("-")) {
+          let v = -1; for (let y = 1; y < x.length && /[A-Za-z]/.test(x[y]); y++) if ("tbFA".includes(x[y])) { v = y; break; }
+          if (v === x.length - 1 && v > 0) j++;
+          continue;
+        }
+        target = x; break;
+      }
+      // GH_REPO= is read as -R <value> (an option wins); GH_HOST= asks and is looked up only as `github.com`; a bare earlier assignment only asks (REQ-9)
+      const env = ghEnv || { repo: null, host: null, bare: false };
+      if (!repo && env.repo) repo = { w: Object.assign({}, env.repo, { t: env.repo.t.slice(env.repo.t.indexOf("=") + 1) }) };
+      const hostOdd = !!env.host && !(litWord(env.host) && env.host.t.slice(env.host.t.indexOf("=") + 1) === "github.com");
       const empty = repo && repo.w && litWord(repo.w) && repo.w.t === "";                    // an empty value: the lookup runs without the option (S-39)
-      const rv = repo && repo.w && litWord(repo.w) && !empty ? repo.w.t : null;                  // a missing or run-time value: no lookup, ask
-      if (repo) envelope("-R ile adı verilen depoda PR birleştirme.");
-      if (repo && rv === null && !empty) return;
-      const key = target + "\0" + (rv || "");
+      const missing = repo && (!repo.w || (litWord(repo.w) && repo.w.t.startsWith("-")));    // no value, or the next option: the lookup runs without it (REQ-3)
+      const rv = repo && repo.w && litWord(repo.w) && !empty && !missing ? repo.w.t : null;      // a run-time value: no lookup, ask
+      const urlArg = target !== undefined && target.includes("://");                          // a PR URL names its repository (REQ-4)
+      // S-65: inside `git submodule foreach` the merge runs in each submodule's own repository: ask, no lookup
+      if (repo || urlArg || env.host || env.bare || foreign) envelope("-R ile adı verilen depoda PR birleştirme.");
+      if (foreign || (repo && rv === null && !empty && !missing)) return;
+      const key = target + "\0" + (rv || "") + (hostOdd ? "\0h" : "");
       if (merges.has(key)) return; merges.set(key, true);
+      // Only a repository or a PR URL of a known form is looked up (REQ-4); the COMPANY_PR_* overrides are read before the form.
+      const odd = hostOdd || (rv !== null && !/^(github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rv))
+        || (target !== undefined && target.includes("://") && !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+\/?$/.test(target));
       // Branch protection is unavailable on this plan, so the guard is the merge gate: no merge unless CI is green.
-      const checks = prChecks(target, cwd, rv);
+      const checks = odd && process.env.COMPANY_PR_CI === undefined ? null : prChecks(target, cwd, rv);
       // A repo with CI workflows but no reported checks yet (PR just opened) is NOT green: wait for the first run.
       if (checks && checks.length === 0 && fs.existsSync(path.join(cwd, ".github", "workflows"))) refuse("CI henüz sonuç bildirmedi (kontrol listesi boş): ilk koşu bitmeden birleştirilmez.");
       if (checks && checks.length && checks.some((c) => !GOOD_CHECK.has(c.toUpperCase()))) refuse("CI yeşil değil (" + [...new Set(checks)].map(quote).join(", ") + "): kırmızı veya sürmekte olan PR birleştirilmez.");
-      const base = prBase(target, cwd, rv);
-      if (base === null) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
+      const base = odd && !process.env.COMPANY_PR_BASE ? null : prBase(target, cwd, rv);
+      if (base === null || ghLate) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
       else if (isProtected(base)) envelope("main'e giden PR birleştirme.");
     }
     if (a[0] === "release") envelope("sürüm yayını.");
@@ -1032,8 +1116,27 @@ function bashBranch(ev) {
 
   // The git and gh rules are tried at every word whose basename is `git` or `gh` (REQ-37); an option or an assignment is never one, a
   // quoted word only where a command name stands. An end mark (`&`, `)`, `#`) ends the command: judged with and without the words after it.
+  // Environment (spec 0034 §7.2, REQ-9): `GH_REPO=` and `GH_HOST=` words before `gh` in the same segment (`env` too) or exported in an earlier segment;
+  // of two the last wins. An earlier assignment without `export` is bare: the PR merge only asks. ghEnv is set before each `gh` rule run.
+  let ghAsg = []; let ghEnv = null;
+  const asgOf = (ws, exp) => ws.filter((x) => !x.mark && /^GH_(REPO|HOST)=/.test(x.t)).map((x) => ({ n: x.t.slice(0, x.t.indexOf("=")), w: x, exp }));
+  const ghEnvOf = (pre) => {
+    const all = ghAsg.filter((x) => x.exp).concat(asgOf(pre, true));
+    const rep = all.filter((x) => x.n === "GH_REPO").pop(); const host = all.filter((x) => x.n === "GH_HOST").pop();
+    return { repo: rep ? rep.w : null, host: host ? host.w : null, bare: ghAsg.some((x) => !x.exp) };
+  };
+  // spec 0034 §7.3: `git [global options] submodule [options] foreach` at word i: the index of `foreach`, else -1
+  const foreachAt = (ws, i) => {
+    const n = (k) => (ws[k] && !ws[k].mark ? ws[k].t : null); let j = i + 1;
+    while (n(j) !== null && n(j).startsWith("-")) { if (GIT_VALUE_OPTS.has(n(j))) j++; j++; }
+    if (n(j) !== "submodule") return -1;
+    j++; while (n(j) !== null && n(j).startsWith("-")) j++;
+    return n(j) === "foreach" ? j : -1;
+  };
+  const gitWord = (ws, i) => { const w = ws[i]; return !w.mark && path.basename(w.t) === "git" && !isAssign(w) && (!w.q || atCommand(ws, i)); };
   const judgeWords = (sg, inText) => {
     const ws = sg.words;
+    const fe = ws.map((x, k) => (gitWord(ws, k) ? foreachAt(ws, k) : -1)).filter((f) => f >= 0);
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; const b = w.mark ? "" : path.basename(w.t);
       if ((b !== "git" && b !== "gh") || w.t.startsWith("-") || isAssign(w) || (w.q && path.basename(w.blank) !== b && !atCommand(ws, i))) continue;
@@ -1041,32 +1144,111 @@ function bashBranch(ev) {
       const own = end < 0 ? after : after.slice(0, end);
       const run = (list) => {
         const a = list.filter((x) => !x.mark);
-        if (b === "gh") ghRules(a, inText); else gitRules(pre, a, { bad: sg.bad || own.some((x) => x.mark === "open") });
+        if (b === "gh") { ghEnv = ghEnvOf(pre); ghRules(a, inText); } else gitRules(pre, a, { bad: sg.bad || own.some((x) => x.mark === "open") });
       };
+      // a word of an unquoted `foreach` command: its push goes to another repository, its branch switch ends with it
+      const inFe = fe.some((f) => f < i && !ws.slice(f, i).some((x) => x.mark === "end"));
+      const keep = Object.assign({}, st); if (inFe) foreign++;
       if (end >= 0) { const before = Object.assign({}, st); run(after); st = before; }
       run(own);
+      if (inFe) { foreign--; st = keep; }
     }
   };
+  // spec 0034 §7.3: the script texts of a segment, as the shell gets them: after `-c` (options before it), `eval`, `foreach`,
+  // or a heredoc body or `<<<` word given to a shell with no operand.
+  const SHELL_WORDS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+  const scriptsOf = (sg) => {
+    const ws = sg.words; const out = [];
+    const upto = (k) => { let e = ws.findIndex((x, j) => j >= k && x.mark === "end"); if (e < 0) e = ws.length; return ws.slice(k, e).filter((x) => !x.mark); };
+    const feText = (f) => { const r = upto(f + 1); let k = 0; while (k < r.length && r[k].t.startsWith("-")) k++; if (k < r.length) out.push({ text: r.slice(k).map((x) => x.t).join(" "), foreign: true }); };
+    // S-62: only the first `eval` or `foreach` of a command is read (the later ones are inside its text), and a chain of them
+    // (`eval eval ...`, `git submodule foreach git submodule foreach ...`) once more from its last link.
+    let taken = false;
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i]; if (w.mark === "end") taken = false;
+      if (w.mark || isAssign(w) || w.t.startsWith("-")) continue;
+      const b = path.basename(w.t);
+      if (b === "eval" && !w.q) {
+        if (taken) continue; taken = true;
+        const r = upto(i + 1); if (r.length) out.push({ text: r.map((x) => x.t).join(" "), foreign: false });
+        let j = i; while (ws[j + 1] && !ws[j + 1].mark && !ws[j + 1].q && path.basename(ws[j + 1].t) === "eval") j++;
+        if (j > i) { const r2 = upto(j + 1); if (r2.length) out.push({ text: r2.map((x) => x.t).join(" "), foreign: false }); }
+        continue;
+      }
+      if (b === "git" && gitWord(ws, i)) {
+        const f = foreachAt(ws, i); if (f < 0 || taken) continue;
+        taken = true; feText(f);
+        let last = f;
+        for (;;) {
+          let m = last + 1; while (ws[m] && !ws[m].mark && ws[m].t.startsWith("-")) m++;
+          const f2 = ws[m] && path.basename(ws[m].t) === "git" && gitWord(ws, m) ? foreachAt(ws, m) : -1;
+          if (f2 < 0) break; last = f2;
+        }
+        if (last !== f) feText(last);
+        continue;
+      }
+      if (!SHELL_WORDS.has(b) || (w.q && !atCommand(ws, i))) continue;
+      const r = upto(i + 1); let c = false; let k = 0;
+      for (; k < r.length; k++) {
+        const t = r[k].t;
+        if (!litWord(r[k])) break;
+        if (t === "--rcfile" || t === "--init-file") { k++; continue; }
+        if (t === "--") { k++; break; }
+        if (t.startsWith("--")) continue;
+        if (/^[-+][A-Za-z]+$/.test(t)) { if (t[0] === "-" && t.includes("c")) c = true; if (/[oO]$/.test(t)) k++; continue; }
+        break;
+      }
+      if (c) { if (k < r.length) out.push({ text: r[k].t, foreign: false }); continue; }
+      if ((r[k] && r[k].t !== "-" && r[k].t !== "/dev/stdin") || !atCommand(ws, i)) continue;   // an operand: the body is data
+      for (const x of (sg.bodies || []).concat(sg.here || [])) out.push({ text: x, foreign: false });
+    }
+    return out;
+  };
+  const scripts = new Set(); let flatRead = 0; let level = 0;
+  // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments are applied again);
+  // at most SCRIPT_CAP script reads per call, past that the call asks.
+  const readDone = new Map(); let reads = 0; const SCRIPT_CAP = 32;
   // The content of a substitution is judged at that point of the call, before the command it belongs to; a branch switch in it carries on.
   const judgeList = (segs, inText) => {
     for (const sg of segs) {
       for (const sb of sg.subs) {
         judgeList(sb.segs, true);
         if (runsText(sb.segs)) {
+          flatRead++;
           judgeList(shLex(flatText(sb.src), true, true).segs, true);
           if (/[&{]/.test(sb.src)) judgeList(shLex(flatText(sb.src), true, true, true).segs, true);
+          flatRead--;
+        }
+      }
+      // spec 0034 §7.3: each script text is judged where it stands, with its quotes, at most 3 levels deep; its branch switch ends with it
+      if (!flatRead && level < 3) {
+        for (const sc of scriptsOf(sg)) {
+          scripts.add(sc.text);
+          const key = JSON.stringify([level, foreign > 0 || sc.foreign, st, ghAsg, sc.text]);
+          if (readDone.has(key)) { ghAsg = ghAsg.concat(readDone.get(key)); continue; }
+          if (reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
+          reads++;
+          const keep = Object.assign({}, st); const g0 = ghAsg.length; level++; if (sc.foreign) foreign++;
+          judgeList(shLex(sc.text, true).segs, true);
+          level--; if (sc.foreign) foreign--; st = keep;
+          readDone.set(key, ghAsg.slice(g0));
         }
       }
       judgeWords(sg, inText);
+      const first = sg.words.find((x) => !x.mark); ghAsg = ghAsg.concat(asgOf(sg.words, !!first && path.basename(first.t) === "export"));
     }
   };
-  const judgeText = (lx, inText) => { st = { b: null, touched: false }; judgeList(lx.segs, inText); };
+  const judgeText = (lx, inText) => { st = { b: null, touched: false }; ghAsg = []; judgeList(lx.segs, inText); };
   judgeText(lexed, false);
+  const opened = lexed.arith ? shLex(full, true, false, false, true) : null;              // S-43: arithmetic is read once more with heredocs open
+  if (opened) judgeText(opened, false);
   if (lexed.alt) judgeText(shLex(full, false), false);
   if (full.includes("<<")) for (const x of joinedTexts) judgeText(shLex(x, true), false);                     // spec §7.4: a heredoc is read twice more
-  if (opaque || lexed.bad) {
+  if (opaque || lexed.bad || lexed.zq || (opened && runsText(opened.segs))) {
+    flatRead++;
     judgeText(shLex(flatText(full), true, true), true);
     if (/[&{]/.test(full)) judgeText(shLex(flatText(full), true, true, true), true);                          // S-33, S-34: read again, only adds asks
+    flatRead--;
   }
 
   // --- spec 0016 T-10 (AC-29 guard part, AC-30): desk port, desk hook files, project config ---------------------------
@@ -1166,10 +1348,12 @@ function bashBranch(ev) {
     if (projHit(segs, full, 0)) refuse("proje yapılandırması .agency/project.yml bir Bash komutuyla silinemez, taşınamaz, kırpılamaz veya yönlendirmeyle yazılamaz.");
   }
 
-  for (const view of views) {
-    const v = map.clean(view);
+  // spec 0034 §7.3: each script text is one more view, prepared like the whole command
+  const scriptViews = [...scripts].map((x) => { const m = stripMap(x, HEREDOC_LINE, true); return [m.s, m]; });
+  for (const [view, vm] of views.map((x) => [x, map]).concat(scriptViews)) {
+    const v = vm.clean(view);
     for (const segm of segments(view)) {
-      const seg = map.clean(segm);
+      const seg = vm.clean(segm);
       const w = seg.split(/\s+/).filter(Boolean);                   // the words as strip() shows them
       const t = w.filter((x) => !/^\w+=/.test(x));                  // = tokens(seg)
       const bin = baseCmd(t); const rest = t.slice(t.findIndex((x) => path.basename(x) === bin) + 1);
