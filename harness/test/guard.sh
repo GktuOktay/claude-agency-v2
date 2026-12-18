@@ -1957,5 +1957,72 @@ for md in default auto; do
   t "0034 AC-14 symbolic-ref exits 128 ($md): no opinion"   allow "$(cat "$TP/bg-o4128-$md/res")"
 done
 
+# --- spec 0034 items 7 and 8 (AC-6, AC-7): the script text of a shell, `eval` and `git submodule foreach` is read exactly ---
+i4 "0034 exact script text" - "$R0" <<'EOF'
+A@@bash -c 'git -C "a b" push origin main'
+A@@bash -c 'git -C "$(git rev-parse --show-toplevel)" push origin main'
+A@@bash -c 'cd a&git -C "/x/R&D" push origin main'
+A@@bash -c 'git -C "/x/R;D" push --force origin feat/x'
+A@@bash -c 'gh -R "$(gh repo view --json nameWithOwner -q .nameWithOwner)" release create v1'
+A@@bash -c 'gh -R "$(gh repo view --json nameWithOwner -q .nameWithOwner)" pr merge 5'
+A@@bash -c 'git -C "/x/my log" push origin main'
+A@@bash -c 'git -C "/x/my log" push --force origin feat/x'
+A@@bash -c 'git -C "/x/my status" push origin main'
+A@@bash -c 'git -C "/x/my app" reset --hard'
+A@@eval "git -C '/x/my app' push origin main"
+EOF
+i4 "0034 exact script text, no opinion" - "$R0" <<'EOF'
+N@@bash -c 'git -C "a b" status'
+N@@bash -c 'git -C "a b" log --oneline'
+N@@bash -c 'git log --grep "x push y"'
+N@@bash -c 'git -C "a b" commit -m "then push origin main"'
+N@@bash -c 'git lfs push origin main'
+N@@git -C $(dirname "$f") log --grep "add tag"
+EOF
+i4 "0034 shell forms" - "$R0" <<'EOF'
+A@@bash -o pipefail -c 'git push origin main'
+A@@bash -eu -o pipefail -c 'git push origin main'
+A@@bash -euo pipefail -c 'git push origin main'
+A@@bash -o pipefail -o errexit -c 'git push origin main'
+A@@bash --norc -c 'git push origin main'
+A@@bash -O extglob -c 'git push origin main'
+A@@bash +e -c 'git push origin main'
+A@@bash "-c" 'git push origin main'
+A@@bash -ce 'git push origin main'
+A@@zsh -o pipefail -c 'git push origin main'
+A@@dash -c 'git push origin main'
+A@@bash <<'E'@N@git push origin main@N@E
+A@@bash -s <<'E'@N@git push origin main@N@E
+A@@bash -euo pipefail <<'E'@N@git push origin main@N@E
+A@@bash - <<'E'@N@git push origin main@N@E
+A@@bash /dev/stdin <<'E'@N@git push origin main@N@E
+A@@sh <<'E'@N@git push origin main@N@E
+A@@<<'E' bash@N@git push origin main@N@E
+A@@bash <<<"git push origin main"
+A@@git submodule foreach 'git push origin main'
+A@@git submodule --quiet foreach 'git push origin main'
+A@@git -C a submodule foreach 'git push origin main'
+A@@git submodule foreach --recursive "gh release create v1"
+A@@bash -o pipefail -c "cd x; rm -rf build"
+A@@bash -c "rm -rf build"
+A@@bash -c "npm publish"
+EOF
+i4 "0034 shell forms, no opinion" - "$R0" <<'EOF'
+N@@bash -o pipefail -c "git push origin feat/x"
+N@@bash <<'E'@N@echo hi@N@E
+N@@bash script.sh <<'E'@N@git push origin main@N@E
+N@@bash script.sh -ce 'git push origin main'
+N@@bash -c 'echo "rm -rf x"'
+N@@git submodule status
+N@@git submodule foreach 'git status'
+EOF
+i4 "0034 branch switch in a script text, on main" - "$TP/r0-main" <<'EOF'
+A@@git submodule foreach 'git checkout dev' && git push
+A@@git submodule foreach git checkout dev && git push
+A@@bash -c 'cd ../o && git checkout dev' && git push
+EOF
+x4 "0034 push in git submodule foreach, quoted" - "$R0" "git submodule foreach 'git push origin feat/x'" "$X_EXT"
+x4 "0034 push in git submodule foreach, unquoted" - "$R0" "git submodule foreach git push origin feat/x" "$X_EXT"
+
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
