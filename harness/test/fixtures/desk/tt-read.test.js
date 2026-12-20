@@ -169,8 +169,8 @@ server.listen(0, '127.0.0.1', async () => {
   }
   {
     const n = mark();
-    const r = await ttA(['ack_answers', '--upTo', '5']);
-    const a = since(n, 'ack_answers');
+    const r = await ttA(['get_context', '--upTo', '5']);
+    const a = since(n, 'get_context');
     t('AC-16 other read op sends main\'s object {upTo, project, limit} (S-07)', a.length === 1 && eq(a[0].args, { upTo: '5', project: 'DEM', limit: 20 }) && since(n, 'get_project').length === 0, JSON.stringify(a));
     script.get_context = [{ rpc: (id) => rpcOk(id, undefined, 'plain line one\nline two') }];
     const n2 = mark();
@@ -299,9 +299,8 @@ server.listen(0, '127.0.0.1', async () => {
     const n = mark();
     const r1 = await ttA(['update_issue', 'DEM-7', '--title', 'X']);
     const r2 = await ttA(['move_issue', 'DEM-7', 'done']);
-    const s = since(n);
-    const k1 = s[0] && s[0].args; const k2 = s[1] && s[1].args;
-    t('AC-16 S-02: update_issue / move_issue requests deep-equal main\'s toArguments + idempotencyKey; no get_project', s.length === 2 && eq(Object.keys(k1).sort(), ['idempotencyKey', 'positional', 'project', 'title']) && eq(k1.positional, ['DEM-7']) && k1.title === 'X' && k1.project === 'DEM' && eq(k2.positional, ['DEM-7', 'done']) && k2.project === 'DEM' && eq(Object.keys(k2).sort(), ['idempotencyKey', 'positional', 'project']), JSON.stringify(s) + r1.out + r2.out);
+    const r3 = await ttA(['ack_answers', '--upTo', '5']);
+    t('AC-16 S-02 / CB-6: update_issue, move_issue and ack_answers refused ERR not_supported, no request, no get_project', since(n).length === 0 && r1.out === 'ERR not_supported update_issue' && r2.out === 'ERR not_supported move_issue' && r3.out === 'ERR not_supported ack_answers', r1.out + '|' + r2.out + '|' + r3.out + JSON.stringify(since(n)));
   }
   {
     // FP-1: S-R5-01 escape ranges (tags, zero-width, word joiner range)
