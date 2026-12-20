@@ -3,7 +3,7 @@
 - Status: Draft
 - Tier: quick · Lane 1
 - Source: the CEO's request in chat, 2026-12-20 (DESK lines of 2026-12-19 never reached TabTab); `docs/kanit/0035-diagnosis.md` (sections 1 to 6 are the evidence; section 4 is the field list this spec builds on)
-- Unlocks: `harness/bin/desk/tabtab.js`, `harness/bin/tt.js`, `harness/test/fake-tabtab.js`, `harness/test/fixtures/desk/tabtab.test.js`, `harness/test/fixtures/desk/tabtab-schemas.json` (new), `.claude/rules/desk.md`
+- Unlocks: `harness/bin/desk/tabtab.js`, `harness/bin/tt.js`, `harness/test/fake-tabtab.js`, `harness/test/fixtures/desk/tabtab.test.js`, `harness/test/fixtures/desk/tabtab-schemas.json`, `.claude/rules/desk.md`
 
 ## Summary
 - **Problem:** on backend `tabtab` every DESK write except `create_issue` is sent with the keys `positional` and `project`. TabTab inputs are strict (`additionalProperties: false`), so the server refuses the line. The hook stores the refusal in a local folder and prints nothing, and `tt digest` cannot be run on `tabtab` (`summary()` throws `not_supported`). The CEO sees no question and no error.
