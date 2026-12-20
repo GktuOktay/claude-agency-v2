@@ -37,7 +37,7 @@ UI gallery: state → path
 - [ ] Tests of risky criteria were tried by breaking them.
 - [ ] Images of UI states were captured.
 - [ ] For a bug, a failing test was written first.
-- [ ] Outputs were shown in the chat; no output file was put in the repo.
+- [ ] The report carries the REQ-11 items: exit code, summary lines with counts, SHA, command, log path, text of every FAIL and SKIP; a non-zero exit, no summary line or fewer tests than the previous run is FAIL; the full output is on disk outside the repo, and each independent gate reruns the command.
 - [ ] A quick green was not counted as evidence; the full profile was used.
 - [ ] I read `docs/kanit/<NNNN>-folds.md` (if present) as binding, tested each fold, and reported as a finding any fold that removes or loosens a criterion, changes the lane, grows `Unlocks:` or the work-packet files, lacks its gate report path and finding id, or was written by the engineer.
 

@@ -29,7 +29,7 @@
 
 ## Work packets
 <!-- List docs/kanit/<NNNN>-*.md in the Files of the row that writes evidence or folds. -->
-<!-- Briefs are cut from a row, never "read the spec". -->
+<!-- Briefs are cut from a row, never "read the spec". The Task cell starts with the task code (F<phase>-T<no>). -->
 | Task | Read (sections / AC ids) | Files touched | Unit |
 |---|---|---|---|
 | <task> | <section / AC ids> | <paths> | <unit> |
