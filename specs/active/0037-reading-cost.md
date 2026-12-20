@@ -5,7 +5,7 @@
 - Tier: full, Lane 3 (`harness/bin/lint.js`, `harness/agency/core.yml` and `harness/test/**` change)
 - Previous spec: supersedes the unsigned draft 0027; lands after 0036; draft 0028 (`chore`) stays a draft, not superseded
 - Self-critique: round 1 folded (`docs/kanit/0037-gates-r1.md`: D-1, G-1 to G-21); no HIGH+, no round 2
-- Unlocks: `harness/bin/brief.js`, `harness/bin/lint.js`, `harness/bin/site-data.js`, `harness/agency/core.yml`, `harness/test/brief.test.js`, `harness/test/tools.sh`, `harness/test/lint-rules.sh`, `harness/test/fixtures/agency/helper.js`, `harness/test/fixtures/desk/detector.test.js`, `.claude/agents/reader.md`, `.claude/skills/reading-extraction/SKILL.md`, `.claude/skills/qa-verification/SKILL.md`, `.claude/skills/internal-audit/SKILL.md`, `.claude/skills/quality-compliance/SKILL.md`, `.claude/rules/routing.md`, `evals/reading-extraction.md`, `templates/spec-tam.md`, `profiles/solo-web.yml`, `profiles/solo-web.md`, `profiles/audit-heavy.yml`, `profiles/audit-heavy.md`, `profiles/mobile-studio.yml`, `profiles/mobile-studio.md`, `site/index.html`
+- Unlocks: `harness/bin/brief.js`, `harness/bin/lint.js`, `harness/bin/site-data.js`, `harness/README.md`, `harness/agency/core.yml`, `harness/test/brief.test.js`, `harness/test/tools.sh`, `harness/test/lint-rules.sh`, `harness/test/fixtures/agency/helper.js`, `harness/test/fixtures/desk/detector.test.js`, `.claude/agents/reader.md`, `.claude/skills/reading-extraction/SKILL.md`, `.claude/skills/qa-verification/SKILL.md`, `.claude/skills/internal-audit/SKILL.md`, `.claude/skills/quality-compliance/SKILL.md`, `.claude/rules/routing.md`, `evals/reading-extraction.md`, `templates/spec-tam.md`, `profiles/solo-web.yml`, `profiles/solo-web.md`, `profiles/audit-heavy.yml`, `profiles/audit-heavy.md`, `profiles/mobile-studio.yml`, `profiles/mobile-studio.md`, `site/index.html`
 
 ## Summary
 - Problem: text a session reads is re-sent on every later turn; cache read is the largest token column (`docs/kanit/0037-baseline.md`). The main session opens specs to paste excerpts.
@@ -84,7 +84,7 @@ Merge order: 0036 first; this branch starts from it and keeps its rules by name.
 
 ## 7. Data and API contract
 ### 7.1 `brief.js`
-`node harness/bin/brief.js <NNNN> --manifest` | `<NNNN> <packet> [--sha <12 hex>]` | `--check <file>`; each takes `--any`. `<NNNN>` is four digits. The spec is read from `specs/active` only, else `BRIEF FAIL not_active`; `--any` also allows `done` and `draft` (measurement, tests) and prints `WARNING: not an active spec` as line 2. `--sha` exits 2 with `stale` when the spec's hash starts differently. Output to stdout only. Exit 0 ok, 1 check failed, 2 refused with `BRIEF FAIL <code>` on stderr. A packet id is followed by a space, `:` or the cell end and matches exactly one row of `## Work packets`, else `bad_packet`. Every spec and folds file: realpath inside `specs/` or `docs/kanit/`, regular, at most 1 MB, else `not_regular` or `too_large`.
+`node harness/bin/brief.js <NNNN> --manifest` | `<NNNN> <packet> [--sha <12 hex>]` | `--check <file>`; each takes `--any`. `<NNNN>` is four digits. The spec is read from `specs/active` only, else `BRIEF FAIL not_active`; `--any` also allows `done` and `draft` (measurement, tests) and prints `WARNING: not an active spec` as line 2. `--sha` exits 2 with `stale` when the spec's hash starts differently. Output to stdout only. Exit 0 ok, 1 check failed, 2 refused with `BRIEF FAIL <code>` on stderr. A packet id is followed by a space, `:` or the cell end and matches exactly one row of `## Work packets`, else `bad_packet`. Every spec and folds file: realpath inside `specs/` or `docs/kanit/`, regular, at most 1 MB, else `not_regular` or `too_large`. `harness/README.md` names `brief.js` and `brief.test.js`.
 
 Read cell clauses, split by `;` or `,`:
 - `§7`, `§7.2` or a bare `7.2`: the whole section or subsection; `§7.3-7.5` is a subsection range. A section runs to the next heading of the same or higher level outside a code fence.
@@ -166,13 +166,13 @@ One task per packet, in order; F2-T1 needs all of F1, F3-T1 needs its verdicts.
 Large job: `delivery-manager` plans it first. Signature-gated packets run one after another in the main checkout (G-14). Between F1-T3 and F3-T1 lint and `agency.sh` are red for a missing roster entry: working state, never evidence.
 | Task | Read (sections / AC ids) | Files touched | Unit |
 |---|---|---|---|
-| F1-T1 brief tool, lint rule | §3 REQ-1..6, 12; §7.1; §7.4; AC-1..6 | `harness/bin/brief.js`, `harness/test/brief.test.js`, `harness/test/tools.sh`, `harness/bin/lint.js`, `harness/test/lint-rules.sh` | polyglot-engineer |
+| F1-T1 brief tool, lint rule | §3 REQ-1..6, 12; §7.1; §7.4; AC-1..6 | `harness/bin/brief.js`, `harness/test/brief.test.js`, `harness/test/tools.sh`, `harness/bin/lint.js`, `harness/test/lint-rules.sh`, `harness/README.md` | polyglot-engineer |
 | F1-T2 derived counts | §3 REQ-11, 14; §7.5; AC-11 | `harness/test/fixtures/agency/helper.js`, `harness/test/fixtures/desk/detector.test.js`, `harness/bin/site-data.js` | polyglot-engineer |
 | F1-T3 reader unit | §3 REQ-9, 10; §7.2; AC-7 | `.claude/agents/reader.md`, `.claude/skills/reading-extraction/SKILL.md`, `evals/reading-extraction.md` | polyglot-engineer |
 | F1-T4 tasks, answer keys | §9; AC-8..10 | `docs/kanit/0037-tasks.md` | business-analyst |
 | F2-T1 safety and paired runs | §8; §9; AC-8..10 | `docs/kanit/0037-raw.md`, `docs/kanit/0037-measure.md` | qa-engineer |
-| F3-T1 ship or remove, retire draft 0027 | §3 REQ-7, 8, 13, 14; §7.3; §7.4; AC-12, 13 | the `Unlocks:` paths not named in F1, `harness/bin/site-data.js` (UNITS, WRITE, edges), `harness/bin/lint.js` (constant), files of a failed part, `README.md`, `specs/draft/0027-read-tier.md`, `docs/kanit/0037-superseded-0027.md`, `docs/kanit/0037-notes.md` (restart date, 0027 sha256) | polyglot-engineer |
-| F3-T2 verify | §3; §5; §8; §9 | `docs/kanit/0037-{qa,appsec,folds,baseline}.md` | qa-engineer, appsec |
+| F3-T1 ship or remove, retire draft 0027 | §3 REQ-7, 8, 13, 14; §7.3; §7.4; AC-12, 13 | the `Unlocks:` paths not named in F1, `harness/bin/site-data.js` (UNITS, WRITE, edges), `harness/bin/lint.js` (constant), files of a failed part and lines naming them (`harness/README.md`, `harness/test/tools.sh`), `README.md`, `specs/draft/0027-read-tier.md`, `docs/kanit/0037-superseded-0027.md`, `docs/kanit/0037-notes.md` (restart date, 0027 sha256) | polyglot-engineer |
+| F3-T2 verify | §3; §5; §8; §9 | `docs/kanit/0037-{qa,appsec,audit,folds,baseline,gates-r1,teslim}.md`, `docs/kalite/0037-quality.md` | qa-engineer, appsec |
 
 ## 13. Out of scope
 - The `chore` unit (draft 0028 stays a draft); hook or settings rules for `reader`; user-level MCP configuration.
