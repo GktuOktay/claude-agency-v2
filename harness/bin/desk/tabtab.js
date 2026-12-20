@@ -7,9 +7,11 @@
 // Which role speaks is decided by harness/desk-floor.js (req.tokenRole); no role or unit name is kept here.
 // The request runs in a short helper process so this module stays synchronous like local.js.
 //
-// OPEN (needs a live token, probes P-4 and P-7): the real tool input schemas and the shape of real answers.
-// Arguments are sent as named fields plus `positional` (the positional words) plus `project` (the code); an answer is
-// read as JSON `{key, state}` for writes and `{text}` or raw text for reads. Verified against the fake only.
+// Writes: `create_issue` and the six mapped ops (MAPPED below, spec 0035) are sent in TabTab's strict input shape, each from an
+// allow-list of keys; every other write op, and the read `ack_answers`, is refused locally as `not_supported` (no request).
+// Reads still send named fields plus `positional` plus `project`. An answer is read as JSON `{key, state}` for writes and
+// `{text}` or raw text for reads. The field lists come from docs/kanit/0035-diagnosis.md section 4.1 (not the live server).
+// OPEN (needs a live token, probes P-4 and P-7): the shape of real answers.
 // Except `list_projects` (init): input `{}` and answer `{"items":[{id, code, status, untrusted}]}` verified live
 // 2026-12-06 (spec 0025, docs/kanit/0025-live-shape.md).
 
@@ -23,8 +25,6 @@ const FL = require('../../desk-floor.js');
 const DEFAULT_URL = 'http://localhost:7300';
 const WAIT_CAP_MS = 60000;
 const TOKEN_WARN_DAYS = 90;
-const REREAD = { update_issue: 'get_issue', move_issue: 'get_issue', claim_issue: 'get_issue', release_claim: 'get_issue', renew_claim: 'get_issue' };
-const DEFAULT_REREAD = 'get_context';
 
 const defaultRole = () => FL.chooseIdentity({ hookUnit: null, op: '' }).tokenRole;
 const gateRole = () => FL.chooseIdentity({ hookUnit: FL.GATE_UNITS[0], op: FL.GATE_OPS[0] }).tokenRole;
@@ -165,29 +165,111 @@ function failFor(o, key) {
   throw new C.DeskError('validation_failed', key);
 }
 
+// ---- mapped writes (spec 0035 CB-1..CB-6) ---------------------------------------------------------------------------
+// Six ops are sent in the shape TabTab accepts; its inputs are strict, so each op has an allow-list of keys and nothing else is
+// ever sent. `pos` is the target field of each positional word, `names` the DESK names accepted (name -> target field), `fields`
+// the limits per target field (the same notation as harness/test/fixtures/desk/tabtab-schemas.json, which a test compares).
+// Source of the field list: docs/kanit/0035-diagnosis.md section 4.1 (A-2: not read from the live server).
+const F_PID = { type: 'string', min: 1, max: 64 };
+const F_TITLE = { type: 'string', min: 1, max: 200 };
+const F_IDEM = { type: 'string', min: 8, max: 128 };
+const str = (max, min) => (min === undefined ? { type: 'string', max } : { type: 'string', min, max });
+const int15 = { type: 'integer', min: 1, max: 5 };
+const MAPPED = {
+  ask_question: {
+    pid: true, idem: true, pos: ['title', 'body'], required: ['title'],
+    names: { body: 'body', recommendation: 'recommendation', source: 'source', relatedTo: 'relatedTo', roundId: 'roundId', roundTitle: 'roundTitle' },
+    fields: { projectId: F_PID, title: F_TITLE, idempotencyKey: F_IDEM, body: str(20000), recommendation: str(2000), source: str(200), relatedTo: str(80), roundId: { type: 'string', min: 1, max: 64, pattern: '^[A-Za-z0-9_.:-]+$' }, roundTitle: str(200) },
+  },
+  create_delivery: {
+    pid: true, idem: true, pos: ['title'], required: ['title'],
+    names: { body: 'releaseNotes', releaseNotes: 'releaseNotes', repo: 'repo', pr: 'pr', version: 'version', ci: 'ci' },
+    fields: { projectId: F_PID, title: F_TITLE, idempotencyKey: F_IDEM, releaseNotes: str(20000), repo: str(500), pr: str(200), version: str(80), ci: { type: 'string', enum: ['passed', 'failed', 'running', 'none'] } },
+  },
+  create_report: {
+    pid: true, idem: true, pos: ['title', 'body'], required: ['title', 'body'],
+    names: { body: 'body' },
+    fields: { projectId: F_PID, title: F_TITLE, body: str(100000), idempotencyKey: F_IDEM },
+  },
+  create_risk: {
+    pid: true, idem: true, pos: ['title', 'mitigation'], required: ['title', 'probability', 'impact'],
+    names: { probability: 'probability', impact: 'impact', mitigation: 'mitigation' },
+    fields: { projectId: F_PID, title: F_TITLE, probability: int15, impact: int15, idempotencyKey: F_IDEM, mitigation: str(5000) },
+  },
+  comment: {
+    pid: false, idem: false, pos: ['id', 'text'], required: ['id', 'text'], defaults: { recordType: 'issue' },
+    names: { recordType: 'recordType', body: 'text' },
+    fields: { recordType: { type: 'string', enum: ['issue', 'question', 'decision', 'spec'] }, id: { type: 'string', min: 1, max: 64 }, text: { type: 'string', min: 1, max: 5000 } },
+  },
+  save_work_summary: {
+    pid: false, idem: false, pos: ['item', 'summary'], required: ['item', 'summary'],
+    names: { body: 'summary' },
+    fields: { item: { type: 'string', min: 1, max: 64 }, summary: { type: 'string', min: 1, max: 3200 } },
+  },
+};
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+// The allow-listed key set of one DESK line, or ERR usage <op> (a word with no field, a second source for one field, a missing
+// required field, an empty value, an integer, enum, pattern or length outside its limit). Pure: no request, no queue.
+function mapArgs(op, args) {
+  const m = MAPPED[op];
+  const bad = () => new C.DeskError('usage', op);
+  const a = args || { _: [] };
+  const pos = (a._ || []).map(String);
+  if (pos.length > m.pos.length) throw bad();
+  const raw = {};
+  const put = (field, v) => { if (has(raw, field)) throw bad(); raw[field] = v; };
+  pos.forEach((v, i) => put(m.pos[i], v));
+  for (const k of Object.keys(a)) {
+    if (k === '_') continue;
+    if (!has(m.names, k) || typeof a[k] !== 'string') throw bad();
+    put(m.names[k], a[k]);
+  }
+  for (const k of Object.keys(m.defaults || {})) if (!has(raw, k)) raw[k] = m.defaults[k];
+  for (const k of m.required) if (!has(raw, k)) throw bad();
+  const out = {};
+  for (const k of Object.keys(raw)) {
+    const d = m.fields[k]; const v = raw[k];
+    if (v === '') throw bad();
+    if (d.type === 'integer') {
+      if (!/^[0-9]{1,3}$/.test(v)) throw bad();
+      const n = Number(v);
+      if (n < d.min || n > d.max) throw bad();
+      out[k] = n;
+      continue;
+    }
+    const len = Array.from(v).length;
+    if ((d.min !== undefined && len < d.min) || (d.max !== undefined && len > d.max)) throw bad();
+    if (d.enum && !d.enum.includes(v)) throw bad();
+    if (d.pattern && !new RegExp(d.pattern).test(v)) throw bad();
+    out[k] = v;
+  }
+  return out;
+}
+
 // ---- port ---------------------------------------------------------------------------------------------------------
 function write(ctx, op, req) {
   requireBinding(ctx);
+  if (op === 'create_issue') return createIssue(ctx, op, req, connection(req));
+  // every other write op: the six mapped ones below, else a local refusal with a code (no request, nothing queued)
+  if (!has(MAPPED, op)) throw new C.DeskError('not_supported', op);
+  const vals = mapArgs(op, req.args);
   const cn = connection(req);
-  if (op === 'create_issue') return createIssue(ctx, op, req, cn);
-  const base = Object.assign(toArguments(ctx, req.args), { idempotencyKey: req.idem });
-  const key = keyOf(req.args);
   const dl = deadlineOf(ctx);
-  let o = exchange(cn.url, cn.token, op, base, dl);
-  if (o.status === 409) {
-    // one re-read, one retry (REQ-20); a second conflict is reported, never looped
-    const rr = exchange(cn.url, cn.token, REREAD[op] || DEFAULT_REREAD, toArguments(ctx, { _: (req.args && req.args._) || [] }), dl);
-    const seen = rr.status === 200 ? jsonOf(textOf(rr)) : null;
-    const again = Object.assign({}, base);
-    if (seen && seen.version !== undefined) again.expectedVersion = seen.version;
-    o = exchange(cn.url, cn.token, op, again, dl);
-    if (o.status === 409) throw new C.DeskError('version_conflict', key);
-  }
-  if (o.status !== 200) failFor(o, key);
+  const m = MAPPED[op];
+  const send = {};
+  if (m.pid) send.projectId = projectIdFor(ctx, cn, dl);
+  Object.assign(send, vals);
+  if (m.idem) send.idempotencyKey = req.idem;
+  const key = keyOf(req.args);
+  const o = exchange(cn.url, cn.token, op, send, dl);
+  // a mapped input carries no row version: a 409 ends the write, no re-read, no retry (spec 0035 A-6)
+  if (o.status === 409) throw new C.DeskError('version_conflict', C.keyLabel(key));
+  if (o.status !== 200) failFor(o, C.keyLabel(key));
   const text = textOf(o);
   const j = jsonOf(text);
   if (j && typeof j.key === 'string') return { key: j.key, state: typeof j.state === 'string' ? j.state : 'ok' };
-  return { key: key, state: 'ok' };
+  return { key: C.keyLabel(key), state: 'ok' };
 }
 
 // ---- project id, per run (spec 0017 P-0; Folds S-03, SC-F1, SC-F3, SC-N4) -------------------------------------------
@@ -345,6 +427,7 @@ function unitsOfPath(p) {
 
 function read(ctx, op, req) {
   requireBinding(ctx);
+  if (op === 'ack_answers') throw new C.DeskError('not_supported', op); // spec 0035 CB-6: no request, so the stored code says why
   const cn = connection({});
   const dl = deadlineOf(ctx);
   const a = req.args || { _: [] };
@@ -455,4 +538,4 @@ function doctor(ctx) {
 // OPEN: the server-side digest (answers, open questions) needs the real read tools (probe P-4).
 function summary() { throw new C.DeskError('not_supported'); }
 
-module.exports = { name: 'tabtab', formatsReads: true, init, write, read, doctor, summary, addressOk, retryWaitMs, DEFAULT_URL };
+module.exports = { name: 'tabtab', formatsReads: true, init, write, read, doctor, summary, addressOk, retryWaitMs, DEFAULT_URL, MAPPED };

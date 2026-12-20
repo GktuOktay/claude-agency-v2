@@ -95,8 +95,32 @@ const STALE_MS = 7 * 86400000;
 const OVER_CAP = 200;
 const listFiles = (dir, re) => { try { return fs.readdirSync(dir).filter((f) => re.test(f)); } catch (e) { return []; } };
 
+const CODE_NAME = /^[a-z_]{1,40}$/;
+const CODES_SHOWN = 3;
+
+// spec 0035 CB-8: the closed code names of the stored rejected records, most frequent first (ties by name), at most 3, then
+// `+<k>` for the k further names. A record that cannot be read, or whose code is not a closed name, counts as `unreadable`.
+function rejectedCodes(cache, extraInvalid) {
+  const dir = path.join(cache, 'rejected');
+  const n = {};
+  const add = (c) => { n[c] = (n[c] || 0) + 1; };
+  for (const f of listFiles(dir, /\.json$/)) {
+    let c = null;
+    try { const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); c = r && typeof r.code === 'string' ? r.code : null; } catch (e) { c = null; }
+    add(c !== null && CODE_NAME.test(c) ? c : 'unreadable');
+  }
+  for (let i = 0; i < extraInvalid; i++) add('queue_invalid');
+  const names = Object.keys(n).sort((a, b) => n[b] - n[a] || (a < b ? -1 : a > b ? 1 : 0));
+  if (!names.length) return null;
+  const shown = names.slice(0, CODES_SHOWN).map((c) => c + '=' + n[c]);
+  if (names.length > CODES_SHOWN) shown.push('+' + (names.length - CODES_SHOWN));
+  return 'warn: rejected_codes ' + shown.join(',');
+}
+
 function digest(ctx, adapter, now) {
-  const s = adapter.summary ? adapter.summary(ctx) : null;
+  // spec 0035 CB-7: on tabtab the server-side figures are not read; they print as `?`, never 0
+  const remote = ctx.backend === 'tabtab';
+  const s = !remote && adapter.summary ? adapter.summary(ctx) : null;
   const rows = C.queueList(ctx.cache);
   const key = C.queueKey(false);
   let invalid = 0; let stale = 0;
@@ -108,7 +132,9 @@ function digest(ctx, adapter, now) {
   const rej = listFiles(path.join(ctx.cache, 'rejected'), /\.json$/).length;
   const quar = listFiles(path.join(ctx.cache, 'quarantine'), /\.json$/).length;
   const list = (a) => (a.length ? ' (' + a.slice(0, 5).join(',') + (a.length > 5 ? ',+' + (a.length - 5) : '') + ')' : '');
-  const lines = ['desk: answers ' + (s ? s.answered.length : 0) + (s ? list(s.answered) : '') + ' · open S ' + (s ? s.openS.length : 0) + ' · open B ' + (s ? s.openB.length : 0) + ' · queue ' + rows.length + ' · rejected ' + (rej + invalid)];
+  const q = (v) => (remote ? '?' : v);
+  const lines = ['desk: answers ' + q(s ? s.answered.length : 0) + (s ? list(s.answered) : '') + ' · open S ' + q(s ? s.openS.length : 0) + ' · open B ' + q(s ? s.openB.length : 0) + ' · queue ' + rows.length + ' · rejected ' + (rej + invalid)];
+  if (remote && rej + invalid > 0) { const rc = rejectedCodes(ctx.cache, invalid); if (rc) lines.push(rc); }
   if (s && s.unsigned) lines.push('warn: unsigned_ceo_event ' + s.unsigned);
   if (rej > OVER_CAP) lines.push('warn: rejected_over_cap');
   if (stale) lines.push('warn: queue_stale ' + stale);
