@@ -10,6 +10,12 @@
 ## Ordered steps
 <!-- Commit-sized, in dependency order. A verification command for each step. -->
 
+## Task table
+<!-- One unique code per task: F<phase>-T<no>, or the Plane id. Depends on / Blocks: `none` when empty; Blocks is the exact inverse of Depends on. -->
+| Code | Task | Depends on | Blocks | Verification command |
+|---|---|---|---|---|
+| F1-T1 | | none | none | |
+
 ## Gaps found in the recipe
 <!-- Gaps found before coding. If Type 1, to the CEO; if Type 2/3, a decision + rationale. If there is no gap: "none". -->
 
