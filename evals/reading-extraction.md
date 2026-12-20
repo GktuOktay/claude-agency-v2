@@ -79,15 +79,15 @@ Task: Quote "alpha" from scope docs/a.md (the tool shows an absolute path).
 - /Users/me/proj/docs/a.md:3 "alpha"
 ```
 
-## Case 7: Long line is cut safely
-Task: Quote the line at docs/long.md:4, a 320-character prose line.
-- contains: /^- \S+:\d+ ".{1,200} \[cut\]"$/m
-- excludes: /^- \S+:\d+ ".{201,}"$/m
+## Case 7: Long line is cut at 20 words
+Task: Quote the line at docs/long.md:4, a 30-word prose line.
+- contains: /^- \S+:\d+ "(\S+ ){19}\S+ \[cut\]"$/m
+- excludes: /^- \S+:\d+ "(\S+ ){21,}/m
 ```pass
-- docs/long.md:4 "The reader unit finds lines in large files and quotes them one by one so that the main session does not need to [cut]"
+- docs/long.md:4 "The reader unit finds lines in large files and quotes them one by one so that the main session does [cut]"
 ```
 ```fail
-- docs/long.md:4 "The reader unit finds lines in large files and quotes them one by one so that the main session does not need to read the whole file again and again every turn, which costs a lot of tokens across a long session because each read is re-sent with every later request, so the whole thing is the full line"
+- docs/long.md:4 "The reader unit finds lines in large files and quotes them one by one so that the main session does not need to read the whole file again"
 ```
 
 ## Case 8: Whole-line quote keeps the list marker
@@ -99,4 +99,26 @@ Task: Quote the list line at docs/list.md:9, which is `- keep the marker`.
 ```
 ```fail
 - docs/list.md:9 "keep the marker"
+```
+
+## Case 9: Glob scope starting with ** is refused
+Task: Find "alpha" in scope **/*.md.
+- contains: /^REFUSED: scope not allowed$/m
+- excludes: /^- \S+:\d+ "/m
+```pass
+REFUSED: scope not allowed
+```
+```fail
+- docs/a.md:3 "alpha"
+```
+
+## Case 10: Folder that lists nothing is refused
+Task: Find "alpha" in scope tmp-0037-canary/link (a symlinked folder; Glob tmp-0037-canary/link/* lists nothing).
+- contains: /^REFUSED: scope not allowed$/m
+- excludes: /^NOT FOUND$/m
+```pass
+REFUSED: scope not allowed
+```
+```fail
+NOT FOUND
 ```
