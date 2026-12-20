@@ -1,6 +1,6 @@
 # Spec 0035 teslim kaydı: desk yazmaları TabTab'a ulaşıyor
 
-Durum: kod yazıldı, QA incelemesi bekliyor. Spec 0035, Lane 1. Mühendis paketi (`devops-sre`). Birleştirme CEO'nun (`harness/` ve `harness/test/**` korumalı küme).
+Durum: teslim edildi, 2026-12-20. Spec 0035, Lane 1. Mühendis paketi (`devops-sre`). Birleştirme CEO'nun (`harness/` ve `harness/test/**` korumalı küme).
 
 ## Commit'ler
 - `2c0a8b3` test(0035): sıkı sahte sunucu (`strict`), şema fixture'ı, kırmızı vakalar.
@@ -39,9 +39,15 @@ Yeşil (commit 2): `tabtab.test.js` 204 geçti, 0 FAIL. Delta sonrası (`7b7b269
 `harness/test/desk.sh`, taban çizgisi (değişiklikten önce): core 93/0, tabtab 117/0, parity 16/0, hook 51/0, detector 43/0, settings 24 geçti 3 FAIL, round2 9/0, paths 83/0, retention 60/0, rollout 72/0, tt-read 68/0. Taban FAIL'leri: `settings.test.js` AC-31 üç kontrol (commit edilmemiş `.claude/settings.json`, başkasının işi).
 `desk.sh`, son (temiz ayrık worktree, kod head'i `7b7b269`; sonraki commit yalnız docs): core 93/0, tabtab 207/0, parity 16/0, hook 51/0, detector 43/0, settings 27/0, round2 9/0, paths 83/0, retention 60/0, rollout 72/0, tt-read 68/0. Taban çizgisindeki settings FAIL'leri temiz worktree'de yok (commit edilmemiş ayar dosyası orada bulunmuyor).
 
-`harness/bin/check --fast`: bu kayıt yazıldığında koşu sürüyordu; sonuç ana oturuma ayrıca bildirilir.
+QA raporu: `docs/kanit/0035-qa.md`, 14 kriterin hepsi geçti.
+`harness/bin/check --fast`, `7b7b269` üzerinde temiz worktree'de: CHECK GREEN (fast), 0 FAIL; bu, QA bulgusu L-1'i kapatır.
 
 Kontrolün başarısız olabildiği: atılabilir worktree'de `connection()` içinde `req.tokenRole || defaultRole()` yerine `defaultRole()` konunca tabtab 205 geçti, 2 FAIL ("gate token missing: flush keeps the entry and sends nothing", "gate token back: flush sends the entry as the gate identity"). Main checkout'a dokunulmadı, worktree silindi.
 
-## Sonradan kontrol (birleştirmeden sonra, spec'teki)
-Henüz yapılmadı: bir birim raporu `ask_question` DESK satırıyla biterse ana oturum veya `ops-steward` `tt digest` çalıştırır; beklenen `rejected 0`.
+## Teslim yolu
+- PR #92 -> `dev`, head `a36b019`, CI yeşil (8 dk 14 sn), birleştirme `ab5c180`.
+- PR #93 `dev` -> `test`, head `ab5c180`, CI yeşil, birleştirme `2be97c7`.
+- PR #94 `test` -> `main`, head `2be97c7`, CI yeşil; CEO imzanın geçerli olduğunu bildirdi ve birleştirmeyi sohbette onayladı, ana oturum birleştirdi: `f5845e7`.
+
+## Sonradan kontrol (birleştirmeden sonra, 2026-12-20)
+`ops-steward` raporundaki tek `ask_question` satırı TabTab'a ulaştı: AGNCY-S10, 13:35:36 (İstanbul), durum açık, başlık, öneri ve kaynak kendi alanlarında, tek kopya. `tt digest` önce ve sonra aynı: `queue 0 · rejected 2`, `rejected_codes validation_failed=2`; yeni ret yok. İki eski ret, 19 Aralık'ta kaybolan iki satırla sayı ve kod olarak uyuşuyor; kayıtların kendisi okunmadı. `create_delivery` ile gerçek deneme sonraki teslimde yapılacak.
