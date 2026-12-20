@@ -243,6 +243,12 @@ if (require.main === module) {
   const html = fs.readFileSync(PAGE, "utf8"); const cur = current(html);
   if (cur === null) { console.error("map-data block not found in site/index.html"); process.exit(2); }
   if (process.argv.includes("--write")) { fs.writeFileSync(PAGE, html.replace(cur, () => block())); console.log("site map data written"); process.exit(0); }
+  if (process.argv.includes("--check")) {
+    // REQ-11: every "<N> agent" count of the page equals the number of agent files
+    const nAgents = fs.readdirSync(path.join(ROOT, ".claude", "agents")).filter((x) => x.endsWith(".md")).length;
+    const bad = (html.replace(cur, "").match(/\b\d+ agent\b/g) || []).filter((m) => parseInt(m, 10) !== nAgents);
+    if (bad.length) { console.error(`site agent count is STALE: page says "${bad[0]}", ${nAgents} agent files exist`); process.exit(1); }
+  }
   if (process.argv.includes("--check")) { if (cur === block()) { console.log("site map data is current"); process.exit(0); } console.error("site map data is STALE: run node harness/bin/site-data.js --write"); process.exit(1); }
   console.error("usage: site-data.js --write | --check"); process.exit(2);
 }
