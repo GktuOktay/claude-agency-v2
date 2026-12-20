@@ -191,16 +191,18 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     t('AC-7 flush sends the queued write with the same idempotencyKey', f.out.startsWith('flush sent=1') && sent.tool === 'create_issue' && sent.idem === mine[0].idem && queueFiles().length === 0, f.out + ' ' + (sent && sent.idem));
   }
   {
-    fake.queue('update_issue', [{ status: 409 }]);
+    // spec 0035 A-6: update_issue is not_supported now, so the 409 cases run on mapped ops. A 409 ends the write:
+    // no re-read, no retry (a mapped input has no expectedVersion).
+    fake.queue('comment', [{ status: 409 }]);
     const n0 = reqs();
-    const r = await ttA(['update_issue', 'DEM-7', '--title', 'Renamed']);
+    const r = await ttA(['comment', 'DEM-7', 'Renamed']);
     const seq = fake.requests.slice(n0).map((x) => x.tool);
-    t('AC-7 409: one re-read, one retry, then success', r.code === 0 && JSON.stringify(seq) === JSON.stringify(['update_issue', 'get_issue', 'update_issue']), r.out + ' ' + seq.join());
-    fake.queue('update_issue', [{ status: 409 }, { status: 409 }]);
+    t('AC-7 409 on a mapped write (comment): ERR version_conflict DEM-7, exit 1, one request, no re-read, no retry', r.code === 1 && r.out === 'ERR version_conflict DEM-7' && JSON.stringify(seq) === JSON.stringify(['comment']), r.out + ' ' + seq.join());
+    fake.queue('save_work_summary', [{ status: 409 }, { status: 409 }]);
     const n1 = reqs();
-    const r2 = await ttA(['update_issue', 'DEM-7', '--title', 'Renamed again']);
+    const r2 = await ttA(['save_work_summary', 'DEM-7', 'Renamed again']);
     const seq2 = fake.requests.slice(n1).map((x) => x.tool);
-    t('AC-7 second 409 prints ERR version_conflict DEM-7, exit 1, no third write', r2.code === 1 && r2.out === 'ERR version_conflict DEM-7' && JSON.stringify(seq2) === JSON.stringify(['update_issue', 'get_issue', 'update_issue']), r2.out + ' ' + seq2.join());
+    t('AC-7 409 on save_work_summary prints ERR version_conflict DEM-7, exit 1, no second write and no re-read', r2.code === 1 && r2.out === 'ERR version_conflict DEM-7' && JSON.stringify(seq2) === JSON.stringify(['save_work_summary']), r2.out + ' ' + seq2.join());
   }
 
   // ---- AC-15 hostile repository -----------------------------------------------------------------------------
@@ -385,12 +387,19 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     t('item 3 claimHook from a module that is not the hook: null', cj.a === true, cl.out + cl.err);
     t('item 3 claimHook a second time after the hook loaded: null', cj.b === true, cl.out + cl.err);
     t('item 3 tt.js exports only run and claimHook (no identity-taking entry)', cj.keys === 'claimHook,run', cl.out);
+    // spec 0035 CB-6: record_gate_result and close_finding are not_supported on tabtab. The identity choice is still checked
+    // in the floor; the hook run is refused locally with a code and sends nothing.
+    const FLR = require(path.join(REPO, 'harness/desk-floor.js'));
+    t('AC-16 floor: record_gate_result and close_finding from a gate unit pick the gate identity', FLR.chooseIdentity({ hookUnit: 'qa-engineer', op: 'record_gate_result' }).tokenRole === 'agency-gate' && FLR.chooseIdentity({ hookUnit: 'appsec', op: 'close_finding' }).tokenRole === 'agency-gate');
+    t('AC-16 floor: any other write from a gate unit uses the default identity', FLR.chooseIdentity({ hookUnit: 'qa-engineer', op: 'create_issue' }).tokenRole === 'claude-code');
+    const n1 = reqs();
     const g = await hookA('qa-engineer', 'record_gate_result spec-0001 pass', 'pass');
-    t('AC-16 gate unit hook: record_gate_result sent with the gate identity', g.s.applied.join() === 'record_gate_result' && last().tool === 'record_gate_result' && last().role === 'agency-gate', g.out + ' ' + last().role);
+    t('AC-16 gate unit hook: record_gate_result is refused not_supported, nothing sent', g.s.applied.length === 0 && g.s.rejected.join() === 'not_supported' && reqs() === n1, g.out);
     const gi = await hookA('qa-engineer', 'create_issue "by a gate unit"');
     t('AC-16 gate unit hook: any other write uses the default identity', gi.s.applied.join() === 'create_issue' && last().tool === 'create_issue' && last().role === 'claude-code', gi.out + ' ' + last().role);
+    const n2 = reqs();
     const cf = await hookA('appsec', 'close_finding F-1');
-    t('AC-16 appsec hook close_finding: gate identity', cf.s.applied.join() === 'close_finding' && last().tool === 'close_finding' && last().role === 'agency-gate', cf.out);
+    t('AC-16 appsec hook close_finding: refused not_supported, nothing sent', cf.s.applied.length === 0 && cf.s.rejected.join() === 'not_supported' && reqs() === n2, cf.out);
     const si = await ttA(['comment', 'DEM-1', '--body', 'hi']);
     t('AC-16 steward write: default identity', si.code === 0 && last().tool === 'comment' && last().role === 'claude-code', si.out);
   }
@@ -398,16 +407,15 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     clearQueue();
     fs.renameSync(tokFile('agency-gate'), tokFile('agency-gate') + '.off');
     const n0 = reqs();
+    // spec 0035 CB-6: a gate write is refused before any token is looked at, so a missing gate token no longer queues it.
     const g = await hookA('qa-engineer', 'record_gate_result spec-0001 pass', 'pass');
-    let qe = {}; try { qe = JSON.parse(fs.readFileSync(path.join(CACHE, 'queue', queueFiles()[0]), 'utf8')); } catch (e) { /* below */ }
-    const hlog = (() => { try { return fs.readFileSync(path.join(CACHE, 'hook.log'), 'utf8').trim().split('\n').pop(); } catch (e) { return ''; } })();
-    t('AC-16 missing gate token: the hook queues it (status queued), as the gate identity', g.s.applied.join() === 'record_gate_result' && hlog === 'record_gate_result spec-0001 queued' && qe.op === 'record_gate_result' && qe.tokenRole === 'agency-gate', g.out + ' ' + hlog + ' ' + qe.tokenRole);
-    t('AC-16 missing gate token: nothing sent, exactly one entry queued', reqs() === n0 && queueFiles().length === 1, reqs() - n0);
+    t('AC-16 missing gate token: the gate write is refused not_supported, not queued', g.s.applied.length === 0 && g.s.rejected.join() === 'not_supported' && queueFiles().length === 0, g.out);
+    t('AC-16 missing gate token: nothing sent', reqs() === n0, reqs() - n0);
     const f1 = await ttA(['flush']);
-    t('AC-16 flush while the gate token is still missing keeps the entry', f1.out.startsWith('flush sent=0 kept=1') && queueFiles().length === 1, f1.out);
+    t('AC-16 flush with the gate token missing: nothing queued, nothing sent', f1.out.startsWith('flush sent=0 kept=0') && queueFiles().length === 0, f1.out);
     fs.renameSync(tokFile('agency-gate') + '.off', tokFile('agency-gate'));
     const f2 = await ttA(['flush']);
-    t('AC-16 flush after the token is back sends it as the gate identity', f2.out.startsWith('flush sent=1') && last().tool === 'record_gate_result' && last().role === 'agency-gate' && queueFiles().length === 0, f2.out + ' ' + last().role);
+    t('AC-16 flush after the token is back: still nothing sent', f2.out.startsWith('flush sent=0 kept=0') && reqs() === n0, f2.out);
   }
 
   // ---- AC-17 envelope floor ---------------------------------------------------------------------------------
@@ -416,15 +424,22 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     let envl = []; try { envl = JSON.parse(eff.stdout).effective.envelope || []; } catch (e) { /* below */ }
     const act = envl.includes('prod_deploy') ? 'prod_deploy' : envl[0];
     t('AC-17 fixture: the effective envelope has an action', Boolean(act), eff.stdout.slice(0, 200));
+    // spec 0035 CB-6 / A-5: request_approval and request_git_action are not_supported on tabtab. The floor still runs before the
+    // adapter (checked on its own below), and the adapter refuses both without a request.
+    const FLR = require(path.join(REPO, 'harness/desk-floor.js'));
     const n0 = reqs();
+    const fa = FLR.envelopeFloor('request_approval', { _: [], action: act, auto: 'true' }, envl);
+    t('AC-17 floor, action in the envelope: requires_ceo true, auto false', fa.requires_ceo === true && fa.auto === false, JSON.stringify(fa));
     const r = await ttA(['request_approval', '--action', act, '--auto', 'true']);
-    const q = last();
-    t('AC-17 policy auto, action in the envelope: still sent as request_approval, requires_ceo true, auto false', r.code === 0 && reqs() === n0 + 1 && q.tool === 'request_approval' && q.args.requires_ceo === true && q.args.auto === false, JSON.stringify(q && q.args));
-    t('AC-17 the fake does not auto-approve it (state pending)', /pending$/.test(r.out), r.out);
+    t('AC-17 request_approval is refused: ERR not_supported request_approval, no request', r.code === 1 && r.out === 'ERR not_supported request_approval' && reqs() === n0, r.out);
+    const fg = FLR.envelopeFloor('request_git_action', { _: [], action: 'push', branch: 'main', auto: 'true' }, envl);
+    t('AC-17 floor, push to main: requires_ceo true', fg.requires_ceo === true, JSON.stringify(fg));
     const g = await ttA(['request_git_action', '--action', 'push', '--branch', 'main', '--auto', 'true']);
-    t('AC-17 push to main: request_git_action with requires_ceo true', g.code === 0 && last().tool === 'request_git_action' && last().args.requires_ceo === true && /pending$/.test(g.out), JSON.stringify(last().args) + g.out);
+    t('AC-17 request_git_action is refused: ERR not_supported request_git_action, no request', g.code === 1 && g.out === 'ERR not_supported request_git_action' && reqs() === n0, g.out);
+    const ff = FLR.envelopeFloor('request_approval', { _: [], action: 'some_harmless_action' }, envl);
+    t('AC-17 floor: an action outside the envelope is left alone', ff.requires_ceo !== true, JSON.stringify(ff));
     const free = await ttA(['request_approval', '--action', 'some_harmless_action']);
-    t('AC-17 an action outside the envelope is left alone', free.code === 0 && last().args.requires_ceo !== true, JSON.stringify(last().args));
+    t('AC-17 an action outside the envelope is refused too, no request', free.out === 'ERR not_supported request_approval' && reqs() === n0, free.out);
   }
 
   // ---- appsec S-03: every tabtab read goes through the port formatter -------------------------------------------
@@ -449,6 +464,233 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     let j = {}; try { j = JSON.parse(h.out); } catch (e) { /* below */ }
     t('S-06 stalled backend: hook returns within 2.5 s (2 s deadline + start)', j.ms !== undefined && j.ms <= 2500 && h.ms <= 3500, h.out + ' ' + h.ms);
     t('S-06 stalled send is queued, not lost', j.s && j.s.applied.join() === 'comment' && queueFiles().length === 1, h.out + ' q=' + queueFiles().length);
+    clearQueue();
+  }
+
+  // ---- spec 0035: mapped writes against the strict fake (CB-1 to CB-9) ------------------------------------------
+  {
+    const http = require('http');
+    const COMMON = require(path.join(REPO, 'harness/bin/desk/common.js'));
+    const ADAPTER = require(path.join(REPO, 'harness/bin/desk/tabtab.js'));
+    const SCH = JSON.parse(fs.readFileSync(path.join(REPO, 'harness/test/fixtures/desk/tabtab-schemas.json'), 'utf8'));
+    const TOKS = { [TOK['claude-code']]: 'claude-code', [TOK['agency-gate']]: 'agency-gate' };
+    const sf = await FAKE.start({ tokens: TOKS, projects: [], strict: true });
+    setUrl(sf.url);
+    bind();
+    clearQueue();
+    const keys = (o) => Object.keys(o).sort().join(',');
+    const rpcPost = (name, args) => new Promise((res) => {
+      const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+      const rq = http.request(sf.url + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOK['claude-code'], 'content-length': Buffer.byteLength(body) } }, (rs) => {
+        let b = ''; rs.on('data', (d) => { b += d; }); rs.on('end', () => res({ status: rs.statusCode, body: JSON.parse(b) }));
+      });
+      rq.end(body);
+    });
+    // one tt run; returns the run and the requests the fake saw during it
+    const go = async (args) => { const n = sf.requests.length; const r = await ttA(args); return { r, seen: sf.requests.slice(n), writes: sf.requests.slice(n).filter((x) => x.tool !== 'get_project') }; };
+    const refusedRaw = () => sf.raw.filter((x) => x.refused).length;
+
+    // CB-9 (b) and the adapter limits agree with the fixture
+    const snap = JSON.parse(fs.readFileSync(path.join(REPO, 'harness/desk/tabtab-tools.snapshot.json'), 'utf8')).tools;
+    t('CB-9(b) every tool of the fixture is in the snapshot with the same write flag', Object.keys(SCH.tools).every((n) => snap.some((x) => x.name === n && x.write === SCH.tools[n].write)), Object.keys(SCH.tools).join());
+    t('CB-9 fixture header names its source and date', /diagnosis/.test(SCH._source) && /^2026-12-20$/.test(SCH._date));
+    t('CB-9 fixture holds create_issue and the six ops', ['create_issue', 'ask_question', 'create_delivery', 'create_report', 'create_risk', 'comment', 'save_work_summary'].every((n) => SCH.tools[n]));
+    const lim = ADAPTER.MAPPED || {};
+    const pick = (d) => JSON.stringify({ type: d.type, min: d.min, max: d.max, enum: d.enum, pattern: d.pattern });
+    let drift = '';
+    for (const op of Object.keys(lim)) for (const f of Object.keys(lim[op].fields)) { const d = SCH.tools[op] && SCH.tools[op].props[f]; if (!d || pick(d) !== pick(lim[op].fields[f])) drift += ' ' + op + '.' + f; }
+    t('CB-1..4 the adapter allow-list covers the six ops and every field limit equals the fixture', Object.keys(lim).sort().join() === 'ask_question,comment,create_delivery,create_report,create_risk,save_work_summary' && !drift, drift || Object.keys(lim).join());
+    let extra = '';
+    for (const op of Object.keys(lim)) for (const f of Object.keys(lim[op].fields)) if (!SCH.tools[op] || !SCH.tools[op].props[f]) extra += ' ' + op + '.' + f;
+    t('CB-1..4 the adapter never names a key the fixture does not hold', !extra, extra);
+
+    // CB-9 (c): the strict fake refuses each kind of break
+    const OLD = { positional: ['T'], project: 'DEM', idempotencyKey: 'abcdef0123456789' };
+    for (const op of ['ask_question', 'create_delivery', 'create_report', 'create_risk', 'comment', 'save_work_summary']) {
+      const n = refusedRaw();
+      const a = await rpcPost(op, OLD);
+      t('CB-9(a) strict fake refuses the old shape for ' + op + ' and records it in raw', a.body.error && refusedRaw() === n + 1 && sf.raw[sf.raw.length - 1].tool === op, JSON.stringify(a.body).slice(0, 120));
+    }
+    const PID = '01H' + 'Z'.repeat(22) + '0';
+    const okArgs = { projectId: PID, title: 'T', idempotencyKey: 'abcdef0123456789' };
+    const cases = [
+      ['unknown key', 'ask_question', Object.assign({ extra: 1 }, okArgs)],
+      ['missing key', 'ask_question', { projectId: PID, idempotencyKey: 'abcdef0123456789' }],
+      ['wrong type', 'create_risk', { projectId: PID, title: 'T', probability: '3', impact: 3, idempotencyKey: 'abcdef0123456789' }],
+      ['enum', 'create_delivery', Object.assign({ ci: 'green' }, okArgs)],
+      ['length', 'ask_question', Object.assign({}, okArgs, { title: 'x'.repeat(201) })],
+      ['integer range', 'create_risk', { projectId: PID, title: 'T', probability: 6, impact: 3, idempotencyKey: 'abcdef0123456789' }],
+    ];
+    for (const [name, op, a] of cases) {
+      const n = refusedRaw();
+      const x = await rpcPost(op, a);
+      t('CB-9(c) strict fake refuses: ' + name, x.body.error && refusedRaw() === n + 1, JSON.stringify(x.body).slice(0, 120));
+    }
+    const good = await rpcPost('ask_question', okArgs);
+    t('CB-9 strict fake accepts a valid call', !good.body.error && good.body.result, JSON.stringify(good.body).slice(0, 120));
+
+    // CB-1 ask_question
+    {
+      const a = await go(['ask_question', 'Title one']);
+      const w = a.writes[0];
+      t('CB-1 ask_question title only: one get_project, one valid request, keys projectId,title,idempotencyKey', a.r.code === 0 && a.seen.length === 2 && a.seen[0].tool === 'get_project' && a.writes.length === 1 && w.tool === 'ask_question' && keys(w.args) === 'idempotencyKey,projectId,title' && w.args.title === 'Title one' && w.args.projectId === PID, a.r.out + ' ' + JSON.stringify(w && w.args));
+      const b = await go(['ask_question', 'Title two', 'The body', '--recommendation', 'rec', '--source', 'src', '--relatedTo', 'S-1', '--roundId', 'R1.a', '--roundTitle', 'Round']);
+      const x = b.writes[0] && b.writes[0].args;
+      t('CB-1 ask_question with every optional field: exactly the listed keys', b.r.code === 0 && x && keys(x) === 'body,idempotencyKey,projectId,recommendation,relatedTo,roundId,roundTitle,source,title' && x.body === 'The body' && x.recommendation === 'rec' && x.roundId === 'R1.a', b.r.out + ' ' + JSON.stringify(x));
+      const c = await go(['ask_question', 'Title three', '--body', 'via name']);
+      t('CB-1 body= replaces the second positional', c.r.code === 0 && c.writes[0] && c.writes[0].args.body === 'via name', c.r.out);
+      const d = await go(['ask_question', 'T', 'pos body', '--body', 'named body']);
+      t('CB-1 second positional and body= together: ERR usage ask_question, no request', d.r.out === 'ERR usage ask_question' && d.seen.length === 0, d.r.out);
+      for (const nm of ['kind', 'options', 'recommended', 'spec']) {
+        const e = await go(['ask_question', 'T', '--' + nm, 'x']);
+        t('CB-1 ' + nm + ' is never sent: ERR usage ask_question, no request', e.r.out === 'ERR usage ask_question' && e.seen.length === 0, e.r.out);
+      }
+    }
+    // CB-2 create_delivery
+    {
+      const a = await go(['create_delivery', '0034', '--body', 'the release text']);
+      const w = a.writes[0] && a.writes[0].args;
+      t('CB-2 create_delivery 0034 --body: title 0034, releaseNotes is the text, keys exact', a.r.code === 0 && w && keys(w) === 'idempotencyKey,projectId,releaseNotes,title' && w.title === '0034' && w.releaseNotes === 'the release text', a.r.out + ' ' + JSON.stringify(w));
+      const b = await go(['create_delivery', '0034', '--body', 'a', '--releaseNotes', 'b']);
+      t('CB-2 --body and --releaseNotes together: ERR usage create_delivery, no request', b.r.out === 'ERR usage create_delivery' && b.seen.length === 0, b.r.out);
+      const c = await go(['create_delivery', '0035', '--releaseNotes', 'n', '--repo', 'org/r', '--pr', '12', '--version', '1.0.0', '--ci', 'passed']);
+      const x = c.writes[0] && c.writes[0].args;
+      t('CB-2 every optional field: exactly the listed keys', c.r.code === 0 && x && keys(x) === 'ci,idempotencyKey,pr,projectId,releaseNotes,repo,title,version' && x.ci === 'passed', c.r.out + ' ' + JSON.stringify(x));
+      const d = await go(['create_delivery', '0036']);
+      t('CB-2 title only: keys projectId,title,idempotencyKey', d.r.code === 0 && keys(d.writes[0].args) === 'idempotencyKey,projectId,title', d.r.out);
+      const e = await go(['create_delivery', '0036', '--issueIds', 'a,b']);
+      t('CB-2 issueIds is not accepted: ERR usage create_delivery', e.r.out === 'ERR usage create_delivery' && e.seen.length === 0, e.r.out);
+    }
+    // CB-3 create_report and create_risk
+    {
+      const a = await go(['create_report', 'Rep', 'Body text']);
+      t('CB-3 create_report title and body: keys exact', a.r.code === 0 && keys(a.writes[0].args) === 'body,idempotencyKey,projectId,title' && a.writes[0].args.body === 'Body text', a.r.out);
+      const b = await go(['create_report', 'Rep', '--body', 'named']);
+      t('CB-3 create_report body= replaces the second positional', b.r.code === 0 && b.writes[0].args.body === 'named', b.r.out);
+      const c = await go(['create_risk', 'Risk', '--probability', '3', '--impact', '4']);
+      const x = c.writes[0] && c.writes[0].args;
+      t('CB-3 create_risk: integers 3 and 4, keys exact', c.r.code === 0 && x && keys(x) === 'idempotencyKey,impact,probability,projectId,title' && x.probability === 3 && x.impact === 4, c.r.out + ' ' + JSON.stringify(x));
+      const d = await go(['create_risk', 'Risk', 'mit by position', '--probability', '1', '--impact', '5']);
+      t('CB-3 create_risk second positional is mitigation', d.r.code === 0 && d.writes[0].args.mitigation === 'mit by position', d.r.out);
+      const e = await go(['create_risk', 'Risk', '--probability', '2', '--impact', '2', '--mitigation', 'named mit']);
+      t('CB-3 create_risk mitigation=', e.r.code === 0 && e.writes[0].args.mitigation === 'named mit' && keys(e.writes[0].args) === 'idempotencyKey,impact,mitigation,probability,projectId,title', e.r.out);
+    }
+    // CB-4 comment and save_work_summary
+    {
+      const a = await go(['comment', 'DEM-5', 'a note']);
+      const w = a.writes[0] && a.writes[0].args;
+      t('CB-4 comment: recordType issue, id, text; no idempotencyKey, no projectId, no get_project', a.r.code === 0 && a.seen.length === 1 && keys(w) === 'id,recordType,text' && w.recordType === 'issue' && w.id === 'DEM-5' && w.text === 'a note', a.r.out + ' ' + JSON.stringify(w));
+      const b = await go(['comment', 'S-12', '--body', 'by name', '--recordType', 'question']);
+      t('CB-4 comment recordType= question and body= replaces text', b.r.code === 0 && b.writes[0].args.recordType === 'question' && b.writes[0].args.text === 'by name', b.r.out);
+      const c = await go(['comment', 'DEM-5', 'x', '--recordType', 'document']);
+      t('CB-4 comment recordType outside the enum: ERR usage comment', c.r.out === 'ERR usage comment' && c.seen.length === 0, c.r.out);
+      const d = await go(['save_work_summary', 'DEM-5', 'the summary']);
+      const x = d.writes[0] && d.writes[0].args;
+      t('CB-4 save_work_summary: item and summary only, no get_project', d.r.code === 0 && d.seen.length === 1 && keys(x) === 'item,summary' && x.item === 'DEM-5' && x.summary === 'the summary', d.r.out + ' ' + JSON.stringify(x));
+      const e = await go(['save_work_summary', 'DEM-5', '--body', 'named summary']);
+      t('CB-4 save_work_summary body= replaces the second positional', e.r.code === 0 && e.writes[0].args.summary === 'named summary', e.r.out);
+    }
+    // CB-9 (a) through the adapter: the six ops are not refused by the strict fake
+    {
+      const six = [['ask_question', 'Q one'], ['create_delivery', '0034', '--body', 'notes'], ['create_report', 'R', 'body text'], ['create_risk', 'K', '--probability', '3', '--impact', '2'], ['comment', 'DEM-1', 'hi'], ['save_work_summary', 'DEM-1', 'sum']];
+      for (const a of six) {
+        const n = refusedRaw();
+        const x = await go(a);
+        t('CB-9(a) ' + a[0] + ' through tt is accepted by the strict fake (no refused entry in raw)', x.r.code === 0 && refusedRaw() === n && x.writes.length === 1, x.r.out);
+      }
+    }
+    // CB-5 local refusals: no request at all, nothing queued
+    {
+      clearQueue();
+      const refuse = [
+        ['unknown name', ['ask_question', 'T', '--foo', '1'], 'ask_question'],
+        ['third positional', ['ask_question', 'T', 'B', 'C'], 'ask_question'],
+        ['missing required (create_report body)', ['create_report', 'T'], 'create_report'],
+        ['missing required (create_risk impact)', ['create_risk', 'T', '--probability', '2'], 'create_risk'],
+        ['probability 0', ['create_risk', 'T', '--probability', '0', '--impact', '3'], 'create_risk'],
+        ['probability 6', ['create_risk', 'T', '--probability', '6', '--impact', '3'], 'create_risk'],
+        ['probability not an integer', ['create_risk', 'T', '--probability', '2.5', '--impact', '3'], 'create_risk'],
+        ['bad enum (ci)', ['create_delivery', 'T', '--ci', 'green'], 'create_delivery'],
+        ['empty title', ['ask_question', ''], 'ask_question'],
+        ['empty value', ['ask_question', 'T', '--source', ''], 'ask_question'],
+        ['title of 201 characters', ['create_delivery', 'x'.repeat(201)], 'create_delivery'],
+        ['roundId outside its pattern', ['ask_question', 'T', '--roundId', 'bad id!'], 'ask_question'],
+        ['comment without text', ['comment', 'DEM-1'], 'comment'],
+        ['save_work_summary summary over 3200', ['save_work_summary', 'DEM-1', 'x'.repeat(3201)], 'save_work_summary'],
+      ];
+      for (const [name, args, op] of refuse) {
+        const n = sf.requests.length; const rw = sf.raw.length;
+        const r = await ttA(args);
+        t('CB-5 ' + name + ': ERR usage ' + op + ', no request (get_project included), nothing queued', r.out === 'ERR usage ' + op && sf.requests.length === n && sf.raw.length === rw && queueFiles().length === 0, r.out + ' ' + (sf.requests.length - n));
+      }
+      const ok200 = await go(['create_delivery', 'y'.repeat(200)]);
+      t('CB-5 a title of 200 characters is sent', ok200.r.code === 0 && ok200.writes.length === 1, ok200.r.out);
+    }
+    // CB-6 not_supported
+    {
+      const n = sf.requests.length; const rw = sf.raw.length;
+      for (const [op, args] of [['update_issue', ['update_issue', 'DEM-1', '--title', 'X']], ['request_approval', ['request_approval', '--action', 'x']], ['request_git_action', ['request_git_action', '--action', 'push']], ['ack_answers', ['ack_answers', '3']], ['create_requirement', ['create_requirement', 'R']], ['move_issue', ['move_issue', 'DEM-1', 'done']], ['claim_issue', ['claim_issue', 'DEM-1']]]) {
+        const r = await ttA(args);
+        t('CB-6 ' + op + ': ERR not_supported ' + op + ', no request', r.out === 'ERR not_supported ' + op && r.code === 1, r.code + ' ' + r.out);
+      }
+      t('CB-6 none of them sent a request or queued', sf.requests.length === n && sf.raw.length === rw && queueFiles().length === 0, sf.requests.length - n);
+    }
+    // CB-7 digest on tabtab, server down
+    {
+      clearQueue();
+      fs.rmSync(path.join(CACHE, 'rejected'), { recursive: true, force: true });
+      setUrl('http://127.0.0.1:1');
+      const q = await ttA(['comment', 'DEM-1', 'queued while down']);
+      t('CB-7 fixture: one write queued while the server is down', q.code === 3 && queueFiles().length === 1, q.out);
+      fs.mkdirSync(path.join(CACHE, 'rejected'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(CACHE, 'rejected', COMMON.ulid(Date.now()) + '.json'), JSON.stringify({ op: 'ask_question', key: '-', code: 'usage' }), { mode: 0o600 });
+      fs.writeFileSync(path.join(CACHE, 'rejected', COMMON.ulid(Date.now() + 1) + '.json'), JSON.stringify({ op: 'comment', key: 'DEM-1', code: 'validation_failed' }), { mode: 0o600 });
+      const n = sf.requests.length;
+      const dg = await ttA(['digest']);
+      const ls = dg.out.split('\n');
+      t('CB-7 digest on tabtab: exit 0, answers ? open S ? open B ? queue 1 rejected 2', dg.code === 0 && ls[0] === 'desk: answers ? · open S ? · open B ? · queue 1 · rejected 2', dg.code + ' ' + dg.out);
+      t('CB-7 digest within 6 lines and 1,600 bytes, no request', ls.length <= 6 && Buffer.byteLength(dg.out) <= 1600 && sf.requests.length === n, dg.out);
+      t('CB-8 digest second line: warn: rejected_codes usage=1,validation_failed=1', ls[1] === 'warn: rejected_codes usage=1,validation_failed=1', dg.out);
+      // more than 3 codes: the rest is counted
+      for (const c of ['a_code', 'b_code', 'c_code', 'usage']) fs.writeFileSync(path.join(CACHE, 'rejected', COMMON.ulid(Date.now() + 5) + '.json'), JSON.stringify({ op: 'x', key: '-', code: c }), { mode: 0o600 });
+      const dg2 = await ttA(['digest']);
+      t('CB-8 at most 3 codes, most frequent first, then ,+k for the rest', dg2.out.split('\n')[1] === 'warn: rejected_codes usage=2,a_code=1,b_code=1,+2', dg2.out);
+      fs.writeFileSync(path.join(CACHE, 'rejected', COMMON.ulid(Date.now() + 9) + '.json'), JSON.stringify({ op: 'x', key: '-', code: 'Bad Code; rm' }), { mode: 0o600 });
+      const dg3 = await ttA(['digest']);
+      t('CB-8 a code that is not a closed name is never printed', !/Bad Code|rm/.test(dg3.out), dg3.out);
+      fs.rmSync(path.join(CACHE, 'rejected'), { recursive: true, force: true });
+      clearQueue();
+      const dg4 = await ttA(['digest']);
+      t('CB-8 no rejected records: no rejected_codes line', dg4.code === 0 && !/rejected_codes/.test(dg4.out) && /rejected 0$/.test(dg4.out.split('\n')[0]), dg4.out);
+      setUrl(sf.url);
+    }
+    // CB-8 end to end through the hook, and a server refusal
+    {
+      clearQueue();
+      fs.rmSync(path.join(CACHE, 'rejected'), { recursive: true, force: true });
+      const n = sf.requests.length;
+      const h = await hookA('business-analyst', 'ask_question "Valid one" recommendation="because"\nask_question "Bad one" foo=1\nupdate_issue DEM-1');
+      const seen = sf.requests.slice(n).filter((x) => x.tool !== 'get_project');
+      t('CB-8 hook run, three lines: the fake gets exactly one valid request', seen.length === 1 && seen[0].tool === 'ask_question' && seen[0].args.title === 'Valid one' && seen[0].args.recommendation === 'because' && h.s.applied.join() === 'ask_question', h.out + ' ' + seen.length);
+      t('CB-8 hook run: the other two are rejected with usage and not_supported', h.s.rejected.slice().sort().join() === 'not_supported,usage', h.out);
+      const dg = await ttA(['digest']);
+      const ls = dg.out.split('\n');
+      t('CB-8 digest after the hook run: rejected 2 and warn: rejected_codes not_supported=1,usage=1', /rejected 2$/.test(ls[0]) && ls[1] === 'warn: rejected_codes not_supported=1,usage=1', dg.out);
+      fs.rmSync(path.join(CACHE, 'rejected'), { recursive: true, force: true });
+      sf.queue('ask_question', [{ rpcError: { code: -32602, message: 'refused by the server' } }]);
+      const h2 = await hookA('business-analyst', 'ask_question "Valid but refused"');
+      t('CB-8 server refusal: the hook stores validation_failed', h2.s.applied.length === 0 && h2.s.rejected.join() === 'validation_failed', h2.out);
+      const dg2 = await ttA(['digest']);
+      t('CB-8 digest shows validation_failed=1', /rejected 1$/.test(dg2.out.split('\n')[0]) && dg2.out.split('\n')[1] === 'warn: rejected_codes validation_failed=1', dg2.out);
+      fs.rmSync(path.join(CACHE, 'rejected'), { recursive: true, force: true });
+    }
+    // PB-1 create_issue unchanged on a cold run: main's request first, then get_project, then the mapped send
+    {
+      const a = await go(['create_issue', 'Cold run']);
+      t('PB-1 create_issue cold run: legacy request, get_project, mapped request (in this order)', a.seen.map((x) => x.tool).join() === 'create_issue,get_project,create_issue' && a.r.code === 0 && keys(a.seen[2].args) === 'idempotencyKey,projectId,title', a.seen.map((x) => x.tool).join() + ' ' + a.r.out);
+    }
+    await sf.stop();
+    setUrl(fake.url);
     clearQueue();
   }
 
