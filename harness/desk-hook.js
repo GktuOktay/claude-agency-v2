@@ -4,6 +4,8 @@
 // Reads the payload on stdin, always exits 0, prints nothing except the path_in_payload hint as JSON systemMessage. Logs `op key status` lines only (no payload text).
 // Identity comes only from the payload's agent_type. The port is called as a module (bin/tt.js run), never as a command.
 // The floor (gate units, role table, secret scan) is desk-floor.js; the deny list below is code, not policy.
+// Spec 0036: the process entry main() turns on the question package check (handle opts.questionPackage === true): an ask_question
+// is refused as recommendation_missing, question_multiple or question_too_long; handle() without the option is unchanged.
 
 const fs = require('fs');
 const os = require('os');
@@ -174,8 +176,29 @@ function unitHasWrite(top, unit) {
   } catch (e) { return false; }
 }
 
+// ---- question package (spec 0036, REQ-16/17) -------------------------------------------------------------
+// Fixed hints, one per code; they name the code and the remedy and never carry text from the line.
+const PKG_HINT = {
+  recommendation_missing: 'ERR recommendation_missing add exactly one recommendation="<text>" with at least one letter or digit',
+  question_multiple: 'ERR question_multiple one decision per question: at most one question mark in the title',
+  question_too_long: 'ERR question_too_long body at most 5 non-empty lines and 1500 characters',
+};
+// Pure check of one ask_question (positional words and name=value pairs, @<file> already expanded). Returns a code or null.
+// Order when several defects: recommendation_missing, question_multiple, question_too_long. Characters are code points.
+function packageCode(pos, vals) {
+  const named = (n) => vals.filter((x) => x.n.toLowerCase() === n).map((x) => x.v);
+  const recs = named('recommendation');
+  if (recs.length !== 1 || !/[\p{L}\p{N}]/u.test(recs[0])) return 'recommendation_missing';
+  const titles = (pos.length ? [pos[0]] : []).concat(named('title'));
+  if (titles.some((s) => (String(s).match(/[?\uFF1F]/g) || []).length >= 2)) return 'question_multiple';
+  const bodies = (pos.length > 1 ? [pos[1]] : []).concat(named('body'));
+  const tooLong = (s) => Array.from(String(s)).length > 1500 || String(s).split(/\r\n|[\n\r\u2028\u2029]/).filter((l) => l.trim() !== '').length > 5;
+  if (bodies.some(tooLong)) return 'question_too_long';
+  return null;
+}
+
 // ---- main ------------------------------------------------------------------------------------------------
-// opts: policyPath, projectsRoot, scratchRoots, deadlineMs, run (port entry), now. Returns a summary for tests; never throws.
+// opts: questionPackage (only `true` turns the package check on; main() passes it), policyPath, projectsRoot, scratchRoots, deadlineMs, run (port entry), now. Returns a summary for tests; never throws.
 function handle(payload, opts) {
   opts = opts || {};
   const sum = { applied: [], rejected: [], unsent: [], hints: [] };
@@ -279,6 +302,10 @@ function handle(payload, opts) {
       // value bad_line last
       if (pos.some((p) => /^-/.test(p) || /^@/.test(p))) { reject(op, '-', 'bad_line', raw); return; }
       if (vals.some((x) => /^@/.test(x.v) || /^-/.test(x.v))) { reject(op, pos[0] || '-', 'bad_line', raw); return; }
+      if (opts.questionPackage === true && op === 'ask_question') {
+        let pc; try { pc = packageCode(pos, vals); } catch (e) { pc = 'recommendation_missing'; }
+        if (pc) { reject(op, pos[0] || '-', pc, raw); if (!sum.hints.includes(PKG_HINT[pc])) sum.hints.push(PKG_HINT[pc]); return; }
+      }
       const argv = [op].concat(pos);
       for (const x of vals) argv.push('--' + x.n, x.v);
       jobs.push({ op, key: pos[0] || '-', argv, raw });
@@ -305,7 +332,7 @@ function main() {
   try { buf = fs.readFileSync(0, 'utf8'); } catch (e) { return; }
   let p; try { p = JSON.parse(buf); } catch (e) { return; }
   if (!p || typeof p !== 'object') return;
-  const sum = handle(p, {});
+  const sum = handle(p, { questionPackage: true });
   // AC-15: SubagentStop has no non-blocking model-visible channel; the hint goes out as JSON `systemMessage` (no `decision`, exit 0).
   if (sum && sum.hints && sum.hints.length) { try { process.stdout.write(JSON.stringify({ systemMessage: sum.hints.join('\n') }) + '\n'); } catch (e) { /* never stops a unit */ } }
 }
