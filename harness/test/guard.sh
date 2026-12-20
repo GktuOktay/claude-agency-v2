@@ -1697,9 +1697,33 @@ D@@gh pr merge 5 -R ''
 D@@gh pr merge 5 -sR ""
 D@@gh pr merge 5 -tR x
 D@@gh pr merge 5 -AR x
-A@@gh pr merge 5 -R
+D@@gh pr merge 5 -R
 A@@gh pr merge 5 -R "$X"
-A@@gh pr merge 5 -t -R
+D@@gh pr merge 5 -t -R
+EOF
+# --- spec 0034 item 1 (AC-1): S-43, nested subshells written `((` and arithmetic are told apart by the pair of the second `(` ---
+i4 "0034 S-43 nested subshells" - "$R0" <<'EOF'
+A@@((cat) <<\E@N@it's@N@E@N@)@N@git push origin main # don't
+A@@((cd a; ls); cat <<\E@N@it's@N@E@N@)@N@git push origin main@N@cat <<\E@N@don't@N@E
+A@@((cat) <<\E@N@it's@N@E@N@)@N@git reset --hard # don't
+A@@((cat) <<'E F'@N@it's@N@E F@N@)@N@git push origin main # don't
+A@@((cat) <<\E@N@it's@N@E@N@(true))@N@git push origin main # don't
+A@@((echo a); (cat <<\E@N@it's@N@E@N@))@N@git push origin main # don't
+A@@((cat <<\E@N@it's@N@E@N@) )@N@git push origin main # don't ))
+A@@(((cat) <<\E@N@it's@N@E@N@))@N@git push origin main # don't
+A@@x=$((cat) <<\E@N@it's@N@E@N@)@N@git -C "/x/my app" push origin main # don't
+EOF
+i4 "0034 S-43 no opinion" - "$R0" <<'EOF'
+N@@((cat) <<'E'@N@plain git push origin main@N@E@N@)
+N@@((cat) <<\E@N@it's@N@E@N@)@N@git push origin feat/x # don't
+EOF
+i4 "0034 S-43 arithmetic still asks" - "$R0" <<'EOF'
+A@@(( N = 1 << 4 ))@N@git push origin main@N@cat > f <<E@N@3@N@4@N@5@N@E
+A@@(( a = (1+2) << 3 ))@N@git push origin main@N@cat > f <<E@N@3@N@E
+A@@(( a = 1 << 2@N@))@N@git push origin main@N@cat <<E@N@2@N@E
+A@@f(){ (( a = 1 << 2 )); }@N@git push origin main@N@cat <<E@N@2@N@E
+A@@(( N = 1 << 4@N@git push origin main
+A@@((( a = 1 << 2 ))@N@git push origin main@N@cat <<E@N@2@N@E@N@)
 EOF
 # AC-12: both lookups of a PR merge carry --repo=<value>, kept per PR and repository
 mkdir -p "$TP/stgh"; : > "$TP/stgh.log"
@@ -1726,6 +1750,309 @@ for md in default auto; do
     t "0032 text ($md): remote get-url $s gives the unread-config text" yes "$( TP="$TP/bg-$s-$md"; has "$X_FAIL" )"
   done
 done
+
+# --- spec 0034 items 2 and 3 (AC-2, AC-3): S-39 rest (a missing -R value) and S-41 (repository form, PR argument) ---
+i4g "0034 -R without a value, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr merge 5 -R
+D@@gh pr merge 5 -sR
+D@@gh pr merge 5 -t -R
+D@@gh pr merge 5 --subject -R
+D@@gh pr merge 5 -R -t x
+D@@gh pr merge 5 -R $(echo o/r)
+A@@gh pr merge 5 -R "$X"
+EOF
+i4g "0034 -R without a value, green" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh pr merge 5 -R
+A@@gh pr merge 5 -sR
+A@@gh pr merge 5 -t -R
+A@@gh pr merge 5 --subject -R
+A@@gh pr merge 5 -R -t x
+A@@gh -R -x pr merge 5
+A@@gh -R -x release create v1
+A@@gh --repo --yes repo delete o/r
+A@@gh -R -x secret set X
+EOF
+# an override is read before the form: a red merge naming a repository or a PR URL of any shape is refused
+i4g "0034 forms, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr merge https://github.com/o/r/pull/5
+D@@gh pr merge o:b
+D@@gh pr merge 5 -R evil.example/o/r
+EOF
+# stub gh that logs its arguments and answers SUCCESS and test; no override set
+mkdir -p "$TP/st4gh"; : > "$TP/st4gh.log"
+printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *statusCheckRollup*) echo SUCCESS;; *baseRefName*) echo test;; esac\n' "$TP/st4gh.log" > "$TP/st4gh/gh"; chmod +x "$TP/st4gh/gh"
+# each row: <A|N>@@<lookups>@@<pattern every lookup holds: - none, ! none holds --repo>@@<command>
+while IFS= read -r line; do
+  case "$line" in *@@*@@*@@*) ;; *) continue;; esac
+  ex=${line%%@@*}; rr=${line#*@@}; n=${rr%%@@*}; rr=${rr#*@@}; pat=${rr%%@@*}; cmd=${rr#*@@}
+  case "$ex" in A) ex=ask;; *) ex=allow;; esac
+  for md in default auto; do
+    : > "$TP/st4gh.log"
+    got=$( GPATH="$TP/st4gh:$GPATH"; gb - "$R0" "$cmd" "$md" )
+    t "0034 stub ($md): $cmd" "$ex" "$got"
+    t "0034 stub ($md): $cmd: lookups" "$n" "$(wc -l < "$TP/st4gh.log" | tr -d ' ')"
+    case "$pat" in
+      -) ;;
+      '!') t "0034 stub ($md): $cmd: none with --repo" 0 "$(grep -c -- '--repo' "$TP/st4gh.log")";;
+      *) t "0034 stub ($md): $cmd: every lookup holds $pat" 0 "$(grep -vcwF -- "$pat" "$TP/st4gh.log")";;
+    esac
+  done
+done <<'EOF'
+A@@2@@!@@gh pr merge 5 -R
+A@@2@@--repo=o/r@@gh pr merge 5 -R o/r
+A@@2@@--repo=github.com/o/r@@gh pr merge 5 -R github.com/o/r
+A@@2@@--repo=my-org/repo.name_1@@gh pr merge 5 -R my-org/repo.name_1
+A@@2@@--repo=o/r@@gh pr merge 5 -sR o/r
+A@@2@@--repo=o/r@@gh pr merge 5 --repo=o/r
+A@@0@@-@@gh pr merge 5 -R evil.example/o/r
+A@@0@@-@@gh pr merge 5 -R h/a/1
+A@@0@@-@@gh pr merge 5 -R o/r/x
+A@@0@@-@@gh pr merge 5 -sR evil.example/o/r
+A@@0@@-@@gh pr merge 5 --repo=https://x/o/r
+A@@0@@-@@gh pr merge 5 -R ghe.com/o/r
+A@@0@@-@@gh pr merge 5 -R 'o/r --web'
+A@@0@@-@@gh pr merge https://evil.example/o/r/pull/5
+A@@2@@-@@gh pr merge https://github.com/o/r/pull/5
+N@@2@@-@@gh pr merge o:b
+N@@2@@5@@gh pr merge --subject "fix: a" 5
+N@@2@@5@@gh pr merge -sbfeat 5
+A@@2@@5@@gh pr merge -R -t x 5
+EOF
+
+# --- spec 0034 item 5 (AC-5): option words before the `gh` subcommand ---
+i4g "0034 option words, base main green" - "$R0" COMPANY_PR_BASE=main COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@gh pr -t x merge 5
+A@@gh pr --squash=true merge 5
+A@@gh pr -t x -b y merge 5
+N@@gh pr list --search merge
+N@@gh pr -t x view 5
+N@@gh pr --squash=true list
+A@@gh repo --yes=true delete o/r
+A@@gh issue --yes=true delete 5
+A@@gh workflow --ref=x run y
+EOF
+i4g "0034 option words, base test one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@gh pr -t x merge 5
+D@@gh pr --squash=true merge 5
+D@@gh pr -t x -b y merge 5
+N@@gh pr list --search merge
+N@@gh pr -t x view 5
+N@@gh pr --squash=true list
+A@@gh repo --yes=true delete o/r
+A@@gh issue --yes=true delete 5
+A@@gh workflow --ref=x run y
+EOF
+i4g "0034 option words, base test green" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+N@@gh pr -t x merge 5
+N@@gh pr list --search merge
+N@@gh pr -t x view 5
+N@@gh pr --squash=true list
+A@@gh repo --yes=true delete o/r
+A@@gh issue --yes=true delete 5
+A@@gh workflow --ref=x run y
+EOF
+# the stub variant of the same: a PR merge behind options names PR 5 in both lookups (row: <A|N>@@<lookups>@@<pattern, - none, ! no --repo>@@<command>)
+ghrows() {
+  while IFS= read -r line; do
+    case "$line" in *@@*@@*@@*) ;; *) continue;; esac
+    ex=${line%%@@*}; rr=${line#*@@}; n=${rr%%@@*}; rr=${rr#*@@}; pat=${rr%%@@*}; cmd=${rr#*@@}
+    case "$ex" in A) ex=ask;; *) ex=allow;; esac
+    for md in default auto; do
+      : > "$TP/st4gh.log"
+      got=$( GPATH="$TP/st4gh:$GPATH"; gb - "$R0" "$cmd" "$md" )
+      t "0034 AC-5/8 stub ($md): $cmd" "$ex" "$got"
+      t "0034 AC-5/8 stub ($md): $cmd: lookups" "$n" "$(wc -l < "$TP/st4gh.log" | tr -d ' ')"
+      case "$pat" in
+        -) ;;
+        '!') t "0034 AC-5/8 stub ($md): $cmd: none with --repo" 0 "$(grep -c -- '--repo' "$TP/st4gh.log")";;
+        *) t "0034 AC-5/8 stub ($md): $cmd: every lookup holds $pat" 0 "$(grep -vcwF -- "$pat" "$TP/st4gh.log")";;
+      esac
+    done
+  done
+}
+ghrows <<'EOF'
+N@@2@@5@@gh pr -t x merge 5
+N@@2@@5@@gh pr --squash=true merge 5
+N@@2@@5@@gh pr -t x -b y merge 5
+EOF
+
+# --- spec 0034 item 6 (AC-8): GH_REPO= and GH_HOST= before `gh pr merge` (a bare assignment in an earlier segment only asks) ---
+i4g "0034 GH_REPO and GH_HOST, base test green" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS <<'EOF'
+A@@GH_REPO=o/r gh pr merge 5
+A@@env GH_REPO=o/r gh pr merge 5
+A@@export GH_REPO=o/r && gh pr merge 5
+A@@GH_HOST=evil.example gh pr merge 5
+A@@GH_REPO=a/b gh pr view 5; gh pr merge 5
+A@@GH_REPO=a/b; gh pr merge 5
+N@@GH_REPO=o/r gh pr view 5
+EOF
+i4g "0034 GH_REPO and GH_HOST, base test one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+D@@GH_REPO=o/r gh pr merge 5
+D@@env GH_REPO=o/r gh pr merge 5
+D@@export GH_REPO=o/r && gh pr merge 5
+D@@GH_HOST=evil.example gh pr merge 5
+D@@GH_REPO=a/b gh pr view 5; gh pr merge 5
+D@@GH_REPO=a/b; gh pr merge 5
+N@@GH_REPO=o/r gh pr view 5
+EOF
+ghrows <<'EOF'
+A@@2@@--repo=o/r@@GH_REPO=o/r gh pr merge 5
+A@@2@@--repo=o/r@@GH_REPO=a/b GH_REPO=o/r gh pr merge 5
+A@@2@@--repo=o/r@@GH_REPO=a/b gh pr merge 5 -R o/r
+A@@2@@--repo=o/r@@env GH_REPO=o/r gh pr merge 5
+A@@2@@--repo=o/r@@export GH_REPO=o/r && gh pr merge 5
+A@@2@@!@@GH_REPO= gh pr merge 5
+A@@2@@!@@GH_HOST=github.com gh pr merge 5
+A@@0@@-@@GH_REPO=evil.example/o/r gh pr merge 5
+A@@0@@-@@GH_REPO="$X" gh pr merge 5
+A@@0@@-@@GH_HOST=evil.example gh pr merge 5
+A@@2@@!@@GH_REPO=a/b gh pr view 5; gh pr merge 5
+A@@2@@!@@GH_REPO=a/b; gh pr merge 5
+N@@0@@-@@GH_REPO=o/r gh pr view 5
+EOF
+
+# --- spec 0034 items 4 and 9 (AC-4, AC-14): the deadline of the `gh` lookups, and O-4 (a `git commit` whose branch lookup was killed) ---
+# Stubs run side by side in the background, each with its own event files: <a> logs, then sleeps; <b> sleeps only for the checks; <c> fails at once for the checks.
+ghbg() { # ghbg <variant> <a|b|c> <cwd> <command> <mode>
+  (
+    TP="$TP/bg-gh-$1-$5"; mkdir -p "$TP/stub"; : > "$TP/log"; b=$(date +%s)
+    case "$2" in
+      a) printf '#!/bin/sh\necho "$*" >> "%s/log"\nexec sleep 60\n' "$TP";;
+      b) printf '#!/bin/sh\necho "$*" >> "%s/log"\ncase "$*" in *statusCheckRollup*) exec sleep 60;; *baseRefName*) echo test;; esac\n' "$TP";;
+      c) printf '#!/bin/sh\necho "$*" >> "%s/log"\ncase "$*" in *statusCheckRollup*) exit 1;; *baseRefName*) echo test;; esac\n' "$TP";;
+    esac > "$TP/stub/gh"; chmod +x "$TP/stub/gh"
+    GPATH="$TP/stub:$GPATH"; gb - "$3" "$4" "$5" > "$TP/res"; echo $(( $(date +%s) - b )) > "$TP/sec"
+  ) &
+}
+RG=$(command -v git); mkdir -p "$TP/gsl" "$TP/gs128"
+printf '#!/bin/sh\ncase "$*" in *symbolic-ref*) exec sleep 60;; esac\nexec %s "$@"\n' "$RG" > "$TP/gsl/git"
+printf '#!/bin/sh\ncase "$*" in *symbolic-ref*) exit 128;; esac\nexec %s "$@"\n' "$RG" > "$TP/gs128/git"
+chmod +x "$TP/gsl/git" "$TP/gs128/git"
+for md in default auto; do
+  ghbg a1 a "$R0" 'gh pr merge 5' $md
+  ghbg a4 a "$R0" 'gh pr merge 5 -R o/a; gh pr merge 6 -R o/b; gh pr merge 7 -R o/c; gh pr merge 8 -R o/d' $md
+  ghbg b b "$R0" 'gh pr merge 5' $md
+  ghbg c c "$R0" 'gh pr merge 5' $md
+  ghbg d1 a "$R0" 'gh pr merge 5 && git push origin feat/x' $md
+  ghbg d2 a "$TP/r0-main" 'gh pr merge 5; git commit -m x' $md
+  ( TP="$TP/bg-o4sl-$md"; mkdir -p "$TP"; GPATH="$TP/../gsl:$GPATH"; gb - "$R0" 'git commit -m x' "$md" > "$TP/res" ) &
+  ( TP="$TP/bg-o4128-$md"; mkdir -p "$TP"; GPATH="$TP/../gs128:$GPATH"; gb - "$R0" 'git commit -m x' "$md" > "$TP/res" ) &
+done
+wait
+for md in default auto; do
+  t "0034 AC-4 (a) gh hangs ($md): asks"                    ask "$(cat "$TP/bg-gh-a1-$md/res")"
+  t "0034 AC-4 (a) gh hangs ($md): 2 calls"                 2   "$(wc -l < "$TP/bg-gh-a1-$md/log" | tr -d ' ')"
+  t "0034 AC-4 (a) gh hangs ($md): taban dalı text"         yes "$( TP="$TP/bg-gh-a1-$md"; has "taban dalı doğrulanamadı" )"
+  t "0034 AC-4 (a) gh hangs ($md): within 40 s"             yes "$([ "$(cat "$TP/bg-gh-a1-$md/sec")" -lt 40 ] && echo yes || echo no)"
+  t "0034 AC-4 (a) four merges ($md): asks"                 ask "$(cat "$TP/bg-gh-a4-$md/res")"
+  t "0034 AC-4 (a) four merges ($md): at most 3 calls"      yes "$([ "$(wc -l < "$TP/bg-gh-a4-$md/log" | tr -d ' ')" -le 3 ] && echo yes || echo no)"
+  t "0034 AC-4 (a) four merges ($md): within 40 s"          yes "$([ "$(cat "$TP/bg-gh-a4-$md/sec")" -lt 40 ] && echo yes || echo no)"
+  t "0034 AC-4 (b) only the checks hang ($md): asks"        ask "$(cat "$TP/bg-gh-b-$md/res")"
+  t "0034 AC-4 (b) only the checks hang ($md): taban dalı text" yes "$( TP="$TP/bg-gh-b-$md"; has "taban dalı doğrulanamadı" )"
+  t "0034 AC-4 (c) the checks fail at once ($md): no opinion" allow "$(cat "$TP/bg-gh-c-$md/res")"
+  t "0034 AC-4 (d) push after a hung gh ($md): no unread-config text" no "$( TP="$TP/bg-gh-d1-$md"; has "$X_FAIL" )"
+  t "0034 AC-4 (d) commit on main after a hung gh ($md): commit text" yes "$( TP="$TP/bg-gh-d2-$md"; has "doğrudan main dalına commit." )"
+  t "0034 AC-14 symbolic-ref hangs ($md): asks"             ask   "$(cat "$TP/bg-o4sl-$md/res")"
+  t "0034 AC-14 symbolic-ref hangs ($md): hedef dizin text" yes "$( TP="$TP/bg-o4sl-$md"; has "commit: hedef dizin okunamadı" )"
+  t "0034 AC-14 symbolic-ref exits 128 ($md): no opinion"   allow "$(cat "$TP/bg-o4128-$md/res")"
+done
+
+# --- spec 0034 items 7 and 8 (AC-6, AC-7): the script text of a shell, `eval` and `git submodule foreach` is read exactly ---
+i4 "0034 exact script text" - "$R0" <<'EOF'
+A@@bash -c 'git -C "a b" push origin main'
+A@@bash -c 'git -C "$(git rev-parse --show-toplevel)" push origin main'
+A@@bash -c 'cd a&git -C "/x/R&D" push origin main'
+A@@bash -c 'git -C "/x/R;D" push --force origin feat/x'
+A@@bash -c 'gh -R "$(gh repo view --json nameWithOwner -q .nameWithOwner)" release create v1'
+A@@bash -c 'gh -R "$(gh repo view --json nameWithOwner -q .nameWithOwner)" pr merge 5'
+A@@bash -c 'git -C "/x/my log" push origin main'
+A@@bash -c 'git -C "/x/my log" push --force origin feat/x'
+A@@bash -c 'git -C "/x/my status" push origin main'
+A@@bash -c 'git -C "/x/my app" reset --hard'
+A@@eval "git -C '/x/my app' push origin main"
+EOF
+i4 "0034 exact script text, no opinion" - "$R0" <<'EOF'
+N@@bash -c 'git -C "a b" status'
+N@@bash -c 'git -C "a b" log --oneline'
+N@@bash -c 'git log --grep "x push y"'
+N@@bash -c 'git -C "a b" commit -m "then push origin main"'
+N@@bash -c 'git lfs push origin main'
+N@@git -C $(dirname "$f") log --grep "add tag"
+EOF
+i4 "0034 shell forms" - "$R0" <<'EOF'
+A@@bash -o pipefail -c 'git push origin main'
+A@@bash -eu -o pipefail -c 'git push origin main'
+A@@bash -euo pipefail -c 'git push origin main'
+A@@bash -o pipefail -o errexit -c 'git push origin main'
+A@@bash --norc -c 'git push origin main'
+A@@bash -O extglob -c 'git push origin main'
+A@@bash +e -c 'git push origin main'
+A@@bash "-c" 'git push origin main'
+A@@bash -ce 'git push origin main'
+A@@zsh -o pipefail -c 'git push origin main'
+A@@dash -c 'git push origin main'
+A@@bash <<'E'@N@git push origin main@N@E
+A@@bash -s <<'E'@N@git push origin main@N@E
+A@@bash -euo pipefail <<'E'@N@git push origin main@N@E
+A@@bash - <<'E'@N@git push origin main@N@E
+A@@bash /dev/stdin <<'E'@N@git push origin main@N@E
+A@@sh <<'E'@N@git push origin main@N@E
+A@@<<'E' bash@N@git push origin main@N@E
+A@@bash <<<"git push origin main"
+A@@git submodule foreach 'git push origin main'
+A@@git submodule --quiet foreach 'git push origin main'
+A@@git -C a submodule foreach 'git push origin main'
+A@@git submodule foreach --recursive "gh release create v1"
+A@@bash -o pipefail -c "cd x; rm -rf build"
+A@@bash -c "rm -rf build"
+A@@bash -c "npm publish"
+EOF
+i4 "0034 shell forms, no opinion" - "$R0" <<'EOF'
+N@@bash -o pipefail -c "git push origin feat/x"
+N@@bash <<'E'@N@echo hi@N@E
+N@@bash script.sh <<'E'@N@git push origin main@N@E
+N@@bash script.sh -ce 'git push origin main'
+N@@bash -c 'echo "rm -rf x"'
+N@@git submodule status
+N@@git submodule foreach 'git status'
+EOF
+i4 "0034 branch switch in a script text, on main" - "$TP/r0-main" <<'EOF'
+A@@git submodule foreach 'git checkout dev' && git push
+A@@git submodule foreach git checkout dev && git push
+A@@bash -c 'cd ../o && git checkout dev' && git push
+EOF
+x4 "0034 push in git submodule foreach, quoted" - "$R0" "git submodule foreach 'git push origin feat/x'" "$X_EXT"
+x4 "0034 push in git submodule foreach, unquoted" - "$R0" "git submodule foreach git push origin feat/x" "$X_EXT"
+
+# spec 0034 gate round 2. S-62: a chain of eval or foreach is read once per link level, so 300 or 800 links end well inside a 10 s
+# bound (a run past it is stopped and reads error(rc=3)) and still ask; equal script texts are read once; past 32 script reads one
+# call asks. S-63: zsh ends `((` at a quoted `))`, so the text is read flat as well. S-65: gh pr merge inside git submodule foreach
+# merges in another repository: it asks with the -R text and runs no lookup (a red check would refuse).
+printf '%s\n' 'const r = require("child_process").spawnSync(process.execPath, [process.env.S62_GUARD], { input: require("fs").readFileSync(0), timeout: 10000, maxBuffer: 1 << 26 });' \
+  'if (r.error || r.status === null) process.exit(3);' 'process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exit(r.status);' > "$TP/s62.js"
+s62() { # s62 <name> <expected> <command>
+  for md in default auto; do GUARD="$TP/s62.js"; s62r=$(gb - "$R0" "$3" "$md" S62_GUARD="$H/guard.js"); GUARD=; t "0034 round 2 S-62 ($md): $1" "$2" "$s62r"; done
+}
+s62 "eval x300, then a push" ask "$(printf 'eval %.0s' $(seq 300))true; git push origin main"
+s62 "eval x800, then a push" ask "$(printf 'eval %.0s' $(seq 800))true; git push origin main"
+s62 "foreach x300, then a push" ask "$(printf 'git submodule foreach %.0s' $(seq 300))true; git push origin main"
+s62 "foreach x300, a push at the end" ask "$(printf 'git submodule foreach %.0s' $(seq 300))git push origin feat/x"
+s62 "eval x5 before a quoted rm" ask "eval eval eval eval eval 'rm -rf build'"
+s62 "eval x5 before a quoted push" ask "eval eval eval eval eval 'git push origin main'"
+s62 "40 different script texts" ask "$(for n in $(seq 40); do printf "bash -c 'echo %s'; " "$n"; done)"
+s62 "40 equal script texts" allow "$(printf "bash -c 'echo hi'; %.0s" $(seq 40))"
+i4 "0034 round 2 S-63 zsh ends (( at a quoted ))" - "$R0" <<'EOF'
+A@@((x '));' ) <<E@N@'@N@git push origin main@N@E@N@) # '
+A@@((x "));" ) <<E@N@"@N@git push origin main@N@E@N@) # "
+A@@((x $'));' ) <<E@N@'@N@git push origin main@N@E@N@) # '
+N@@((x '));' ) <<E@N@'@N@echo hi@N@E@N@) # '
+EOF
+i4g "0034 round 2 S-65 gh pr merge in foreach, one check red" - "$R0" COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS,FAILURE <<'EOF'
+A@@git submodule foreach 'gh pr merge 5'
+A@@git submodule foreach gh pr merge 5
+A@@bash -c 'git submodule foreach "gh pr merge 5"'
+EOF
+x4 "0034 round 2 S-65 gh pr merge in foreach, green checks" - "$R0" "git submodule foreach 'gh pr merge 5'" "-R ile adı verilen depoda PR birleştirme." COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
