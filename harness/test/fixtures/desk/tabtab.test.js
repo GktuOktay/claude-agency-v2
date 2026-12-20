@@ -416,6 +416,20 @@ const clearQueue = () => { fs.rmSync(path.join(CACHE, 'queue'), { recursive: tru
     fs.renameSync(tokFile('agency-gate') + '.off', tokFile('agency-gate'));
     const f2 = await ttA(['flush']);
     t('AC-16 flush after the token is back: still nothing sent', f2.out.startsWith('flush sent=0 kept=0') && reqs() === n0, f2.out);
+    // spec 0035 A-6 (delta): the gate identity through a supported op. The entry is hand-made, in a child process that shares
+    // HOME with tt (same queue key, same cache), because no gate op can reach the queue any more (CB-6).
+    const QADD = path.join(T, 'queueadd.js');
+    fs.writeFileSync(QADD, "const C = require(process.argv[2]); const q = C.queueAdd(process.argv[3], { op: 'comment', args: { _: ['DEM-1', 'gate identity note'] }, idem: 'gate-idem-1', role: 'hook:qa-engineer', tokenRole: 'agency-gate', at: new Date().toISOString() }); console.log(q);\n");
+    clearQueue();
+    fs.renameSync(tokFile('agency-gate'), tokFile('agency-gate') + '.off');
+    const qa = await spawnA([QADD, path.join(REPO, 'harness/bin/desk/common.js'), CACHE]);
+    t('AC-16 hand-made gate entry: one entry queued in the cache tt reads', qa.code === 0 && queueFiles().length === 1, qa.out + qa.err);
+    const n3 = reqs();
+    const f3 = await ttA(['flush']);
+    t('AC-16 gate token missing: flush keeps the entry and sends nothing', f3.out.startsWith('flush sent=0 kept=1') && queueFiles().length === 1 && reqs() === n3, f3.out);
+    fs.renameSync(tokFile('agency-gate') + '.off', tokFile('agency-gate'));
+    const f4 = await ttA(['flush']);
+    t('AC-16 gate token back: flush sends the entry as the gate identity (agency-gate), queue empty', f4.out.startsWith('flush sent=1') && reqs() === n3 + 1 && last().tool === 'comment' && last().role === 'agency-gate' && queueFiles().length === 0, f4.out + ' ' + last().role);
   }
 
   // ---- AC-17 envelope floor ---------------------------------------------------------------------------------
