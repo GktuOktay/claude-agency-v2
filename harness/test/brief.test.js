@@ -178,6 +178,15 @@ refused("unparsable_read: free prose", ["0110", "U3"], "unparsable_read");
 refused("unparsable_read: an id inside a note", ["0110", "U4"], "unparsable_read");
 refused("no_ids", ["0110", "U5"], "no_ids");
 refused("unknown_id for a section", ["0110", "U6"], "unknown_id");
+mkspec("0112", "hyphen", ["| H1 | AC-1-3, AC-5 | `x` | eng |", "| H2 | REQ-1-2, AC-5 | `x` | eng |", "| H3 | AC-3-1 | `x` | eng |", "| H4 | AC-1-1 | `x` | eng |", "| H5 | AC-1-3a | `x` | eng |", "| H6 | AC-1-3-5 | `x` | eng |", "| H7 | AC-1-9 | `x` | eng |"], ["- [ ] AC-2 \u2014 two", "- [ ] AC-3 \u2014 three", "- [ ] AC-5 \u2014 five", "- [ ] REQ-1 \u2014 r1", "- [ ] REQ-2 \u2014 r2"]);
+{ const r = run(["0112", "H1"]); t("0037 hyphen range AC-1-3, AC-5 compiles", 0, r.code);
+  yes("0037 hyphen range reads AC-3 and AC-5", /AC-3/.test(r.out) && /AC-5/.test(r.out)); }
+t("0037 hyphen range REQ-1-2 compiles", 0, run(["0112", "H2"]).code);
+refused("0037 a>b AC-3-1", ["0112", "H3"], "unparsable_read");
+refused("0037 a=b AC-1-1", ["0112", "H4"], "unparsable_read");
+refused("0037 trailing letter AC-1-3a", ["0112", "H5"], "unparsable_read");
+refused("0037 three parts AC-1-3-5", ["0112", "H6"], "unparsable_read");
+refused("0037 missing id in hyphen range", ["0112", "H7"], "unknown_id AC-4");
 mkspec("0111", "dup", ["| Q1 | AC-5 | `x` | eng |"], ["- [ ] AC-5 \u2014 first", "- [ ] AC-5 \u2014 again"]);
 refused("ambiguous_id", ["0111", "Q1"], "ambiguous_id");
 refused("usage: ../x as number", ["../x", "P1"], "usage");

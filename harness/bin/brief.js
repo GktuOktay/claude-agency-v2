@@ -186,7 +186,10 @@ function parseRead(cell) {
     const secOne = (num) => { items.push({ type: "sec", key: num }); last = "sec"; };
     const idsClause = (r) => {
       let q;
-      if ((q = r.match(/^(AC|REQ)-(\d+)\s*(?:\.\.|\s+to\s+)\s*(?:(AC|REQ)-)?(\d+)$/))) {
+      if ((q = r.match(/^(AC|REQ)-(\d+)-(\d+)$/))) {
+        if (Number(q[2]) >= Number(q[3])) throw bad(raw);
+        pushIds(q[1].toLowerCase(), Number(q[2]), Number(q[3]), raw);
+      } else if ((q = r.match(/^(AC|REQ)-(\d+)\s*(?:\.\.|\s+to\s+)\s*(?:(AC|REQ)-)?(\d+)$/))) {
         if (q[3] && q[3] !== q[1]) throw bad(raw);
         pushIds(q[1].toLowerCase(), Number(q[2]), Number(q[4]), raw);
       } else if ((q = r.match(/^(AC|REQ)-(\d+)$/))) pushIds(q[1].toLowerCase(), Number(q[2]), Number(q[2]), raw);
