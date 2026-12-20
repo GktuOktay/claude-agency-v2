@@ -1,12 +1,15 @@
 # Spec 0034 teslim kaydı: guard takip düzeltmeleri
 
-Durum: teslim hazır, 2026-12-20. Spec 0034, Lane 3. QA ve AppSec tur 2: GEÇER. İç denetim 3 maddeyi CEO'ya yükseltti; HIGH ve üstü ile MEDIUM yok.
+Durum: teslim edildi, 2026-12-20. Spec 0034, Lane 3. QA ve AppSec tur 2: GEÇER. İç denetim 3 maddeyi CEO'ya yükseltti; HIGH ve üstü ile MEDIUM yok.
 
 ## Teslim yolu
 - Kod head `79912638d27206d33cac5a55adaeef9a757de88b`.
 - PR https://github.com/GktuOktay/claude-agency-v2/pull/89, `spec/0034-guard-followups` -> `dev`. CI zamanında head `e351e4b` (kod head'inden sonra yalnız belge commit'leri).
 - CI `check`, head `e351e4b`: SUCCESS, 2026-12-19T18:32:24Z - 18:42:38Z, 10 dk 14 sn, sınır 20 dk. Spec §9 süre ölçümü bununla karşılandı (A-7).
-- Bu PR yalnız `dev` içindir. `main` birleştirmesi CEO'ya gider.
+- PR #89 -> `dev`, head `28a98bf`, CI yeşil, birleştirme `b0a4626`.
+- PR #90, `dev` -> `test`, head `b0a4626`, CI yeşil, birleştirme `a6a07b2`.
+- PR #91, `test` -> `main`, head `a6a07b2`, CI yeşil; CEO 2026-12-20'de imzanın geçerli olduğunu bildirdi ve birleştirmeyi sohbette onayladı, ana oturum birleştirdi: `86a6b09`.
+- S-64, S-68, S-69, S-70 sonraki guard spec'ini bekliyor.
 
 ## Doğrulama
 - QA tur 2: GEÇER. Rapor: `docs/kanit/0034-qa.md`; tur 1 metni `docs/kanit/0034-qa-r1.md`.
@@ -32,8 +35,8 @@ Durum: teslim hazır, 2026-12-20. Spec 0034, Lane 3. QA ve AppSec tur 2: GEÇER.
 ## Açık kalanlar / CEO'ya
 Açık LOW: S-64, S-68, S-69, S-70, Q-3 (5 adet; bir spec'te 3'ten fazla LOW CEO'ya gider).
 - CEO, 2026-12-20 oturum sohbetinde bu 5 LOW'u kalan risk olarak kabul etti. S-64, S-68, S-69 ve S-70 sonraki guard spec'ine gider. Bu kabul `main`'e birleştirme onayı değildir.
-- `harness/test` altında değişen (silinen) satır var; kural 4 gereği tüm PR CEO'ya gider.
-- `main` birleştirmesi CEO onayı ister; ana oturum kendisi birleştirmez.
+- [x] `harness/test` altında değişen (silinen) satır var; kural 4 gereği tüm PR CEO'ya gider. CEO onayladı (PR #91).
+- [x] `main` birleştirmesi CEO onayı ister; ana oturum kendisi birleştirmez. CEO onayladı; PR #91 `test` -> `main` birleştirildi (`86a6b09`).
 
 ## Kararlar (Ruling)
 - Ruling: tur 2 düzeltmeleri tek commit setinde toplandı — `.claude/rules/routing.md` "fix rounds" — gate'ler en fazla 2 tur çalıştı — fazladan tur maliyeti.

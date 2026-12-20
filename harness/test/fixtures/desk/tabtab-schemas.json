@@ -1,0 +1,102 @@
+{
+  "_source": "docs/kanit/0035-diagnosis.md section 4.1: the TabTab MCP tool input schemas as served to a Claude Code session",
+  "_date": "2026-12-20",
+  "_note": "Written by hand from the diagnosis, not read from the live server (spec 0035, A-2). Every input is strict: a key not listed under props is refused. required lists the keys that must be present. string: min/max are lengths in characters. integer: min/max are values. A tool absent here is not checked by the strict fake.",
+  "tools": {
+    "create_issue": {
+      "write": true,
+      "required": ["projectId", "title", "idempotencyKey"],
+      "props": {
+        "projectId": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+        "title": { "type": "string", "min": 1, "max": 200 },
+        "idempotencyKey": { "type": "string", "min": 8, "max": 128 },
+        "body": { "type": "string", "max": 20000 },
+        "status": { "type": "string" },
+        "priority": { "type": "string" },
+        "assignee": { "type": "string" },
+        "labels": { "type": "array" },
+        "parentId": { "type": "string" },
+        "cycleId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "moduleIds": { "type": "array" },
+        "estimate": { "type": "integer" },
+        "due": { "type": "string" },
+        "specRef": { "type": "string", "max": 64 }
+      }
+    },
+    "ask_question": {
+      "write": true,
+      "required": ["projectId", "title", "idempotencyKey"],
+      "props": {
+        "projectId": { "type": "string", "min": 1, "max": 64 },
+        "title": { "type": "string", "min": 1, "max": 200 },
+        "idempotencyKey": { "type": "string", "min": 8, "max": 128 },
+        "body": { "type": "string", "max": 20000 },
+        "recommendation": { "type": "string", "max": 2000 },
+        "source": { "type": "string", "max": 200 },
+        "relatedTo": { "type": "string", "max": 80 },
+        "roundId": { "type": "string", "min": 1, "max": 64, "pattern": "^[A-Za-z0-9_.:-]+$" },
+        "roundTitle": { "type": "string", "max": 200 },
+        "kind": { "type": "string", "enum": ["single", "multi", "yesno", "ranking", "number", "date", "text"] },
+        "options": { "type": "array", "maxItems": 6 },
+        "recommended": { "type": "object" },
+        "spec": { "type": "object" }
+      }
+    },
+    "create_delivery": {
+      "write": true,
+      "required": ["projectId", "title", "idempotencyKey"],
+      "props": {
+        "projectId": { "type": "string", "min": 1, "max": 64 },
+        "title": { "type": "string", "min": 1, "max": 200 },
+        "idempotencyKey": { "type": "string", "min": 8, "max": 128 },
+        "releaseNotes": { "type": "string", "max": 20000 },
+        "repo": { "type": "string", "max": 500 },
+        "pr": { "type": "string", "max": 200 },
+        "version": { "type": "string", "max": 80 },
+        "ci": { "type": "string", "enum": ["passed", "failed", "running", "none"] },
+        "issueIds": { "type": "array" }
+      }
+    },
+    "create_report": {
+      "write": true,
+      "required": ["projectId", "title", "body", "idempotencyKey"],
+      "props": {
+        "projectId": { "type": "string", "min": 1, "max": 64 },
+        "title": { "type": "string", "min": 1, "max": 200 },
+        "body": { "type": "string", "max": 100000 },
+        "idempotencyKey": { "type": "string", "min": 8, "max": 128 },
+        "attachments": { "type": "array", "maxItems": 20 }
+      }
+    },
+    "create_risk": {
+      "write": true,
+      "required": ["projectId", "title", "probability", "impact", "idempotencyKey"],
+      "props": {
+        "projectId": { "type": "string", "min": 1, "max": 64 },
+        "title": { "type": "string", "min": 1, "max": 200 },
+        "probability": { "type": "integer", "min": 1, "max": 5 },
+        "impact": { "type": "integer", "min": 1, "max": 5 },
+        "idempotencyKey": { "type": "string", "min": 8, "max": 128 },
+        "mitigation": { "type": "string", "max": 5000 }
+      }
+    },
+    "comment": {
+      "write": true,
+      "required": ["recordType", "id", "text"],
+      "props": {
+        "recordType": { "type": "string", "enum": ["issue", "question", "decision", "spec"] },
+        "id": { "type": "string", "min": 1, "max": 64 },
+        "text": { "type": "string", "min": 1, "max": 5000 }
+      }
+    },
+    "save_work_summary": {
+      "write": true,
+      "required": ["item", "summary"],
+      "props": {
+        "item": { "type": "string", "min": 1, "max": 64 },
+        "summary": { "type": "string", "min": 1, "max": 3200 }
+      }
+    }
+  }
+}
