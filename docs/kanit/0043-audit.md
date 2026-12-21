@@ -58,3 +58,62 @@ Cross-spec note (outside 0043, not counted): 0037 is not on `origin/main`, but d
 - Three gate rounds on two gates for a MEDIUM fixed by a docs reword: the secret-scan step could run in `check --fast`.
 - Evidence spread over several AppSec and QA files breaks the Exception 1 reading (`0043-appsec.md` only): one report file per gate, one section per round.
 - Merging dev before the final gate round would have shown A-2 and A-3 earlier.
+
+## Round 2 (head 27841a1, diff from f8c45e7)
+
+- Spec: 0043 · Gate: internal-auditor · Round: 2 · Head: 27841a1 (docs only after the gate head 0d78acc)
+- Verdict: ESCALATE TO CEO
+- Open findings: CRITICAL 0 · HIGH 0 · MEDIUM 1 (A-8) · LOW 1 (A-4) · INFO 2 (A-7, A-10). Folded residuals S-01 LOW, S-04 LOW, S-R3-01 INFO unchanged after re-rating; they change `harness/`, so they count as open under rule 4 Exception 1.
+
+### Evidence (run by the auditor at 27841a1, from `<scratchpad>/w43`)
+| Command | Result |
+|---|---|
+| `node harness/approval.js verify specs/active/0043-deploy-approval.md <main checkout>/approvals harness/keys/ceo.pub.pem` | `APPROVED` (an absolute spec path prints `NOT APPROVED: no approval record`; the record is looked up by the relative path) |
+| `git diff --stat f8c45e7 27841a1 -- specs/active/0043-deploy-approval.md` | no change |
+| `git -c core.quotePath=true diff --raw --no-renames origin/dev...HEAD` | 20 entries, mode 100644, status A or M, all in `Unlocks:` or F0/F1/F2 packet files; none quoted, no 120000/160000, nothing under `.github/workflows/` or `approvals/`, no `D`, no 0037 path, no separate AppSec round files |
+| `git diff --stat 236f96d 9cdfc7a` | only 0043 content (22 files); no 0038 or 0039 line lost |
+| `git diff origin/dev HEAD -- .claude/rules/routing.md` | 1 removed (`Order reasons: ...`), 1 added (`After each handback compare its Head: ...`); matches AC-13 and §7.3 |
+| `git diff --stat 0d78acc 27841a1` | only `docs/kanit/0043-appsec.md`, `docs/kanit/0043-qa.md` |
+| `node harness/bin/lint.js` | `LINT GREEN: 90 ok, 0 failed`; `ok unlocks-header: 3 active spec(s)`, `ok index-budget`; known WARN `fixture-sanitized` (also on dev) |
+| `node harness/bin/site-data.js --check` | `site map data is current` |
+| `node harness/test/deploy-approval.test.js` | `DEPLOY APPROVAL TESTS GREEN: 157 passed, 0 failed` |
+| `sh harness/test/guard.sh` | `GUARD TESTS GREEN: 3564 passed, 0 failed`, exit 0 |
+| `git status --short` after the runs | clean |
+| `git grep -n -E "0043-appsec-r[23]" HEAD` | no hits |
+| Full check | not re-run; QA re-check on 0d78acc `CHECK GREEN (full)` exit 0; only report files changed after it |
+
+### Fold-table answers
+| Round-1 finding | Status | Evidence |
+|---|---|---|
+| A-1 | CLOSED | 0d78acc moved rounds 2 and 3 into `docs/kanit/0043-appsec.md` and deleted both files; folds cite the sections; 27841a1 adds the final re-check and a `Final state:` line naming 0d78acc |
+| A-2 | CLOSED | 0037 paths no longer in the origin/dev diff after 9cdfc7a (the QA report still calls F-2 "unchanged": A-10) |
+| A-3 | CLOSED | map line resolved, `--check` current, QA and AppSec re-checked on 0d78acc, tests green |
+| A-4 | OPEN, LOW, wrong target | see A-4 |
+| A-5, A-6 | deferred to the CEO merge notice | README:310 overstates what is closed; S-04 and S-R3-01 steps (`test ! -L ...`, `... grep -q ENCRYPTED && echo OK`) must be in the notice |
+| A-7 | partly closed | plan committed (129d622); main-checkout spec copy still differs (3c0a214 vs c3ff20c) |
+
+### Findings
+| # | Severity | File:line | Finding | Triage | Reason | Recommended action |
+|---|---|---|---|---|---|---|
+| A-8 | MEDIUM | `specs/active/0043-deploy-approval.md:58` (AC-14), `:71` (§6) | AC-14 is written against `main...HEAD`. On this head `git diff --numstat origin/main...HEAD -- harness` shows lines removed under `harness/test/` (`fixtures/agency/helper.js 2 2`, `fixtures/desk/detector.test.js 2 1`, both from 0037 commit 3466328), and `--name-only origin/main...HEAD` lists about 60 paths from 0036-0039 outside 0043's Unlocks. QA and AppSec measured against `origin/dev`; reasonable, but not the signed text, and no ruling records it. Root cause: §6 assumes one active spec; w43 has 0038, 0039 and 0043 active and dev's 0036-0039 are not yet on `main`. | real | Reproduced; 0043's own changes are clean against dev; the failure comes from the order in which dev content reaches `main`. | No code change, no re-sign. Recommended: promote dev's earlier deliveries (0036-0039) through test to main first (that PR goes to the CEO anyway), then measure AC-14 literally on the 0043 head. A Type 2 ruling "measure against dev" would loosen a signed criterion: advised against. |
+| A-4 | LOW | planned `docs/kanit/0043-teslim.md` | Wrong place: with `backend: tabtab` (`.agency/project.yml:7`), decisions after signature go to the desk delivery record / TabTab decision record; `0043-teslim.md` is not an F2-T1 packet file and would break the AC-14 path rule again. | real | Same class as A-1. | Record the CEO approvals of 2026-12-21 (round 3 for QA F-5 only, 7b65290; the docs/merge bundle A-1..A-3) on the desk via a unit DESK `create_delivery`; optionally one line in `docs/kanit/0043-notes.md`. Do not create `0043-teslim.md`. |
+| A-7 | INFO | `<main checkout>/specs/active/0043-deploy-approval.md` (untracked) | stale pre-delta-1 copy still present | defer | no effect on criteria | main session refreshes or removes it |
+| A-10 | INFO | `docs/kanit/0043-qa.md` (re-check section, last line) | "F-2 unchanged, for the CEO" is stale after 9cdfc7a | defer | wording only | note it in the merge notice; do not edit a finished report |
+
+### Impact of three active specs (0038, 0039, 0043)
+- Lint accepts 3 active specs; `unlocks-row2` and `lane-block` ok; hooks unaffected.
+- §6 "one spec active at a time" does not hold; "the later one keeps the other's lines" does (merge diff against dev).
+- The next test→main PR carries several specs; 0037's commits send it to the CEO (0037 not in `specs/active/`, its commits remove lines under `harness/test/`), as do the folded residuals of 0043 and 0038 under `harness/`.
+- `docs/kanit/0038-appsec-r2.md` on dev has the same separate-report-file shape as 0043's A-1 (outside 0043, not counted; raise for 0038).
+- Exception 1 cannot apply on its own terms: `0043-appsec.md` names 0d78acc, not the PR head, and lists open residuals under `harness/`.
+
+### Scorecard
+- Spec revisions: 1 (delta 1); signature verifies at 27841a1.
+- Fix rounds: 3 code commits, then one docs/merge bundle (9cdfc7a, 0d78acc) with QA and AppSec re-checks.
+- Findings this round: real 2 (A-8 new, A-4), deferred 2 (A-7, A-10), noise 0. Closed: A-1, A-2, A-3. To the CEO notice: A-5, A-6.
+- Regressions: none (deploy 157/0, guard 3564/0, lint 90/0).
+- Escaped defects: A-8 missed by every gate and audit round 1.
+
+### Resource notes
+- A report that records its own head can never name the commit containing it; one closing re-check on the final PR head as a single command would save a round.
+- `approval.js verify` depends on a relative spec path; briefs should keep saying "from the worktree root".
