@@ -12,6 +12,7 @@
 | `docker/` | Ajan imajı ve çıkış vekili. |
 | `bin/` | `check`, `lint.js`, anahtar üretimi, imzalama, vekil, imaj, çalıştırma. |
 | `test/run.sh` | Onay aracı ve kapı için davranış testleri. |
+| `test/deploy-approval.test.js` | Dağıtım onayı komutlarının testleri (spec 0043); `run.sh` çalıştırır. |
 | `keys/` | **Yalnızca genel anahtar** (`ceo.pub.pem`). Özel anahtar `~/.company/keys/` altındadır ve hiçbir konteynere bağlanmaz. |
 
 ## Ajan belirteci (konteynerdeki Claude için)
@@ -281,6 +282,30 @@ Tepki (belgelenmiş, otomatik değil):
 4. Yükseltme ayrı bir hızlı spec'tir; sabiti ve manifesti birlikte değiştirir.
 
 Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını kaldırmak. Kabul edilmiş boşluklar: Penpot sabiti bu depoda yoktur (manifestte `where` yok); `github-release` kaynağı için tohum satır yoktur; durum çalışma ağacı başınadır; Docker Hub'da yalnız ilk 100 etiket bakılır.
+
+## Dağıtım onayı (spec 0043)
+
+`approval.js` üç dağıtım komutu ekler; spec imzası, masa olayı imzası ve dağıtım imzası birbirinin yerine doğrulanmaz. Dağıtım paketi (`docs/ops/deploy-<version>-<target>.md`) tek hedef ve tam commit adlandırır; başka sürüme ya da commit'e geri alma kendi paketini ve imzasını ister.
+
+- `sign-deploy <paket> <özel anahtar> --expect <64 hex>`: yalnız CEO, kendi terminalinde. Paket metnini (kontrol karakterleri kaçışlı) gösterir, sürümü yazdırır, parolayı sorar; uygulama, sürüm, commit, hedef, paket yolu ve özeti ile 24 saatlik pencereye bağlı kayıt yazar.
+- `verify-deploy <paket>`: hiçbir şey yazmaz; `DEPLOY APPROVED` ya da `DEPLOY NOT APPROVED: <tek neden>` basar ve `signed-deploy` komutunu verir.
+- `signed-deploy <paket> --version <v> --commit <40 hex> --target <t>`: onayı bir kez kullanır (terminal ister), işaret dosyası bırakıp kaydı siler.
+
+`verify-deploy` komutu, ana çalışma ağacının kökünden. Bu depoda: `node harness/approval.js verify-deploy docs/ops/deploy-<version>-<target>.md`. Başka projelerde: `node <şirket deposu>/harness/approval.js verify-deploy docs/ops/deploy-<version>-<target>.md` (şirket deposundaki `approval.js` yolu ve kendi `approvals/` klasörü; paket şablonu `approval.js` yolu taşımaz).
+
+**Anahtar kurulumu (CEO, bir kez, kendi terminalinde, ana çalışma ağacında).** O zamana kadar araç `no deploy key` der.
+1. `node harness/approval.js keygen "$HOME/.company/deploy-keys"` ve başka yerde kullanılmayan, en az 5 rastgele kelimelik yeni bir parola. Parola bir kez sorulur, ilk imzayla dene. Yeni bir dizin kullan: `keygen` üzerine yazar.
+2. `cp "$HOME/.company/deploy-keys/ceo.pub.pem" harness/keys/deploy.pub.pem`
+3. O dosyayı kendi dalında commit'le ve PR'ını kendin birleştir: `harness/keys/` ajanlara kapalıdır, `Unlocks:` içine giremez.
+
+`sign-deploy` için özel anahtar yolu: `"$HOME/.company/deploy-keys/ceo.key.pem"`. Kaybolursa ya da başkalarınca bilinebilirse eski dizini yeniden adlandır, aynı yolla 1-3'ü tekrarla. `deploy.pub.pem`'i değiştirmek tüm açık onayları geçersiz kılar. Geri alma: birleştirmeyi revert et; onay yine elle olur, açık paketler yeniden yazılmalı.
+
+**Sınırlar (kabul edilmiş artık risk).**
+- Sahte terminal açabilen bir ajan, guard'ın okuyamadığı bir betikle `signed-deploy` çalıştırıp bir onayı tüketebilir (maliyet: yeni imza).
+- Guard görünen kelimelere bakar: çalışma anında kurulan ya da kelime içinde bölünen alt komut görülmez (G-23). Kazayı durdurur, kararlı bir ajanı değil.
+- CEO'yu 1. adımı çalıştırmaya hiçbir şey zorlamaz; çalışma ağacından derleyen adım araçça saptanmaz. `Build checkout: none` iken commit karşılaştırması döngüseldir ve imajı kanıtlamaz.
+- Tek kullanım `approvals/` dizini başınadır. Yalnız işareti silmek bir şey geri getirmez (kayıt gitmiştir); işaret silindikten sonra kaydın kopyası süresi dolana kadar çalışır. 24 saat yerel saate göre.
+- `deploy.pub.pem`'i değiştirebilen onaylayabilir; `policy.js` yolu ajanlara kilitler.
 
 ## Bilinen sınırlar
 
