@@ -30,6 +30,10 @@ Counts only; no transcript text. Written by F1-T1.
 
 Types with n < 5 (not in the rule): claude-code-guide 4, dotnet-engineer 3, t1-probe-crash 1, tech-comms 1, ux-writer 1, web-fetch 4.
 
+Scope note (fold F-1): runs with zero tool calls are left out of the per-type table. Their n, median, p95 and max are not shown, and they do not enter any figure above.
+
+Drift note (fold F-1): run counts can differ between re-runs with the same `--until`, because live transcripts keep growing. A QA re-run at `--until 2026-12-21T04:00:00Z` gave 905 runs, 48 of them zero-call, against the 874 recorded above. Per-type p95 agree for most types; n differs for a few. The ceiling stays 120 on every reading, because the rule's floor of 120 applies.
+
 ## Ceiling (rule of spec 7.1)
 
 Highest p95 among types with n >= 5: 104 (`business-analyst`), rounded up to ten: 110. The floor of the rule is 120 (largest packet of `routing.md`: 8 files x 15). Shipped `CEILING` = max(110, 120) = **120**. This is not above 200, so the brake ships.
