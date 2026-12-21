@@ -1,5 +1,5 @@
 'use strict';
-// harness/test/fixtures/agency/modes.test.js: spec 0042 AC-1, AC-2, AC-4, AC-5 (F1-T1b).
+// harness/test/fixtures/agency/modes.test.js: spec 0042 AC-1, AC-2, AC-4, AC-5, AC-6 (F1-T1b, F1-T3).
 // Prints "ok  <name>" / "FAIL <name>"; run by harness/test/agency.sh. Temp HOME only, never the real ~/.agency
 // or ~/.config/agency. Profile writes are driven only through the pty (pty-seq.py / pty-run.py); no env var answers.
 const fs = require('fs');
@@ -327,6 +327,103 @@ function ac5() {
   say(Buffer.byteLength(r.stdout) <= 1500, 'AC-5 --lane 2 within 1,500 bytes', Buffer.byteLength(r.stdout));
 }
 
-ac1(); ac2(); ac4(); ac5();
+// ------------------------------------------------------------------ AC-6 session start (F1-T3)
+// Runs harness/session-start.js from the repo (so these cases pass only once the REQ-6 change is installed), with a
+// temp HOME and a temp git repo; the SessionStart JSON carries the cwd. Never touches the real HOME.
+function ac6() {
+  const SS = path.join(REPO, 'harness', 'session-start.js');
+  const DCOMMON = require(path.join(REPO, 'harness', 'bin', 'desk', 'common.js'));
+  const gitRepo = (extra) => { // a git repo carrying .agency/project.yml (or none when extra === null)
+    const p = extra === null ? { dir: mk('proj') } : projectWith(extra);
+    execFileSync('git', ['init', '-q', p.dir]);
+    return p;
+  };
+  const start = (home, cwd) => {
+    const r = spawnSync('node', [SS], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd }), encoding: 'utf8', cwd: cwd, env: cleanEnv(home), timeout: 15000 });
+    return { status: r.status, lines: String(r.stdout || '').split('\n').filter(Boolean), out: String(r.stdout || ''), err: String(r.stderr || '') };
+  };
+  const modelsOf = (r) => r.lines.filter((l) => /^models:/.test(l));
+
+  // 1. mobile-studio fixture without models:, economic + pro: second line, exact
+  const h1 = homeWith('schema: 1\nmode: economic\nplan: pro\n');
+  const p1 = gitRepo('profile: mobile-studio\n');
+  let r = start(h1, p1.dir);
+  say(r.status === 0 && r.lines[1] === 'models: mode=economic plan=pro L3 business-analyst=sonnet internal-auditor=sonnet', 'AC-6 mobile-studio economic pro: second line is the exact models line', r.out);
+  say(modelsOf(r).length === 1, 'AC-6 exactly one models: line with a profile', r.out);
+
+  // 2. audit-heavy, balanced, no plan
+  const h2 = homeWith('schema: 1\nmode: balanced\n');
+  const p2 = gitRepo('profile: audit-heavy\n');
+  r = start(h2, p2.dir);
+  say(r.status === 0 && r.lines[1] === 'models: mode=balanced plan=- all qa-engineer=opus quality-office=opus L1 appsec=opus internal-auditor=opus L2 appsec=opus internal-auditor=opus', 'AC-6 audit-heavy balanced no plan: second line is the exact models line', r.out);
+
+  // 3. more than 6 pairs: exactly 6 shown, then +<n>
+  const h3 = homeWith('schema: 1\nmode: maximum\n');
+  r = start(h3, p2.dir);
+  const l3 = r.lines[1] || '';
+  const pairs3 = (l3.match(/ [a-z0-9-]+=[a-z0-9.-]+/g) || []).filter((x) => !/ (mode|plan)=/.test(x));
+  say(/^models: mode=maximum plan=- /.test(l3) && /\+[1-9][0-9]*$/.test(l3) && pairs3.length === 6, 'AC-6 over 6 pairs: six pairs then +<n>', l3);
+
+  // 4. no .agency/project.yml: the models line follows the onboarding line
+  const p4 = gitRepo(null);
+  r = start(h1, p4.dir);
+  say(/^agency: no project config -> onboarding/.test(r.lines[0] || '') && /^models: mode=economic plan=pro( |$)/.test(r.lines[1] || ''), 'AC-6 without project config the models line follows the onboarding line', r.out);
+
+  // 5. opted-out repo stays silent (even with a profile)
+  const h5 = homeWith('schema: 1\nmode: economic\nplan: pro\n');
+  const p5 = gitRepo('profile: mobile-studio\n');
+  const savedHome = process.env.HOME;
+  try {
+    process.env.HOME = h5;
+    const repoId = DCOMMON.sha12(DCOMMON.mainWorktree(DCOMMON.repoTop(p5.dir)));
+    fs.mkdirSync(path.join(DCOMMON.cacheRoot(), 'optout'), { recursive: true });
+    fs.writeFileSync(path.join(DCOMMON.cacheRoot(), 'optout', repoId), '');
+  } finally { process.env.HOME = savedHome; }
+  r = start(h5, p5.dir);
+  say(r.status === 0 && r.out === '', 'AC-6 opted-out repo stays silent', r.out);
+
+  // 6. invalid profile, symlink, FIFO: the invalid line, exit 0, no file text, no block
+  const secret = 'ZQ-SECRET-TEXT-6';
+  const INV = 'models: profile invalid -> balanced';
+  const hi = homeWith('schema: 1\nmode: balanced\n' + secret + ': 1\n');
+  r = start(hi, p1.dir);
+  say(r.status === 0 && r.lines[1] === INV && r.out.indexOf(secret) === -1 && r.err.indexOf(secret) === -1, 'AC-6 invalid profile gives models: profile invalid -> balanced, no file text', r.out + r.err);
+  const hs = mk('home');
+  fs.mkdirSync(path.join(hs, '.config', 'agency'), { recursive: true, mode: 0o700 });
+  const tgt = path.join(mk('real'), 't.yml');
+  fs.writeFileSync(tgt, 'schema: 1\nmode: maximum\n');
+  fs.symlinkSync(tgt, profFile(hs));
+  r = start(hs, p1.dir);
+  say(r.status === 0 && r.lines[1] === INV, 'AC-6 symlinked profile gives the invalid line', r.out);
+  const hf = mk('home');
+  fs.mkdirSync(path.join(hf, '.config', 'agency'), { recursive: true, mode: 0o700 });
+  let fifoOk = true;
+  try { execFileSync('mkfifo', [profFile(hf)]); } catch (e) { fifoOk = false; }
+  if (fifoOk) {
+    const t0 = Date.now();
+    r = start(hf, p1.dir);
+    say(r.status === 0 && r.lines[1] === INV && Date.now() - t0 < 10000, 'AC-6 FIFO profile gives the invalid line without blocking', r.out);
+  } else say(false, 'AC-6 FIFO profile (mkfifo unavailable)');
+  const hw = homeWith('schema: 1\nmode: economic\n');
+  fs.chmodSync(profFile(hw), 0o666);
+  r = start(hw, p1.dir);
+  say(r.status === 0 && r.lines[1] === INV, 'AC-6 group/other-writable profile gives the invalid line', r.out);
+  const hb = homeWith('schema: 1\nmode: balanced\n# ' + 'x'.repeat(5000) + '\n');
+  r = start(hb, p1.dir);
+  say(r.status === 0 && r.lines[1] === INV, 'AC-6 profile over 4 KB gives the invalid line', r.out);
+
+  // 7. limits hold; without a profile no mode line is printed and today's models: line (project models:) stays
+  r = start(h3, p2.dir);
+  say(r.lines.length <= 6 + 3 && Buffer.byteLength(r.lines.slice(0, 6).join('\n') + '\n') <= 1600, 'AC-6 line and byte limits hold', Buffer.byteLength(r.out));
+  const hn = homeWith(null);
+  const pm = gitRepo('models:\n  ops-steward: sonnet\n');
+  r = start(hn, pm.dir);
+  say(r.status === 0 && !r.lines.some((l) => /^models: mode=/.test(l)) && r.lines.includes('models: ops-steward=sonnet'), 'AC-6 without a profile today\'s project models: line stays and no mode line appears', r.out);
+  const pn = gitRepo('profile: mobile-studio\n');
+  r = start(hn, pn.dir);
+  say(r.status === 0 && !r.lines.some((l) => /^models:/.test(l)), 'AC-6 without a profile and without project models: no models line', r.out);
+}
+
+ac1(); ac2(); ac4(); ac5(); ac6();
 console.log(fails === 0 ? 'modes: all passed' : 'modes: ' + fails + ' failed');
 process.exitCode = fails === 0 ? 0 : 1;

@@ -75,6 +75,9 @@ function main(cwd) {
     ' units ' + (Array.isArray(eff.units) ? eff.units.length : 0) + ' sha12 ' + CFG.sha12(CFG.canon(eff));
 
   const out = [head];
+  // spec 0042 REQ-6: with a user profile the mode models line stands second and replaces today's models line
+  const pm = profileModelsLine(CFG, file);
+  if (pm) out.push(pm);
   out.push.apply(out, deskLines(top));
   // AC-27: lanes above lanes.max cannot be signed (lint lane-block); say so once per session
   if (Number.isInteger(lanes.max) && lanes.max >= 0 && lanes.max < 3) {
@@ -83,8 +86,10 @@ function main(cwd) {
     out.push('lanes blocked: ' + blocked.join(',') + ' (lanes.max ' + lanes.max + ')');
   }
   out.push.apply(out, specLines(top, C));
-  const mo = modelsLine(eff);
-  if (mo) out.push(mo);
+  if (!pm) {
+    const mo = modelsLine(eff);
+    if (mo) out.push(mo);
+  }
   const shown = fit(out);
   return Promise.resolve(shown.concat(toolWatchLines(top, C, shown)));
 }
@@ -148,6 +153,60 @@ function modelsLine(eff) {
   return 'models: ' + shown.join(' ') + (keys.length > 6 ? ' +' + (keys.length - 6) : '');
 }
 
+// spec 0042 §7.4. 'none' (no profile file), 'ok', or 'bad': regular file (no symlink, no FIFO), owned by the user,
+// not group- or other-writable, at most 4 KB, opened O_NOFOLLOW|O_NONBLOCK; nothing is read here.
+function profileState() {
+  const file = path.join(os.homedir(), '.config', 'agency', 'user-profile.yml');
+  const okStat = (st) => st.isFile() && (typeof process.getuid !== 'function' || st.uid === process.getuid()) && (st.mode & 0o022) === 0 && st.size <= 4096;
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) { return e && e.code === 'ENOENT' ? 'none' : 'bad'; }
+  if (!okStat(st)) return 'bad';
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    return okStat(fs.fstatSync(fd)) ? 'ok' : 'bad';
+  } catch (e) { return 'bad'; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (e) { /* ignore */ } }
+}
+
+// spec 0042 REQ-6: `models: mode=<m> plan=<p> [<group> <unit>=<model> ...]`. null = no profile, an invalid project
+// config or any error: today's output stays. Silent on error (fail open).
+function profileModelsLine(CFG, projectFile) {
+  try {
+    const state = profileState();
+    if (state === 'none') return null;
+    if (state === 'bad') return 'models: profile invalid -> balanced';
+    const r = CFG.resolveModels({ root: ROOT, home: os.homedir(), projectFile: projectFile || null });
+    if (r.projectInvalid) return null;
+    if (r.userInvalid) return 'models: profile invalid -> balanced';
+    const bal = CFG.loadModes(ROOT).balanced || {};
+    const groups = { all: [], L1: [], L2: [], L3: [] };
+    for (const u of Object.keys(r.units).sort()) {
+      if (!/^[a-z0-9-]{1,40}$/.test(u)) continue;
+      const diff = [];
+      for (const lane of [1, 2, 3]) {
+        const e = r.units[u][lane];
+        const b = (bal['lane' + lane] && bal['lane' + lane][u]) || e.frontmatter;
+        if (e.model !== b && /^[a-z0-9.-]{1,30}$/.test(String(e.model))) diff.push([lane, e.model]);
+      }
+      if (!diff.length) continue;
+      if (diff.length === 3 && diff[0][1] === diff[1][1] && diff[1][1] === diff[2][1]) groups.all.push(u + '=' + diff[0][1]);
+      else for (const d of diff) groups['L' + d[0]].push(u + '=' + d[1]);
+    }
+    const mode = /^[a-z]{1,12}$/.test(String(r.mode)) ? r.mode : 'balanced';
+    const plan = r.plan && /^[a-z]{1,12}$/.test(String(r.plan)) ? r.plan : '-';
+    let total = 0;
+    for (const g of Object.keys(groups)) total += groups[g].length;
+    let left = 6;
+    const parts = [];
+    for (const g of ['all', 'L1', 'L2', 'L3']) {
+      const take = groups[g].slice(0, Math.max(0, left));
+      left -= take.length;
+      if (take.length) parts.push(g + ' ' + take.join(' '));
+    }
+    return 'models: mode=' + mode + ' plan=' + plan + (parts.length ? ' ' + parts.join(' ') : '') + (total > 6 ? ' +' + (total - 6) : '');
+  } catch (e) { return null; }
+}
+
 // priority order is the array order; drop from the lowest priority up, then cut the last line
 function fit(lines) {
   let out = lines.slice(0, MAX_LINES);
@@ -169,7 +228,13 @@ function noConfig(top, C) {
     else if (has('package.json') && /"react"/.test(readCapped(path.join(top, 'package.json'), 200000))) stacks = 'react';
     else if (fs.readdirSync(top).some((f) => /\.(csproj|sln)$/.test(f))) stacks = 'dotnet';
   } catch (e) { /* defaults */ }
-  return probe().then((up) => ['agency: no project config -> onboarding (harness/agency/onboarding.yml) defaults: en ' + (up ? 'tabtab' : 'local') + ' ' + stacks + ' ' + surface]);
+  return probe().then((up) => {
+    const lines = ['agency: no project config -> onboarding (harness/agency/onboarding.yml) defaults: en ' + (up ? 'tabtab' : 'local') + ' ' + stacks + ' ' + surface];
+    let pm = null;
+    try { pm = profileModelsLine(require('./bin/agency-config.js'), null); } catch (e) { pm = null; }
+    if (pm) lines.push(pm);
+    return lines;
+  });
 }
 
 function tabtabUrl() {
