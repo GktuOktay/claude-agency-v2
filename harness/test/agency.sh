@@ -17,5 +17,12 @@ for part in reject perf floor profiles onboard matrix reconfigure design remove;
   pass=$((pass+p)); fail=$((fail+f))
   if [ "$rc" != 0 ] && [ "$f" = 0 ]; then fail=$((fail+1)); echo "FAIL  $part helper crashed (rc=$rc)"; fi
 done
+echo "--- modes"
+out=$(node "$HERE/fixtures/agency/modes.test.js" 2>&1); rc=$?
+printf '%s\n' "$out"
+p=$(printf '%s\n' "$out" | grep -c '^ok  ')
+f=$(printf '%s\n' "$out" | grep -c '^FAIL')
+pass=$((pass+p)); fail=$((fail+f))
+if [ "$rc" != 0 ] && [ "$f" = 0 ]; then fail=$((fail+1)); echo "FAIL  modes test crashed (rc=$rc)"; fi
 echo "agency: $pass passed, $fail failed"
 [ "$fail" = 0 ]

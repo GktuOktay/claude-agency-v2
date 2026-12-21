@@ -1,0 +1,332 @@
+'use strict';
+// harness/test/fixtures/agency/modes.test.js: spec 0042 AC-1, AC-2, AC-4, AC-5 (F1-T1b).
+// Prints "ok  <name>" / "FAIL <name>"; run by harness/test/agency.sh. Temp HOME only, never the real ~/.agency
+// or ~/.config/agency. Profile writes are driven only through the pty (pty-seq.py / pty-run.py); no env var answers.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync, execFileSync } = require('child_process');
+
+const REPO = path.resolve(__dirname, '..', '..', '..', '..');
+const AGENCY = path.join(REPO, 'harness', 'bin', 'agency.js');
+const CFG = path.join(REPO, 'harness', 'bin', 'agency-config.js');
+const C = require(CFG);
+const FLOOR = require(path.join(REPO, 'harness', 'agency-floor.js'));
+const PTYSEQ = path.join(REPO, 'harness', 'test', 'fixtures', 'penpot', 'pty-seq.py');
+const PTYRUN = path.join(__dirname, 'pty-run.py');
+const T = fs.mkdtempSync(path.join(os.tmpdir(), 'modes-test-'));
+process.on('exit', () => fs.rmSync(T, { recursive: true, force: true }));
+
+let fails = 0;
+const say = (okv, name, why) => { if (okv) console.log('ok    ' + name); else { fails++; console.log('FAIL  ' + name + (why ? ' (' + String(why).slice(0, 300) + ')' : '')); } };
+let n = 0;
+const mk = (p) => { const d = path.join(T, p + '-' + (++n)); fs.mkdirSync(d, { recursive: true }); return d; };
+const cleanEnv = (home) => Object.assign({}, process.env, { HOME: home, COMPANY_TEST_MODE: '', AGENCY_TEST_TTY: '' });
+const profFile = (home) => path.join(home, '.config', 'agency', 'user-profile.yml');
+const putProfile = (home, text) => {
+  const d = path.join(home, '.config', 'agency');
+  fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(profFile(home), text, { mode: 0o600 });
+};
+const projectWith = (extra) => { // a cwd carrying .agency/project.yml
+  const d = mk('proj');
+  fs.mkdirSync(path.join(d, '.agency'));
+  const f = path.join(d, '.agency', 'project.yml');
+  fs.writeFileSync(f, 'schema: 1\nproject:\n  code: SOL\n  title: "Solo"\n  human_language: tr\ndesk:\n  backend: local\nstacks: [dotnet, react]\n' + extra);
+  return { dir: d, file: f };
+};
+const models = (home, cwd, args) => spawnSync('node', [AGENCY, 'models', ...(args || [])], { encoding: 'utf8', cwd: cwd || mk('cwd'), env: cleanEnv(home) });
+const seq = (home, cwd, script, args) => spawnSync('python3', [PTYSEQ, JSON.stringify(script), 'node', AGENCY, ...args], { encoding: 'utf8', cwd: cwd || mk('cwd'), env: cleanEnv(home) });
+const noTty = (home, cwd, args) => spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, ...args], { encoding: 'utf8', cwd: cwd || mk('cwd'), env: cleanEnv(home) });
+const plain = (home, args) => spawnSync('node', [AGENCY, ...args], { encoding: 'utf8', cwd: mk('cwd'), env: cleanEnv(home) });
+const res = (home, projectFile) => C.resolveModels({ root: REPO, home, projectFile });
+const homeWith = (text) => { const h = mk('home'); if (text !== null) putProfile(h, text); return h; };
+
+const core = C.loadCore(REPO);
+const modes = C.loadModes(REPO);
+const gates = FLOOR.VERIFYING_UNITS;
+const rank = (m) => FLOOR.MODEL_RANK[m];
+
+// ------------------------------------------------------------------ AC-1 resolution
+function ac1() {
+  for (const m of C.MODES) {
+    for (const k of ['lane2', 'lane3']) for (const u of Object.keys(modes[m][k] || {})) say(core.units.has(u), 'AC-1 modes.yml ' + m + '.' + k + '.' + u + ' is a core unit');
+  }
+  // table: every mode, lanes 1..3; expected from modes.yml over frontmatter
+  for (const m of C.MODES) {
+    const base = m === 'custom' ? 'balanced' : m;
+    const h = homeWith('schema: 1\nmode: ' + m + '\n');
+    const r = res(h);
+    let bad = [];
+    for (const u of Object.keys(r.units)) for (const l of [1, 2, 3]) {
+      const named = (modes[base]['lane' + l] || {})[u];
+      const exp = named || r.units[u][l].frontmatter;
+      const src = named ? 'mode ' + m : 'frontmatter';
+      if (r.units[u][l].model !== exp || r.units[u][l].source !== src) bad.push(u + ' L' + l);
+    }
+    say(bad.length === 0 && r.mode === m, 'AC-1 table mode ' + m + ' lanes 1-3 (model and source)', bad.join(','));
+  }
+  // source: custom pairs, every lane
+  const hc = homeWith('schema: 1\nmode: custom\nmodels:\n  ops-steward: sonnet\n  software-architect: sonnet\n');
+  const rc = res(hc);
+  say([1, 2, 3].every((l) => rc.units['ops-steward'][l].model === 'sonnet' && rc.units['ops-steward'][l].source === 'mode custom'), 'AC-1 source custom models in every lane');
+  say(rc.units['software-architect'][3].model === 'sonnet' && rc.units['appsec'][3].model === 'opus', 'AC-1 custom starts from balanced and applies pairs on top');
+  // audit-heavy
+  const ah = projectWith('profile: audit-heavy\n');
+  const hb = homeWith('schema: 1\nmode: balanced\n');
+  const rb = res(hb, ah.file);
+  say([1, 2, 3].every((l) => ['qa-engineer', 'quality-office'].every((u) => rb.units[u][l].model === 'opus' && rb.units[u][l].source === 'profile audit-heavy')), 'AC-1 audit-heavy + balanced: qa-engineer and quality-office opus in every lane');
+  const he = homeWith('schema: 1\nmode: economic\n');
+  const re = res(he, ah.file);
+  say(re.units['internal-auditor'][3].model === 'opus' && re.units['business-analyst'][3].model === 'sonnet', 'AC-1 audit-heavy + economic: internal-auditor opus, business-analyst sonnet in lane 3', re.units['internal-auditor'][3].model + '/' + re.units['business-analyst'][3].model);
+  // project models wins over profile and mode
+  const pw = projectWith('profile: audit-heavy\nmodels:\n  qa-engineer: sonnet\n  software-architect: sonnet\n');
+  const rp = res(hb, pw.file);
+  say(rp.units['qa-engineer'][2].model === 'sonnet' && rp.units['qa-engineer'][2].source === 'project' && rp.units['quality-office'][2].source === 'profile audit-heavy' && rp.units['software-architect'][3].model === 'sonnet' && rp.units['software-architect'][3].source === 'project', 'AC-1 project models: wins over profile and mode');
+  // E-1: balanced lane 3 opus units
+  const e1 = ['software-architect', 'business-analyst', 'appsec', 'internal-auditor'].sort();
+  const rbal = res(hb);
+  const opus3 = Object.keys(rbal.units).filter((u) => rbal.units[u][3].model === 'opus').sort();
+  say(JSON.stringify(opus3) === JSON.stringify(e1), 'AC-1 E-1 units equal the lane 3 opus units of balanced', opus3.join(','));
+  // balanced == no profile on audit-heavy, mobile-studio, project with models:
+  const none = homeWith(null);
+  for (const [nm, extra] of [['audit-heavy', 'profile: audit-heavy\n'], ['mobile-studio', 'profile: mobile-studio\n'], ['models:', 'models:\n  ops-steward: sonnet\n']]) {
+    const p = projectWith(extra);
+    say(JSON.stringify(res(hb, p.file).units) === JSON.stringify(res(none, p.file).units), 'AC-1 balanced equals no profile on ' + nm);
+  }
+  say(JSON.stringify(rbal.units) === JSON.stringify(res(none).units), 'AC-1 balanced equals no profile (no project)');
+}
+
+// ------------------------------------------------------------------ AC-2 floor and validate
+function ac2() {
+  for (const u of gates) {
+    const t = fs.readFileSync(path.join(REPO, '.claude', 'agents', u + '.md'), 'utf8').split('\n').slice(0, 40).join('\n');
+    const m = /^model:\s*(\w+)/m.exec(t);
+    say(m && rank(m[1]) >= rank('sonnet'), 'AC-2 frontmatter ' + u + ' >= sonnet', m && m[1]);
+  }
+  for (const m of C.MODES) {
+    const r = res(homeWith('schema: 1\nmode: ' + m + '\n'));
+    const low = [];
+    for (const u of gates) for (const l of [1, 2, 3]) if (r.units[u] && rank(r.units[u][l].model) < 1) low.push(u + ' L' + l);
+    say(low.length === 0, 'AC-2 every gate unit >= sonnet in mode ' + m + ' lanes 1-3', low.join(','));
+  }
+  const modesText = fs.readFileSync(path.join(REPO, 'harness', 'agency', 'modes.yml'), 'utf8');
+  const v = (file) => spawnSync('node', [CFG, 'validate', file], { encoding: 'utf8' });
+  const d = mk('bad');
+  let r = v(path.join(REPO, 'harness', 'agency', 'modes.yml'));
+  say(r.status === 0, 'AC-2 validate accepts the shipped modes.yml', r.stdout + r.stderr);
+  // modes.yml copy with a gate unit on haiku (in an existing mode and in custom)
+  const copy = path.join(d, 'modes.yml');
+  fs.writeFileSync(copy, modesText.replace(/(economic:\n  main: sonnet\n  lane3:\n)/, '$1    qa-engineer: haiku\n'));
+  r = v(copy);
+  say(r.status !== 0 && /verifier_model_floor/.test(r.stdout + r.stderr), 'AC-2 modes.yml copy with a gate unit on haiku -> verifier_model_floor', r.stdout + r.stderr);
+  fs.writeFileSync(copy, modesText.replace(/custom:\n  main: opus\n?/, 'custom:\n  main: opus\n  lane3:\n    quality-office: haiku\n'));
+  r = v(copy);
+  say(r.status !== 0 && /verifier_model_floor/.test(r.stdout + r.stderr), 'AC-2 custom entry with a gate unit on haiku -> verifier_model_floor', r.stdout + r.stderr);
+  // project file with a gate unit on haiku
+  const p = projectWith('models:\n  spec-critic: haiku\n');
+  r = v(p.file);
+  say(r.status !== 0 && /verifier_model_floor/.test(r.stdout + r.stderr), 'AC-2 project file with a gate unit on haiku -> verifier_model_floor', r.stdout + r.stderr);
+  // mode custom qa-engineer=haiku: exit 2, code, nothing written
+  const h = mk('home');
+  r = plain(h, ['mode', 'custom', 'qa-engineer=haiku']);
+  say(r.status === 2 && /verifier_model_floor/.test(r.stdout + r.stderr) && !fs.existsSync(path.join(h, '.config')), 'AC-2 mode custom qa-engineer=haiku exits 2, verifier_model_floor, writes nothing', r.status + ' ' + r.stdout);
+  // validate accepts a valid profile, rejects unknown key, mode, plan, unit, model in both kinds
+  const okProf = path.join(d, 'user-profile.yml');
+  fs.writeFileSync(okProf, 'schema: 1\nmode: custom\nplan: pro\nmodels:\n  ops-steward: sonnet\n');
+  r = v(okProf);
+  say(r.status === 0, 'AC-2 validate accepts a valid user profile', r.stdout + r.stderr);
+  const cases = [
+    ['unknown key', 'schema: 1\nmode: balanced\nfoo: 1\n'],
+    ['unknown mode', 'schema: 1\nmode: turbo\n'],
+    ['unknown plan', 'schema: 1\nmode: balanced\nplan: gold\n'],
+    ['unknown unit', 'schema: 1\nmode: custom\nmodels:\n  no-such-unit: opus\n'],
+    ['unknown model', 'schema: 1\nmode: custom\nmodels:\n  ops-steward: gpt\n'],
+    ['models with non-custom mode', 'schema: 1\nmode: balanced\nmodels:\n  ops-steward: opus\n'],
+  ];
+  for (const [nm, text] of cases) {
+    fs.writeFileSync(okProf, text);
+    r = v(okProf);
+    say(r.status !== 0, 'AC-2 validate rejects user profile: ' + nm, r.stdout);
+  }
+  const mcases = [
+    ['unknown key', modesText + 'extra: 1\n'],
+    ['unknown mode', modesText + 'turbo:\n  main: opus\n'],
+    ['unknown unit', modesText.replace('    appsec: opus\nbalanced:', '    no-such-unit: opus\nbalanced:')],
+    ['unknown model', modesText.replace('main: sonnet', 'main: gpt')],
+  ];
+  for (const [nm, text] of mcases) {
+    fs.writeFileSync(copy, text);
+    r = v(copy);
+    say(r.status !== 0, 'AC-2 validate rejects modes.yml: ' + nm, r.stdout);
+  }
+}
+
+// ------------------------------------------------------------------ AC-4 mode and plan writes (pty)
+const YES = [['Apply? [y/N]', 'y']];
+const NO = [['Apply? [y/N]', 'n']];
+function ac4() {
+  // mode with y: file 600, directory 700, content
+  let h = mk('home');
+  let r = seq(h, null, YES, ['mode', 'economic']);
+  const f = profFile(h);
+  const st = fs.existsSync(f) ? fs.statSync(f) : null;
+  const dst = fs.existsSync(path.dirname(f)) ? fs.statSync(path.dirname(f)) : null;
+  say(r.status === 0 && st && (st.mode & 0o777) === 0o600 && dst && (dst.mode & 0o777) === 0o700, 'AC-4 mode on a pty + y writes file 600, directory 700', r.status + ' ' + (st && (st.mode & 0o777).toString(8)) + ' ' + (dst && (dst.mode & 0o777).toString(8)));
+  say(st && fs.readFileSync(f, 'utf8') === 'schema: 1\nmode: economic\n', 'AC-4 mode writes the expected profile text');
+  say(fs.readdirSync(path.dirname(f)).join(',') === 'user-profile.yml', 'AC-4 no temporary file left behind', fs.readdirSync(path.dirname(f)).join(','));
+  // custom with pairs, valid, and the stored profile is accepted by the validator
+  h = mk('home');
+  r = seq(h, null, YES, ['mode', 'custom', 'ops-steward=sonnet', 'software-architect=opus']);
+  let ok = r.status === 0;
+  try { const p = C.readUserProfile(profFile(h), REPO); ok = ok && p.mode === 'custom' && p.models['ops-steward'] === 'sonnet'; } catch (e) { ok = false; }
+  say(ok, 'AC-4 mode custom with pairs writes a valid profile', r.status + ' ' + r.stdout);
+  // pre-existing profile with loose permissions ends 600/700 after a write
+  h = mk('home');
+  fs.mkdirSync(path.join(h, '.config', 'agency'), { recursive: true, mode: 0o755 });
+  fs.writeFileSync(profFile(h), 'schema: 1\nmode: balanced\n', { mode: 0o644 });
+  r = seq(h, null, YES, ['mode', 'maximum']);
+  say(r.status === 0 && (fs.statSync(profFile(h)).mode & 0o777) === 0o600 && (fs.statSync(path.dirname(profFile(h))).mode & 0o777) === 0o700, 'AC-4 a rewrite tightens file to 600 and directory to 700');
+  // n and no terminal leave the file byte-identical (and absent stays absent)
+  h = homeWith('schema: 1\nmode: balanced\nplan: max\n');
+  const before = fs.readFileSync(profFile(h));
+  r = seq(h, null, NO, ['mode', 'economic']);
+  say(r.status === 1 && Buffer.compare(before, fs.readFileSync(profFile(h))) === 0, 'AC-4 n leaves the profile byte-identical (exit 1)', r.status);
+  r = noTty(h, null, ['mode', 'economic']);
+  say(r.status === 3 && Buffer.compare(before, fs.readFileSync(profFile(h))) === 0, 'AC-4 no terminal: exit 3, profile byte-identical', r.status + ' ' + r.stdout);
+  r = noTty(h, null, ['plan', 'pro']);
+  say(r.status === 3 && Buffer.compare(before, fs.readFileSync(profFile(h))) === 0, 'AC-4 plan with no terminal: exit 3, profile byte-identical', r.status);
+  const h0 = mk('home');
+  r = seq(h0, null, NO, ['mode', 'economic']);
+  say(r.status === 1 && !fs.existsSync(path.join(h0, '.config')), 'AC-4 n with no profile creates nothing', r.status);
+  r = noTty(h0, null, ['mode', 'economic']);
+  say(r.status === 3 && !fs.existsSync(path.join(h0, '.config')), 'AC-4 no terminal with no profile creates nothing', r.status);
+  // exit 2: unknown value, unit, model, pairs with non-custom
+  const h2 = mk('home');
+  const bad = [
+    ['unknown mode', ['mode', 'turbo']], ['no mode', ['mode']], ['unknown unit', ['mode', 'custom', 'no-such-unit=opus']],
+    ['unknown model', ['mode', 'custom', 'ops-steward=gpt']], ['pair with economic', ['mode', 'economic', 'ops-steward=opus']],
+    ['pair with balanced', ['mode', 'balanced', 'ops-steward=opus']], ['malformed pair', ['mode', 'custom', 'ops-steward']],
+    ['duplicate pair', ['mode', 'custom', 'ops-steward=opus', 'ops-steward=sonnet']],
+    ['unknown plan', ['plan', 'gold']], ['plan without value', ['plan']], ['plan with two values', ['plan', 'pro', 'max']],
+  ];
+  for (const [nm, a] of bad) {
+    r = seq(h2, null, YES, a);
+    say(r.status === 2 && !fs.existsSync(path.join(h2, '.config')), 'AC-4 exit 2 and nothing written: ' + nm, r.status);
+  }
+  // plan without a stored mode stores the suggested mode, shown before the y
+  for (const [plan, sug] of [['pro', 'economic'], ['max', 'balanced'], ['ultra', 'balanced'], ['api', 'balanced']]) {
+    const hp = mk('home');
+    r = seq(hp, null, YES, ['plan', plan]);
+    let pr = null; try { pr = C.readUserProfile(profFile(hp), REPO); } catch (e) { /* stays null */ }
+    say(r.status === 0 && pr && pr.mode === sug && pr.plan === plan && r.stdout.indexOf(sug) !== -1 && r.stdout.indexOf(sug) < r.stdout.indexOf('Apply?'), 'AC-4 plan ' + plan + ' without a stored mode stores ' + sug + ', shown before the y', r.status + ' ' + r.stdout);
+  }
+  // plan asks once about the mode when it differs from the suggestion; n keeps it
+  const asked = (out) => out.split('Switch the mode?').length - 1;
+  let hk = homeWith('schema: 1\nmode: balanced\n');
+  r = seq(hk, null, [['Switch the mode? [y/N]', 'n'], ['Apply? [y/N]', 'y']], ['plan', 'pro']);
+  let pr = C.readUserProfile(profFile(hk), REPO);
+  say(r.status === 0 && asked(r.stdout) === 1 && pr.mode === 'balanced' && pr.plan === 'pro', 'AC-4 plan pro, stored balanced: asks once, n keeps the mode', r.status + ' ' + r.stdout);
+  hk = homeWith('schema: 1\nmode: balanced\n');
+  r = seq(hk, null, [['Switch the mode? [y/N]', 'y'], ['Apply? [y/N]', 'y']], ['plan', 'pro']);
+  pr = C.readUserProfile(profFile(hk), REPO);
+  say(r.status === 0 && pr.mode === 'economic' && pr.plan === 'pro', 'AC-4 plan pro, stored balanced: y switches to economic', r.status + ' ' + r.stdout);
+  hk = homeWith('schema: 1\nmode: economic\n');
+  r = seq(hk, null, YES, ['plan', 'pro']);
+  say(r.status === 0 && asked(r.stdout) === 0 && C.readUserProfile(profFile(hk), REPO).mode === 'economic', 'AC-4 plan pro, stored economic: no mode question', r.stdout);
+  // with the mode kept, models --all differs only in plan
+  hk = homeWith('schema: 1\nmode: custom\nmodels:\n  ops-steward: sonnet\n');
+  const m0 = models(hk, null, ['--all']).stdout;
+  r = seq(hk, null, [['Switch the mode? [y/N]', 'n'], ['Apply? [y/N]', 'y']], ['plan', 'pro']);
+  const m1 = models(hk, null, ['--all']).stdout;
+  const a = m0.split('\n'), b = m1.split('\n');
+  const diff = a.map((x, i) => (x !== b[i] ? i : -1)).filter((i) => i >= 0);
+  say(r.status === 0 && a.length === b.length && diff.length === 1 && /plan=-/.test(a[diff[0]]) && /plan=pro/.test(b[diff[0]]) && /mode=custom/.test(b[diff[0]]) && /custom/.test(fs.readFileSync(profFile(hk), 'utf8')) && /ops-steward: sonnet/.test(fs.readFileSync(profFile(hk), 'utf8')), 'AC-4 mode kept: models --all differs only in plan (and custom pairs survive)', r.status + ' ' + diff.join(','));
+  // symlinked profile and symlinked agency directory are refused (exit 1), targets untouched
+  h = mk('home');
+  const real = mk('real');
+  fs.writeFileSync(path.join(real, 'other.yml'), 'schema: 1\nmode: balanced\n');
+  fs.mkdirSync(path.join(h, '.config', 'agency'), { recursive: true, mode: 0o700 });
+  fs.symlinkSync(path.join(real, 'other.yml'), profFile(h));
+  for (const a2 of [['mode', 'economic'], ['plan', 'pro']]) {
+    r = seq(h, null, YES, a2);
+    say(r.status === 1 && fs.readFileSync(path.join(real, 'other.yml'), 'utf8') === 'schema: 1\nmode: balanced\n' && fs.lstatSync(profFile(h)).isSymbolicLink(), 'AC-4 symlinked profile refused (exit 1), target untouched: ' + a2[0], r.status + ' ' + r.stdout);
+  }
+  h = mk('home');
+  const realDir = mk('realdir');
+  fs.mkdirSync(path.join(h, '.config'), { recursive: true });
+  fs.symlinkSync(realDir, path.join(h, '.config', 'agency'));
+  for (const a2 of [['mode', 'economic'], ['plan', 'pro']]) {
+    r = seq(h, null, YES, a2);
+    say(r.status === 1 && fs.readdirSync(realDir).length === 0, 'AC-4 symlinked agency directory refused (exit 1), nothing written: ' + a2[0], r.status + ' ' + r.stdout + ' ' + fs.readdirSync(realDir));
+  }
+  // the temporary name carries the child's pid, so a planted symlink cannot be aimed ahead; the flags are read from source
+  const src = fs.readFileSync(AGENCY, 'utf8');
+  say(/O_EXCL \| fs\.constants\.O_NOFOLLOW/.test(src) && /0o600\)/.test(src), 'AC-4 temporary file is opened O_EXCL|O_NOFOLLOW with mode 600 (read from source)');
+  // no project file changes
+  const pj = projectWith('');
+  const pbefore = fs.readFileSync(pj.file);
+  h = mk('home');
+  seq(h, pj.dir, YES, ['mode', 'maximum']);
+  seq(h, pj.dir, [['Switch the mode? [y/N]', 'n'], ['Apply? [y/N]', 'y']], ['plan', 'pro']);
+  say(Buffer.compare(pbefore, fs.readFileSync(pj.file)) === 0 && fs.readdirSync(path.join(pj.dir, '.agency')).join(',') === 'project.yml' && fs.readdirSync(pj.dir).join(',') === '.agency', 'AC-4 no project file changes');
+  // onboard is not part of T1a
+  r = plain(h, ['onboard']);
+  say(r.status === 2, 'AC-4 onboard (not in this build) exits 2', r.status);
+  // git with an empty environment (deskHoldsRecords) resolves
+  let gitOk = false; let why = '';
+  try { gitOk = /git version/.test(execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '--no-pager', '--version'], { env: {}, stdio: ['ignore', 'pipe', 'pipe'] }).toString()); } catch (e) { why = e.code || e.message; }
+  say(gitOk, 'AC-4 note: git resolves with env {} (deskHoldsRecords hardening works without PATH)', why);
+}
+
+// ------------------------------------------------------------------ AC-5 models output
+function ac5() {
+  const hah = homeWith('schema: 1\nmode: balanced\nplan: max\n');
+  const ah = projectWith('profile: audit-heavy\n');
+  let r = models(hah, ah.dir, ['--lane', '3']);
+  const lines = r.stdout.split('\n');
+  say(r.status === 0 && lines[0] === 'mode=balanced plan=max' && Buffer.byteLength(r.stdout) <= 1500, 'AC-5 models --lane 3 prints mode and plan first, <= 1,500 bytes', r.status + ' ' + r.stdout);
+  const ahLines = lines.filter((l) => / profile audit-heavy$/.test(l));
+  say(ahLines.length === 4 && ['appsec', 'internal-auditor', 'qa-engineer', 'quality-office'].every((u) => ahLines.some((l) => l.startsWith(u + ' opus '))), 'AC-5 audit-heavy: four profile units show source "profile audit-heavy"', ahLines.join('|'));
+  const diffOnly = lines.slice(1).every((l) => { const m = /^(\S+) (\w+) (.+)$/.exec(l); if (!m) return /^\+\d+ more$/.test(l) || l === ''; const fm = /^model:\s*(\w+)/m.exec(fs.readFileSync(path.join(REPO, '.claude', 'agents', m[1] + '.md'), 'utf8')); return fm[1] !== m[2]; });
+  say(diffOnly, 'AC-5 only units whose model differs from frontmatter are listed');
+  const noPlan = models(homeWith(null), null, ['--lane', '3']);
+  say(noPlan.status === 0 && noPlan.stdout.split('\n')[0] === 'mode=balanced plan=-', 'AC-5 no profile: mode=balanced plan=-', noPlan.stdout);
+  r = models(hah, ah.dir, ['--all']);
+  const all = r.stdout.split('\n');
+  const unitsPrinted = all.filter((l) => /^[a-z-]+ L1 /.test(l));
+  say(r.status === 0 && all[1] === 'main=opus (advice)' && unitsPrinted.length === core.units.size && unitsPrinted.every((l) => /L1 \w+ [^;]+; L2 \w+ [^;]+; L3 \w+ /.test(l)), 'AC-5 --all prints every core unit for lanes 1-3 with model and source, and main advice', unitsPrinted.length + '/' + core.units.size);
+  say(models(hah, ah.dir, ['--all', '--lane', '2']).stdout.split('\n').slice(2).filter(Boolean).every((l) => /^[a-z-]+ L2 /.test(l)), 'AC-5 --all --lane 2 prints lane 2 only');
+  for (const a of [['--lane'], ['--lane', '4'], ['--lane', '0'], ['--lane', 'x'], ['--lane', '1', '--lane', '2'], ['--bogus'], ['foo'], ['/etc/passwd']]) {
+    r = models(hah, null, a);
+    say(r.status === 2, 'AC-5 argument ' + JSON.stringify(a) + ' exits 2', r.status);
+  }
+  // invalid profile: prints "profile invalid -> balanced", no file text
+  const secret = 'ZQ-SECRET-TEXT-9';
+  for (const [nm, text] of [['unknown key', 'schema: 1\nmode: balanced\n' + secret + ': 1\n'], ['unknown mode', 'schema: 1\nmode: ' + secret + '\n'], ['garbage', secret + '\n\x00\n']]) {
+    const hi = homeWith(text);
+    r = models(hi, null, ['--lane', '3']);
+    say(r.status === 0 && r.stdout.split('\n')[0] === 'profile invalid -> balanced' && r.stdout.indexOf(secret) === -1 && r.stderr.indexOf(secret) === -1 && /mode=balanced/.test(r.stdout), 'AC-5 invalid profile (' + nm + ') prints profile invalid -> balanced, no file text', r.stdout + r.stderr);
+  }
+  const hs = mk('home');
+  fs.mkdirSync(path.join(hs, '.config', 'agency'), { recursive: true, mode: 0o700 });
+  const tgt = path.join(mk('real'), 't.yml');
+  fs.writeFileSync(tgt, 'schema: 1\nmode: maximum\n');
+  fs.symlinkSync(tgt, profFile(hs));
+  r = models(hs, null, ['--lane', '3']);
+  say(r.status === 0 && r.stdout.split('\n')[0] === 'profile invalid -> balanced' && /mode=balanced/.test(r.stdout), 'AC-5 symlinked profile is invalid -> balanced', r.stdout);
+  // read-only: nothing written, no terminal needed
+  const hr = homeWith('schema: 1\nmode: economic\nplan: pro\n');
+  const snap = () => fs.readdirSync(path.join(hr, '.config', 'agency')).map((f) => f + ':' + fs.readFileSync(path.join(hr, '.config', 'agency', f), 'utf8')).join('|') + '|' + fs.readdirSync(hr).join(',');
+  const s0 = snap();
+  r = spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, 'models', '--all'], { encoding: 'utf8', cwd: ah.dir, env: cleanEnv(hr) });
+  say(r.status === 0 && snap() === s0 && /mode=economic plan=pro/.test(r.stdout), 'AC-5 models needs no terminal and writes nothing', r.status + ' ' + r.stdout);
+  // output size bound holds when the list is long
+  const hm = homeWith('schema: 1\nmode: maximum\n');
+  r = models(hm, null, ['--lane', '2']);
+  say(Buffer.byteLength(r.stdout) <= 1500, 'AC-5 --lane 2 within 1,500 bytes', Buffer.byteLength(r.stdout));
+}
+
+ac1(); ac2(); ac4(); ac5();
+console.log(fails === 0 ? 'modes: all passed' : 'modes: ' + fails + ' failed');
+process.exitCode = fails === 0 ? 0 : 1;
