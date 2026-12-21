@@ -4,7 +4,7 @@
 - Tier: full, Lane 3
 - Previous spec: 0036 is on `main` first (shared `.claude/rules/routing.md` and `harness/README.md`). No other draft is a prerequisite (section 6)
 - Self-critique: done
-- Unlocks: `harness/approval.js`, `harness/guard.js`, `harness/test/deploy-approval.test.js`, `harness/test/run.sh`, `harness/test/guard.sh`, `harness/README.md`, `.claude/rules/routing.md`, `.claude/skills/devops-sre/SKILL.md`
+- Unlocks: `harness/approval.js`, `harness/guard.js`, `harness/test/deploy-approval.test.js`, `harness/test/run.sh`, `harness/test/guard.sh`, `harness/README.md`, `.claude/rules/routing.md`, `.claude/skills/devops-sre/SKILL.md`, `site/index.html`
 
 ## Summary
 **For the CEO, read this first**
@@ -181,9 +181,9 @@ F1-T1 to F1-T3 run one after another in the main checkout. While 0040 is not on 
 | F0-T1 plan | §3; §5; §12 | `plans/0043-plan.md`, `docs/architecture/tasarim/0043-deterministic-handoffs.md` | delivery-manager |
 | F1-T1 deploy commands | §3 REQ-1..7; §6; §7.1; §7.2; §8; AC-1..11 | `harness/approval.js`, `harness/test/deploy-approval.test.js`, `harness/test/run.sh` | node-engineer |
 | F1-T2 guard line | §3 REQ-8; §6; AC-12 | `harness/guard.js`, `harness/test/guard.sh` | node-engineer |
-| F1-T3 texts | §3 REQ-9; §7.3; §8; §10; AC-13 | `.claude/rules/routing.md`, `.claude/skills/devops-sre/SKILL.md`, `harness/README.md` | node-engineer |
+| F1-T3 texts | §3 REQ-9; §7.3; §8; §10; AC-13; AC-14 | `.claude/rules/routing.md`, `.claude/skills/devops-sre/SKILL.md`, `harness/README.md`, `site/index.html` (only via `node harness/bin/site-data.js --write`, then `--check`) | node-engineer |
 | F1-T4 ADR | §6; §7.2; §8 | `docs/architecture/adr/0011-deploy-approval.md` | architecture-board |
-| F2-T1 verify | §3; §5; §7; §8; §9 | `docs/kanit/0043-notes.md`, `docs/kanit/0043-gates-r1.md`, `docs/kanit/0043-qa.md`, `docs/kanit/0043-appsec.md`, `docs/kanit/0043-audit.md`, `docs/kanit/0043-quality.md`, `docs/kanit/0043-folds.md` | the chain; files written by the main session |
+| F2-T1 verify | §3; §5; §7; §8; §9 | `docs/kanit/0043-notes.md`, `docs/kanit/0043-gates-r1.md`, `docs/kanit/0043-qa.md`, `docs/kanit/0043-appsec.md`, `docs/kanit/0043-audit.md`, `docs/kanit/0043-quality.md`, `docs/kanit/0043-folds.md`, `docs/kanit/0043-delta-1.md` | the chain; files written by the main session |
 
 ## 13. Out of scope
 - A tool that computes or starts the next pipeline step; desk backend `none`; TabTab-side work; checking what a server runs.
