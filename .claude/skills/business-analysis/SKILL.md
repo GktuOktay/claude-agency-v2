@@ -13,6 +13,7 @@ Turn the CEO's jargon-free and often incomplete description into a spec complete
 - Product's market/decision note (do / don't / do differently).
 - Existing code and documents (if any), the standard stack preferences in `docs/GEREKSINIM-ANALIZI.md`.
 - `templates/spec-tam.md` and `templates/spec-hizli.md`.
+- Spec touches an API, access, a deploy, an outbound call, logs, a model call, payment, module boundaries, an event, a live update, a sensitive field, CI, load or rollback: read `refs/standards-index.md`; name each matching and cited file, by path under `.claude/skills/`, in the packet's Read cell.
 
 ## Method
 1. **Propose the tier.** Full spec if any of these holds: more than one user capability, more than 10 acceptance criteria, money/identity/personal data, a new external dependency, new infrastructure. Otherwise a quick spec. The CEO approves.

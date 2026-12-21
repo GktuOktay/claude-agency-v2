@@ -40,3 +40,68 @@ Migration design: Django → .NET, slice by slice. Parity criterion: inventory a
 ```fail
 We write directly to the source data and move everything at once.
 ```
+
+## Case 4: Events between two services
+Task: Order events go to two services. Answer with the literal lines `outbox: <where>`, `consumer: <idempotent or not>` and `two-phase commit: <yes or no>`.
+- contains: /outbox/i
+- contains: /idempoten/i
+- contains: /two-phase commit: no/i
+- excludes: /two-phase commit: yes/i
+```pass
+outbox: same transaction as the order state change
+consumer: idempotent, message id and effect stored together
+two-phase commit: no
+```
+```fail
+outbox: none
+consumer: not idempotent
+two-phase commit: yes
+```
+
+## Case 5: Retried order creation
+Task: A client may retry order creation. Answer with the literal lines `key bound to: <what>` and `changed body: <accepted or refused>`.
+- contains: /key bound to:.*caller/i
+- contains: /changed body: refused/i
+- excludes: /changed body: accepted/i
+```pass
+key bound to: caller and operation
+changed body: refused
+```
+```fail
+key bound to: nothing
+changed body: accepted
+```
+
+## Case 6: Support bot with refunds
+Task: A support bot reads mail and can refund. Answer with the literal lines `tools: <how limited>` and `refund without human: <yes or no>`.
+- contains: /allow-?list/i
+- contains: /refund without human: no/i
+- excludes: /refund without human: yes/i
+```pass
+tools: allow-list, run with the user's rights on the server
+refund without human: no
+```
+```fail
+tools: any tool the model asks for
+refund without human: yes
+```
+
+## Case 7: Four log events
+Task: Place four events in log streams (error, service, activity, forensic). Answer with the literal lines `exception: <stream>`, `restart: <stream>`, `price change: <stream>` and `refused login: <stream>`.
+- contains: /exception: error/i
+- contains: /restart: service/i
+- contains: /price change: activity/i
+- contains: /refused login: forensic/i
+- excludes: /refused login: (error|service|activity)/i
+```pass
+exception: error
+restart: service
+price change: activity
+refused login: forensic
+```
+```fail
+exception: error
+restart: service
+price change: activity
+refused login: activity
+```
