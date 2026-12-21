@@ -262,7 +262,7 @@ prefix .claude/
 prefix .github/
 <!-- fast-triggers:end -->
 
-`harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`.
+`harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`, `fixtures/loop/budget.test.js` ve `fixtures/loop/usage.test.js` (ikisi `loop.sh` içinden çalışır).
 
 ## Araç sürüm izleme (tool-watch)
 
@@ -316,6 +316,13 @@ Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını 
 - Konteynerdeki ajan, ortam değişkeninden belirteci teorik olarak okuyabilir (bkz. SEC-10).
 - Vekil yalnızca ana ad ve portu görür, TLS içeriğini görmez.
 - Başsız (`-p`) çalışmada onay verecek kimse yoktur: izin listesi dışındaki veya bileşik `Bash` komutları ajanı durdurur.
+
+## Bütçe freni, model tabanı ve kullanım raporu (spec 0038)
+
+- Fren `harness/loop.js` içindedir (yeni hook girdisi yok). Alt ajanın araç çağrılarını ajan başına sayar; limit, brief'teki `Budget: N tool calls` sayısı ile sabit tavanın (120) küçüğüdür. Çağrının %80'inde bir çağrı bir kez reddedilir (uyarı), limitin üstünde yalnız 10 dosya düzenlemesi ve durum kaydetme (en çok 30 çağrı) geçer; `SubagentHandback` her zaman geçer. Sınır sayısı brief'ten gelir, ajan kendi limitini yükseltemez. Hook girdisinde token alanı olmadığı için fren çağrıyı sayar, token saymaz.
+- Model tabanı aynı hook'tadır: `Agent` veya `Task` çağrısı bir kapı birimini (`VERIFYING_UNITS`) `sonnet` altında ya da bilinmeyen bir modelle açmak isterse, ana oturum dahil, reddedilir: `MODEL FLOOR: <unit> needs sonnet or above.`
+- Rapor: `node harness/bin/usage-report.js [--dir <dizin>] [--job <NNNN>] [--until <ISO zaman>]` koşudan sonra ajan başına çağrı, limit kaynağı (`brief` veya `ceiling`), gerçekte çalışan modeller, dört token sütunu ve fren durumunu (`ok`, `warned`, `stopped`) yazar; metin alıntılamaz, hiçbir şey yazmaz.
+- Sınırlar: Bash'li bir ajan durum dosyalarını sıfırlayabilir ya da taklit edebilir (hook'lar kazayı durdurur, kararlı ajanı değil); aynı anda çalışan paralel çağrılar limiti çalışan sayısı kadar aşabilir; limitin altında durum kaydetme çağrıları tekrar koruması ve `maxTurns` dışında sınırsızdır; konteyner koşusunda `agent_id` yoktur, yalnız `maxTurns` vardır; bir kabuk komutu bir çağrıdır; `COMPANY_LOOP_MAX` tam olarak `0` ise tekrar korumasını ve model tabanını da kapatır (boş, sayı olmayan ya da negatif değer varsayılan 5'e düşer, taban ve fren açık kalır); `scratchpad_dir` altındaki bir git worktree içinde yapılan düzenlemeler sayılmayan durum kaydı sayılır (§7.1 davranışı değişmedi); bağlı projeler fren ve tabanı habersiz alır (bütçe satırı olmayan ajanlar tavana, bir kapı birimi adını taşıyan kendi ajanları dahil tabana tabi olur).
 
 ## Bilinen boşluklar
 
