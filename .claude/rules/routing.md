@@ -43,7 +43,8 @@ Escalate when a gate finds a trust-boundary, data or security issue; never de-es
 ## Models
 Smallest model that can do the job; override per call with the Agent `model` parameter.
 - Lane 1: `sonnet` for everything. Lane 2: `sonnet`; `opus` only for `appsec` on auth/crypto/payment or an engineer stuck after 2 attempts.
-- Lane 3: `opus` for architect, spec, `appsec`, `internal-auditor`; `sonnet` for engineers, qa, delivery, comms.
+- Lane 3: `opus` for `software-architect`, `business-analyst`, `appsec`, `internal-auditor`; every other unit keeps its frontmatter model.
+- Only the Lane 3 line is tied to `modes.yml`; for lanes 1 and 2 the unit frontmatter governs. If the session-start `models:` line carries `mode=`, pass the models on it; only if it ends in `+n`, run `node harness/bin/agency.js models --lane <the job's lane>` in the agency checkout. The lane 2 `opus` exceptions win over it. Gate units never go below `sonnet`; the hook refuses it.
 - `haiku` (or `Explore`) for listings, mechanical edits, grep fan-out.
 - `ux-writer` translation and key checks: `haiku`.
 
