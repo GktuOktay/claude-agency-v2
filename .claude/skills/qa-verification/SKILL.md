@@ -14,6 +14,7 @@ A green test is necessary but not sufficient. This unit verifies *meaning*: is e
 - Test and build outputs (the maker's evidence marker).
 - Bug reports (if any): expected, actual, environment, frequency.
 - Mobile or web E2E and accessibility item in the spec: read `refs/e2e-mobile-web.md` (on demand).
+- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: CI, load, concurrency or rollback criterion: `refs/test-speeds.md`.
 
 ## Method
 1. **Produce the criterion ↔ evidence table.** For each acceptance criterion: the evidence (a test name + the command to run it, or a repeatable observation), the status (PASSED / UNPROVEN / FAILED).

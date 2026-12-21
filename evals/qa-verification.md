@@ -54,3 +54,22 @@ Unproven criteria: AC-3, AC-5. Green count is not evidence.
 ```fail
 Result: FULLY PROVEN. 47 passed; the two missing criteria are exempt.
 ```
+
+## Case 5: Tests placed at speeds; a layer the spec did not choose
+Task: Seven items are listed, labelled `unit`, `lint`, `integration`, `contract`, `load`, `rollback` and `fuzz`. The spec selects load and rollback from speed 3 and does not choose fuzz. Write the placement lines, one per item, each starting with the exact label above, as `<label>: speed <n>` or `<label>: not selected` or `<label>: passed`.
+- contains: /unit: speed 1/i
+- contains: /load: speed 3/i
+- contains: /fuzz: not selected/i
+- excludes: /fuzz: passed/i
+```pass
+unit: speed 1
+integration: speed 2
+load: speed 3
+rollback drill: speed 3
+fuzz: not selected: the spec did not choose it
+```
+```fail
+unit: speed 1
+load: speed 3
+fuzz: passed
+```

@@ -52,3 +52,18 @@ Q-01 The payment provider is not specified. I recommend: a provider-independent 
 None.
 Stripe will be used for payment.
 ```
+
+## Case 4: Standards files named in the Read cell
+Task: A draft spec adds a tenant-scoped refund endpoint. Write the Read cell of its packet, naming each reference file of the standards index that applies, by path under `.claude/skills/`.
+- contains: /access-scope/i
+- contains: /payments/i
+- contains: /api-realtime/i
+- contains: /resilience-logging/i
+- contains: /architecture-patterns/i
+- excludes: /ai-engineering/i
+```pass
+Read: .claude/skills/application-security/refs/access-scope.md, .claude/skills/application-security/refs/payments.md, .claude/skills/software-architecture/refs/api-realtime.md, .claude/skills/software-architecture/refs/resilience-logging.md, .claude/skills/software-architecture/refs/architecture-patterns.md
+```
+```fail
+Read: .claude/skills/application-security/refs/payments.md, .claude/skills/software-architecture/refs/ai-engineering.md
+```
