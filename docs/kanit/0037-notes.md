@@ -123,4 +123,4 @@ Satisfiable after changes 1, 3, 4 and 5, with one condition on order. `main...HE
 ### F3-T1
 - Session restart: none was needed; agent definitions loaded live.
 - Part A (`brief.js`) and Part B (`reader`) removed under REQ-13 on the verdicts of `docs/kanit/0037-measure.md`; part C ships (acceptance line in the 3 verifier playbooks, derived counts, session budget constant 33539 = 31491 + 2048).
-- Draft 0027: `specs/draft/0027-read-tier.md` is not tracked in git and is absent from the branch, so it could not be moved by `git mv` here; its sha256 and the move to `docs/kanit/0037-superseded-0027.md` are left to the main session (open).
+- Draft 0027 retired under AC-12: sha256 before the move b88bf888872c925ceafd5e7a05a15b4dd1dd7997a4a297d2ff7844258217b58d; moved to docs/kanit/0037-superseded-0027.md (the draft was untracked, so it is added there, not renamed).
