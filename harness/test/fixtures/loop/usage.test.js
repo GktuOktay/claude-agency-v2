@@ -87,6 +87,22 @@ test("names are filtered, text never printed", () => {
   assert.match(rows(r.out)[0], /^ok1 \| \? \| - \| \? \|/);
 });
 
+test("S-05 a symlinked subagents directory is not followed", () => {
+  const d = mkdir();
+  const real = path.join(ROOT, `real${++n}`);
+  fs.mkdirSync(real);
+  fs.writeFileSync(path.join(real, "agent-evil.jsonl"), user("Budget: 30 tool calls") + "\n");
+  fs.mkdirSync(path.join(d, "sess2"));
+  fs.symlinkSync(real, path.join(d, "sess2", "subagents"));
+  agent(d, "good", [user("x"), asst("m1", "claude-sonnet-5-5", U(1, 1, 1, 1), [use("t1")])], { agentType: "a", description: "d" });
+  const r = rep(["--dir", d]);
+  assert.strictEqual(r.code, 0);
+  const rs = rows(r.out);
+  assert.strictEqual(rs.length, 1);
+  assert.ok(rs[0].startsWith("good |"));
+  assert.ok(!r.out.includes("evil"));
+});
+
 test("exit codes and no network or child process in the source", () => {
   assert.strictEqual(rep(["--dir", path.join(ROOT, "missing")]).code, 1);
   assert.strictEqual(rep(["--bogus", "x"]).code, 2);

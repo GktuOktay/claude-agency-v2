@@ -227,6 +227,42 @@ test("AC-7 floor", () => {
   assert.strictEqual(ag("qa-engineer", "haiku", null, "Task").code, 2);
 });
 
+test("S-01 state file edits are refused whatever the case of the name (case-insensitive file systems)", { skip: process.platform !== "darwin" && process.platform !== "win32" }, () => {
+  const sid = world("Budget: 20 tool calls");
+  bash(sid);
+  const names = fs.readdirSync(STATE).filter((n) => n.startsWith("company-budget-"));
+  assert.ok(names.length > 0);
+  const name = names[0];
+  const cases = {
+    "upper-case basename": path.join(STATE, name.toUpperCase()),
+    "upper-case directory part": path.join(STATE.toUpperCase(), name),
+    "mixed case": path.join(STATE.toUpperCase(), name.replace(/^company/, "CoMpAnY").toUpperCase().replace(/^COMPANY-B/, "Company-b")),
+  };
+  for (const [what, file] of Object.entries(cases)) {
+    const r = edit(world("Budget: 20 tool calls"), file);
+    assert.strictEqual(r.code, 2, what);
+    assert.match(r.err, /brake state files are not editable/, what);
+  }
+});
+
+test("S-03 an invalid COMPANY_LOOP_MAX does not turn the hook off; only exactly 0 does", () => {
+  for (const v of ["", "abc", "-1", "1.5", " 0", "00"]) {
+    const r = hook("floor", "Agent", { subagent_type: "appsec", model: "haiku", prompt: "p" }, null, { COMPANY_LOOP_MAX: v });
+    assert.strictEqual(r.code, 2, `floor refuses with COMPANY_LOOP_MAX=${JSON.stringify(v)}`);
+    const sid = world("Budget: 20 tool calls");
+    many(15, () => run(payload(sid, "Bash", { command: `m${u()}` }), { COMPANY_LOOP_MAX: v }));
+    const w = run(payload(sid, "Bash", { command: "over" }), { COMPANY_LOOP_MAX: v });
+    assert.strictEqual(w.code, 2, `brake stays on with ${JSON.stringify(v)}`);
+    assert.match(w.err, /BUDGET WARNING \(16\/20/);
+    const rep = world("Budget: 20 tool calls");
+    const same = { command: "same" };
+    many(4, () => run(payload(rep, "Bash", same), { COMPANY_LOOP_MAX: v }));
+    assert.strictEqual(run(payload(rep, "Bash", same), { COMPANY_LOOP_MAX: v }).code, 2, `repeat guard defaults to 5 with ${JSON.stringify(v)}`);
+  }
+  const off = hook("floor", "Agent", { subagent_type: "appsec", model: "haiku", prompt: "p" }, null, { COMPANY_LOOP_MAX: "0" });
+  assert.strictEqual(off.code, 0, "exactly 0 turns the hook off");
+});
+
 test("AC-7 the floor still refuses when the budget step throws", () => {
   const sid = world("Budget: 20 tool calls");
   fs.mkdirSync(loop.stateFiles(STATE, sid, "A").cnt);

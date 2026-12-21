@@ -6,7 +6,7 @@
 // On a hit the call is refused (exit 2) with a message that tells the agent to change approach, or stop and report.
 // A different call in between resets a streak. State: one small file per session in the temp dir.
 // Fails OPEN: a bug here must never trap a session. Bookkeeping tools (plan/task lists) are exempt: they repeat legitimately.
-//   COMPANY_LOOP_MAX=<n>   same-call threshold (default 5; 0 turns the hook off, budget brake and model floor included)
+//   COMPANY_LOOP_MAX=<n>   same-call threshold (default 5; exactly "0" turns the hook off, budget brake and model floor included; any other invalid value = 5)
 // Spec 0038, in this order, each step in its own try:
 //   1. model floor: an Agent call for a verifying unit below the floor model is refused (main session included);
 //   2. repeat guard (above);
@@ -18,7 +18,11 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
-const MAX = Number(process.env.COMPANY_LOOP_MAX === undefined ? 5 : process.env.COMPANY_LOOP_MAX);
+// Off only for exactly "0"; any other invalid value (empty, non-numeric, negative) means the default 5.
+const RAW_MAX = process.env.COMPANY_LOOP_MAX;
+const OFF = RAW_MAX === "0";
+const MAX = typeof RAW_MAX === "string" && /^[1-9]\d{0,5}$/.test(RAW_MAX) ? Number(RAW_MAX) : 5;
+const CASE_FOLD = process.platform === "darwin" || process.platform === "win32";
 const KEEP = 24;
 const EXEMPT = /^mcp__ccd_turn__|^TodoWrite$|^Task(Create|Update|List|Get|Output|Stop)$|^ScheduleWakeup$/;
 
@@ -199,7 +203,8 @@ function budget(ev, name, sid) {
     const p = editPath(ev.tool_input);
     if (typeof p === "string" && p) target = realResolve(path.resolve(typeof ev.cwd === "string" && ev.cwd ? ev.cwd : process.cwd(), p));
     const sd = realResolve(dir);
-    if (target && sd && path.dirname(target) === sd && /^company-/.test(path.basename(target))) {
+    const fold = (s) => (CASE_FOLD ? s.toLowerCase() : s);
+    if (target && sd && fold(path.dirname(target)) === fold(sd) && /^company-/.test(fold(path.basename(target)))) {
       return "BLOCKED by company brake: the brake state files are not editable.\n";
     }
   }
@@ -244,7 +249,7 @@ if (require.main === module) {
   process.stdin.on("end", () => {
     let ev = null;
     try {
-      if (!(MAX > 0)) process.exit(0);
+      if (OFF) process.exit(0);
       ev = JSON.parse(buf || "{}");
     } catch { process.exit(0); }
     const name = String((ev && ev.tool_name) || "");

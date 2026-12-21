@@ -46,6 +46,7 @@ function listTranscripts(dir) {
   const out = [];
   const take = (sub) => {
     let names;
+    try { if (fs.lstatSync(sub).isSymbolicLink()) return; } catch { return; }
     try { names = fs.readdirSync(sub); } catch { return; }
     for (const n of names) if (/^agent-.*\.jsonl$/.test(n)) out.push(path.join(sub, n));
   };
