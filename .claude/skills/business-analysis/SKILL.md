@@ -39,6 +39,11 @@ Turn the CEO's jargon-free and often incomplete description into a spec complete
 - [ ] The technology decision has at least two alternatives.
 - [ ] The threat model and the sensitive-area marker are filled in.
 - [ ] The deploy target (internal server/Plesk/Cloudflare) and the rollback plan are written.
+- [ ] Token lifetime (TTL, refresh, revocation) is answered or `none` with a reason.
+- [ ] Idempotency of writes and retries is answered or `none` with a reason.
+- [ ] Tenant isolation (for example row-level security) is answered or `none` with a reason.
+- [ ] Dev and prod secrets separate is answered or `none` with a reason.
+- [ ] Rollback is answered or `none` with a reason.
 - [ ] Open questions are zero. The Assumptions section is separate.
 
 ## Prohibitions

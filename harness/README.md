@@ -290,6 +290,13 @@ Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını 
 - Vekil yalnızca ana ad ve portu görür, TLS içeriğini görmez.
 - Başsız (`-p`) çalışmada onay verecek kimse yoktur: izin listesi dışındaki veya bileşik `Bash` komutları ajanı durdurur.
 
+## Bütçe freni, model tabanı ve kullanım raporu (spec 0038)
+
+- Fren `harness/loop.js` içindedir (yeni hook girdisi yok). Alt ajanın araç çağrılarını ajan başına sayar; limit, brief'teki `Budget: N tool calls` sayısı ile sabit tavanın (120) küçüğüdür. Çağrının %80'inde bir çağrı bir kez reddedilir (uyarı), limitin üstünde yalnız 10 dosya düzenlemesi ve durum kaydetme (en çok 30 çağrı) geçer; `SubagentHandback` her zaman geçer. Sınır sayısı brief'ten gelir, ajan kendi limitini yükseltemez. Hook girdisinde token alanı olmadığı için fren çağrıyı sayar, token saymaz.
+- Model tabanı aynı hook'tadır: `Agent` veya `Task` çağrısı bir kapı birimini (`VERIFYING_UNITS`) `sonnet` altında ya da bilinmeyen bir modelle açmak isterse, ana oturum dahil, reddedilir: `MODEL FLOOR: <unit> needs sonnet or above.`
+- Rapor: `node harness/bin/usage-report.js [--dir <dizin>] [--job <NNNN>] [--until <ISO zaman>]` koşudan sonra ajan başına çağrı, limit kaynağı (`brief` veya `ceiling`), gerçekte çalışan modeller, dört token sütunu ve fren durumunu (`ok`, `warned`, `stopped`) yazar; metin alıntılamaz, hiçbir şey yazmaz.
+- Sınırlar: Bash'li bir ajan durum dosyalarını sıfırlayabilir ya da taklit edebilir (hook'lar kazayı durdurur, kararlı ajanı değil); aynı anda çalışan paralel çağrılar limiti çalışan sayısı kadar aşabilir; limitin altında durum kaydetme çağrıları tekrar koruması ve `maxTurns` dışında sınırsızdır; konteyner koşusunda `agent_id` yoktur, yalnız `maxTurns` vardır; bir kabuk komutu bir çağrıdır; `COMPANY_LOOP_MAX=0` tekrar korumasını ve model tabanını da kapatır; bağlı projeler fren ve tabanı habersiz alır (bütçe satırı olmayan ajanlar tavana, bir kapı birimi adını taşıyan kendi ajanları dahil tabana tabi olur).
+
 ## Bilinen boşluklar
 
 Ana makinedeki hook'lar kazayı ve dürüst hatayı durdurur; kararlı bir ajanı durdurmaz. CEO anahtarı parolasızdır ve bu bilinçli bir karardır (`docs/KARARLAR.md` Revizyon 48). Aşağıdaki liste spec 0004 §8 ile aynı numaraları taşır; `lint.js` (`texts-0004` kuralı) G-1..G-22 numaralarının burada durduğunu denetler. Ana makine kapısından söz eden maddeler, kapı T-9 ile bağlandıktan sonraki durumu anlatır.
