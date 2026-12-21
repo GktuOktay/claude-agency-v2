@@ -2054,5 +2054,26 @@ A@@bash -c 'git submodule foreach "gh pr merge 5"'
 EOF
 x4 "0034 round 2 S-65 gh pr merge in foreach, green checks" - "$R0" "git submodule foreach 'gh pr merge 5'" "-R ile adı verilen depoda PR birleştirme." COMPANY_PR_BASE=test COMPANY_PR_CI=SUCCESS
 
+
+# spec 0043 AC-12: deploy signing is the CEO's, like spec signing (REQ-8)
+for c in 'node harness/approval.js sign-deploy p.md k.pem --expect abc' 'node harness/approval.js signed-deploy p.md --version 1 --commit abc --target t' \
+  'node harness/approval.js "sign-deploy" p.md k.pem --expect abc' "node harness/approval.js 'sign-deploy' p.md k.pem --expect abc" \
+  'node harness/approval.js "signed-deploy" p.md --version 1' "node harness/approval.js 'signed-deploy' p.md --version 1" \
+  'node "harness/approval.js" sign-deploy p.md k.pem --expect abc' "node 'harness/approval.js' signed-deploy p.md" \
+  'node harness/approval sign-deploy p.md k.pem --expect abc' 'node ./harness/approval signed-deploy p.md' \
+  'node harness/approval.js "sign" specs/active/0001.md approvals k.pem' "node harness/approval.js 'keygen' k1" 'node harness/approval.js "keygen" k1'; do
+  t "0043 AC-12 default asks: $c"   ask  "$(gb "$WU" "$WU" "$c" default)"
+  t "0043 AC-12 auto denies: $c"    deny "$(gb "$WU" "$WU" "$c" auto)"
+done
+for c in "node harness/approval.js \$'sign-deploy' p.md k.pem" 'node harness/approval.js \sign-deploy p.md k.pem' 'node harness/approval.js ""sign-deploy p.md k.pem' \
+  "node harness/approval.js \$'\\x73igned-deploy' p.md" 'cd harness && node approval signed-deploy p.md'; do
+  t "0043 S-01 default asks: $c"   ask  "$(gb "$WU" "$WU" "$c" default)"
+  t "0043 S-01 auto denies: $c"    deny "$(gb "$WU" "$WU" "$c" auto)"
+done
+for c in 'node harness/approval.js verify-deploy p.md' 'node harness/approval.js "verify-deploy" p.md' 'node harness/approval.js "verify" specs/active/0001.md approvals k.pub'; do
+  t "0043 AC-12 verify stays allowed: $c" allow "$(gb "$WU" "$WU" "$c" default)"
+  t "0043 AC-12 verify stays allowed in auto: $c" allow "$(gb "$WU" "$WU" "$c" auto)"
+done
+t "0043 AC-12 commit message 'approval signed' is free" allow "$(gb "$WU" "$WU" 'git commit -m "approval signed"' default)"
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
