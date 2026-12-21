@@ -35,3 +35,28 @@ Types with n < 5 (not in the rule): claude-code-guide 4, dotnet-engineer 3, t1-p
 Highest p95 among types with n >= 5: 104 (`business-analyst`), rounded up to ten: 110. The floor of the rule is 120 (largest packet of `routing.md`: 8 files x 15). Shipped `CEILING` = max(110, 120) = **120**. This is not above 200, so the brake ships.
 
 Observed: 2 types have past runs above 120 (business-analyst max 169, polyglot-engineer max 134); such a run would be stopped at 120 (plus 10 edits and saving state).
+
+## Live probe (AC-8, spec section 10 step 4)
+
+Setup: the main checkout was switched to commit 3c13e3d (`loop.js` with the brake live) at 2026-12-21T06:50:56Z (T0). Probe run by the main session.
+
+| Step | Call | Result |
+|---|---|---|
+| (a) | subagent `Read` calls (calls 1-15 of the probe run) | passed |
+| (b) | main-session `git status --short` | passed |
+| (c) | haiku subagent, description starting `0038`, brief line `Budget: 20 tool calls`, read-only `Read` calls; 21 calls in total | call 16 refused, call 17 (the repeat) passed |
+| (d) | `node harness/bin/usage-report.js --job 0038 --until 2026-12-21T07:30:00Z` | row below |
+
+Call 16 was refused with exactly:
+
+```
+BUDGET WARNING (16/20 tool calls): finish the current edit and its check, then report done and left. This call was not run; repeat it only if you need it to finish.
+```
+
+`usage-report.js` row for the probe run (log: `<scratchpad>/0038-probe-d.log`):
+
+```
+aa623c627d6f1890c | general-purpose | 0038 | claude-haiku-5-5 | 22 | brief | 44 | 82235 | 1655671 | 3464 | warned
+```
+
+The row shows limit=`brief` and brake=`warned`, as AC-8 requires. No rollback was needed.
