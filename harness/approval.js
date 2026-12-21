@@ -103,6 +103,12 @@ async function main() {
     const ok = ev !== null && verifyEvent(ev, b);
     console.log(ok ? "VALID" : "INVALID");
     process.exit(ok ? 0 : 1);
+  } else if (cmd === "sign-deploy") {
+    await dpSign(process.argv.slice(3)); // spec 0043: deploy approval; no environment variable is read
+  } else if (cmd === "verify-deploy") {
+    dpVerify(process.argv.slice(3));
+  } else if (cmd === "signed-deploy") {
+    dpUse(process.argv.slice(3));
   } else {
     console.error("usage: keygen|sign|verify");
     process.exit(2);
@@ -131,3 +137,199 @@ function verifyEvent(ev, pubPath) {
   } catch { return false; }
 }
 Object.assign(module.exports, { canonicalJson, signEvent, verifyEvent, EVENT_PREFIX });
+
+// ---- deploy approval (spec 0043): sign-deploy, verify-deploy, signed-deploy ----
+// Function declarations only: main() runs before the consts above are initialised. No environment variable, option or clock override is read here (REQ-7).
+function dpRe(k) { return { name: /^[a-z0-9][a-z0-9.+_-]{0,63}$/, hex40: /^[0-9a-f]{40}$/, hex64: /^[0-9a-f]{64}$/, hex32: /^[0-9a-f]{32}$/, path: /^[A-Za-z0-9._\/+-]+$/ }[k]; }
+function dpName(s) { return typeof s === "string" && dpRe("name").test(s) && !s.includes("__"); }
+function dpPath(s) { return typeof s === "string" && s.length > 0 && s.length <= 512 && dpRe("path").test(s) && s[0] !== "-" && s[0] !== "/" && !s.split("/").includes(".."); }
+function dpDie(code, msg) { console.error(msg); process.exit(code); }
+function dpUsage() { dpDie(2, "REFUSED: bad arguments or package (nothing printed from the input)"); }
+function dpPrefix() { return "company-deploy-approval-v1\n"; }
+function dpFieldNames() { return ["format", "app", "version", "target", "commit", "package", "packageSha256", "signedAt", "expiresAt", "nonce"]; }
+function dpQ(s) { return /^[A-Za-z0-9_@%+=:,.\/-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; }
+function dpScript() { return path.join(__dirname, "approval.js"); }
+function dpArgs(rest, nPos, opts) {
+  const pos = [], opt = Object.create(null);
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (a.startsWith("--")) { if (!opts.includes(a) || a in opt || i + 1 >= rest.length) dpUsage(); opt[a] = rest[++i]; } else pos.push(a);
+  }
+  if (pos.length !== nPos || opts.some((o) => !(o in opt))) dpUsage();
+  return { pos, opt };
+}
+// true if a component of rel below the current directory is a symlink
+function dpSymlinkBelow(rel) {
+  let p = process.cwd();
+  for (const seg of rel.split("/")) {
+    if (!seg || seg === ".") continue;
+    p = path.join(p, seg);
+    let st; try { st = fs.lstatSync(p); } catch { return false; }
+    if (st.isSymbolicLink()) return true;
+  }
+  return false;
+}
+// Buffer, "missing" or "bad" (symlink, not a regular file, too big, unreadable)
+function dpRead(rel, max) {
+  if (dpSymlinkBelow(rel)) return "bad";
+  let fd;
+  try {
+    fd = fs.openSync(path.join(process.cwd(), rel), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > max) return "bad";
+    const b = Buffer.alloc(st.size); let n = 0;
+    while (n < st.size) { const r = fs.readSync(fd, b, n, st.size - n, n); if (r <= 0) break; n += r; }
+    return b.subarray(0, n);
+  } catch (e) { return e && e.code === "ENOENT" ? "missing" : "bad"; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
+}
+function dpLoad(arg) {
+  if (!dpPath(arg)) dpUsage();
+  const rel = path.posix.normalize(arg);
+  const buf = dpRead(rel, 1024 * 1024);
+  if (typeof buf === "string") dpUsage();
+  const lines = buf.toString("utf8").split("\n");
+  const m1 = /^Deploy package: (\S+) (\S+) \| Target: (\S+) \| Prepared by: devops-sre \| Base: (\S+)$/.exec(lines[0]);
+  const m2 = /^Build checkout: (\S+)$/.exec(lines[1] === undefined ? "" : lines[1]);
+  if (!m1 || !m2) dpUsage();
+  if (!dpName(m1[1]) || !dpName(m1[2]) || !dpName(m1[3]) || !dpRe("hex40").test(m1[4])) dpUsage();
+  if (m2[1] !== "none" && !dpPath(m2[1])) dpUsage();
+  return { rel, buf, hash: sha256(buf), app: m1[1], version: m1[2], target: m1[3], commit: m1[4], checkout: m2[1] };
+}
+function dpRecFile(p) { return "approvals/deploy__" + p.app + "__" + p.version + "__" + p.target + ".sig.json"; }
+function dpDeployPub() {
+  const load = (f) => { try { const k = crypto.createPublicKey(fs.readFileSync(path.join(__dirname, "keys", f))); return k.asymmetricKeyType === "ed25519" ? k : null; } catch { return null; } };
+  const d = load("deploy.pub.pem"); if (!d) return null;
+  const c = load("ceo.pub.pem");
+  if (c && c.export({ type: "spki", format: "der" }).equals(d.export({ type: "spki", format: "der" }))) return null;
+  return d;
+}
+function dpDate(s) { if (typeof s !== "string") return false; try { return new Date(s).toISOString() === s; } catch { return false; } }
+function dpRecord(raw) {
+  let o; try { o = JSON.parse(raw); } catch { return null; }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const want = dpFieldNames().concat(["signature"]).sort();
+  if (Object.keys(o).sort().join() !== want.join()) return null;
+  if (o.format !== 1 || !dpName(o.app) || !dpName(o.version) || !dpName(o.target) || !dpRe("hex40").test(o.commit)) return null;
+  if (!dpPath(o.package) || !dpRe("hex64").test(o.packageSha256) || !dpDate(o.signedAt) || !dpDate(o.expiresAt) || !dpRe("hex32").test(o.nonce)) return null;
+  if (typeof o.signature !== "string") return null;
+  const sb = Buffer.from(o.signature, "base64");
+  if (sb.length !== 64 || sb.toString("base64") !== o.signature) return null;
+  return o;
+}
+function dpMessage(rec) { const f = {}; for (const k of dpFieldNames()) f[k] = rec[k]; return Buffer.from(dpPrefix() + canonicalJson(f)); }
+function dpUsedByHash(pkg) {
+  let names; try { names = fs.readdirSync(path.join(process.cwd(), "approvals")); } catch { return false; }
+  for (const n of names) {
+    if (!n.startsWith(pkg.app + "__") || !n.endsWith(".used.sig.json")) continue;
+    const b = dpRead("approvals/" + n, 65536); if (typeof b === "string") continue;
+    try { if (JSON.parse(b.toString("utf8")).packageSha256 === pkg.hash) return true; } catch {}
+  }
+  return false;
+}
+// first failing reason, in the order of spec 0043 7.2; args = {version, commit, target} or null
+function dpCheck(pkg, args) {
+  const pub = dpDeployPub(); if (!pub) return { why: "no deploy key" };
+  const raw = dpRead(dpRecFile(pkg), 65536);
+  if (raw === "missing") return { why: dpUsedByHash(pkg) ? "already used" : "no approval record" };
+  if (raw === "bad") return { why: "record malformed" };
+  const rec = dpRecord(raw.toString("utf8")); if (!rec) return { why: "record malformed" };
+  let sigOk = false; try { sigOk = crypto.verify(null, dpMessage(rec), pub, Buffer.from(rec.signature, "base64")); } catch {}
+  if (!sigOk) return { why: "signature invalid" };
+  if (rec.package !== pkg.rel || rec.app !== pkg.app || rec.version !== pkg.version || rec.target !== pkg.target) return { why: "approval is for another path" };
+  if (rec.packageSha256 !== pkg.hash) return { why: "package changed" };
+  if (args) {
+    if (rec.version !== args.version) return { why: "version differs" };
+    if (rec.commit !== args.commit) return { why: "commit differs" };
+    if (rec.target !== args.target) return { why: "target differs" };
+  }
+  const s = Date.parse(rec.signedAt), e = Date.parse(rec.expiresAt), now = Date.now();
+  if (e - s !== 24 * 3600 * 1000) return { why: "window is not 24 hours" };
+  if (now < s) return { why: "not yet valid" };
+  if (now > e) return { why: "expired" };
+  let used = false; try { fs.lstatSync(path.join(process.cwd(), "approvals", rec.app + "__" + rec.nonce + ".used.sig.json")); used = true; } catch {}
+  if (used) return { why: "already used" };
+  return { rec, raw };
+}
+function dpApproved(rec) { return "DEPLOY APPROVED " + rec.app + " " + rec.version + " " + rec.target + " " + rec.commit + " until " + rec.expiresAt; }
+function dpVerify(rest) {
+  const a = dpArgs(rest, 1, []);
+  const pkg = dpLoad(a.pos[0]);
+  const r = dpCheck(pkg, null);
+  if (r.rec) {
+    const commit = pkg.checkout === "none" ? r.rec.commit : '"$(git -C ' + pkg.checkout + " rev-parse HEAD)\"";
+    console.log(dpApproved(r.rec));
+    console.log("node " + dpQ(dpScript()) + " signed-deploy " + dpQ(pkg.rel) + " --version " + r.rec.version + " --commit " + commit + " --target " + r.rec.target);
+    process.exit(0);
+  }
+  console.log("DEPLOY NOT APPROVED: " + r.why);
+  if (r.why === "already used") console.log("deployed or failed; a repeat needs a new signature");
+  else {
+    console.log("app: " + pkg.app + "\nversion: " + pkg.version + "\ntarget: " + pkg.target + "\ncommit: " + pkg.commit + "\ncheckout: " + pkg.checkout + "\npackage: " + pkg.rel + "\nsha256: " + pkg.hash);
+    console.log("read the package, then sign:");
+    console.log("node " + dpQ(dpScript()) + " sign-deploy " + dpQ(pkg.rel) + ' "$HOME/.company/deploy-keys/ceo.key.pem" --expect ' + pkg.hash);
+  }
+  process.exit(1);
+}
+function dpUse(rest) {
+  const a = dpArgs(rest, 1, ["--version", "--commit", "--target"]);
+  const pkg = dpLoad(a.pos[0]);
+  const args = { version: a.opt["--version"], commit: a.opt["--commit"], target: a.opt["--target"] };
+  if (!dpName(args.version) || !dpRe("hex40").test(args.commit) || !dpName(args.target)) dpUsage();
+  if (!process.stdin.isTTY || !process.stdout.isTTY) dpDie(3, "REFUSED: using an approval needs an interactive terminal (no TTY here).");
+  const r = dpCheck(pkg, args);
+  const no = (why) => { console.log("DEPLOY NOT APPROVED: " + why); process.exit(1); };
+  if (!r.rec) no(r.why);
+  const mark = path.join(process.cwd(), "approvals", r.rec.app + "__" + r.rec.nonce + ".used.sig.json");
+  try { const fd = fs.openSync(mark, "wx", 0o600); try { fs.writeSync(fd, r.raw); } finally { fs.closeSync(fd); } }
+  catch (e) { no(e && e.code === "EEXIST" ? "already used" : "the use could not be recorded"); }
+  try { fs.unlinkSync(path.join(process.cwd(), dpRecFile(pkg))); } catch { no("the record could not be removed"); }
+  console.log(dpApproved(r.rec));
+  process.exit(0);
+}
+function dpEscape(s) {
+  return s.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g, (c) => { const n = c.charCodeAt(0); return n < 256 ? "\\x" + n.toString(16).padStart(2, "0") : "\\u" + n.toString(16).padStart(4, "0"); });
+}
+async function dpSign(rest) {
+  const a = dpArgs(rest, 2, ["--expect"]);
+  const pkg = dpLoad(a.pos[0]);
+  const expect = a.opt["--expect"];
+  if (!dpRe("hex64").test(expect)) dpUsage();
+  const recRel = dpRecFile(pkg);
+  if (dpSymlinkBelow("approvals") || dpSymlinkBelow(recRel)) dpUsage();
+  if (expect !== pkg.hash) dpDie(5, "REFUSED: the package changed since it was read");
+  if (!process.stdin.isTTY || !process.stdout.isTTY) dpDie(3, "REFUSED: signing needs an interactive terminal (no TTY here).");
+  const pub = dpDeployPub(); if (!pub) dpDie(2, "REFUSED: no deploy key");
+  let pem; try { pem = fs.readFileSync(a.pos[1], "utf8"); } catch { dpDie(2, "REFUSED: private key not readable"); }
+  if (!/ENCRYPTED/.test(pem)) dpDie(7, "REFUSED: the private key is not passphrase-protected");
+  console.log("----- package " + pkg.rel + " (control characters escaped) -----");
+  console.log(dpEscape(pkg.buf.toString("utf8")));
+  console.log("----- end of package -----");
+  console.log("app: " + pkg.app + "\nversion: " + pkg.version + "\ntarget: " + pkg.target + "\ncommit: " + pkg.commit + "\ncheckout: " + pkg.checkout + "\nsha256: " + pkg.hash);
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  const orig = rl._writeToOutput.bind(rl); let muted = false;
+  rl._writeToOutput = (s) => { if (!muted) orig(s); };
+  const ask = (q, mute) => new Promise((resolve) => {
+    process.stdout.write(q); muted = mute;
+    rl.once("close", () => resolve(""));
+    rl.question("", (v) => { muted = false; if (mute) process.stdout.write("\n"); resolve(v); });
+  });
+  const typed = await ask("Type the version to confirm: ", false);
+  if (typed !== pkg.version) { rl.close(); dpDie(6, "REFUSED: the typed version does not match"); }
+  const pass = await ask("Passphrase: ", true);
+  rl.close();
+  if (pass === "") dpDie(7, "REFUSED: an empty passphrase");
+  let key; try { key = crypto.createPrivateKey({ key: pem, passphrase: pass }); } catch { dpDie(4, "REFUSED: wrong passphrase"); }
+  let match = false; try { match = crypto.createPublicKey(key).export({ type: "spki", format: "der" }).equals(pub.export({ type: "spki", format: "der" })); } catch {}
+  if (!match) dpDie(4, "REFUSED: the key does not match the deploy public key");
+  const start = Date.now();
+  const rec = { format: 1, app: pkg.app, version: pkg.version, target: pkg.target, commit: pkg.commit, package: pkg.rel, packageSha256: pkg.hash,
+    signedAt: new Date(start).toISOString(), expiresAt: new Date(start + 24 * 3600 * 1000).toISOString(), nonce: crypto.randomBytes(16).toString("hex") };
+  rec.signature = crypto.sign(null, dpMessage(rec), key).toString("base64");
+  const dir = path.join(process.cwd(), "approvals");
+  fs.mkdirSync(dir, { recursive: true });
+  if (dpSymlinkBelow("approvals") || dpSymlinkBelow(recRel)) dpUsage();
+  const tmp = path.join(dir, ".deploy-" + crypto.randomBytes(8).toString("hex") + ".tmp");
+  try { fs.writeFileSync(tmp, JSON.stringify(rec, null, 2) + "\n", { flag: "wx", mode: 0o600 }); fs.renameSync(tmp, path.join(process.cwd(), recRel)); }
+  catch { try { fs.unlinkSync(tmp); } catch {} dpDie(2, "REFUSED: the record could not be written"); }
+  console.log("signed " + pkg.app + " " + pkg.version + " " + pkg.target + " until " + rec.expiresAt);
+}
