@@ -27,4 +27,6 @@ run "$HERE/fixtures/desk/retention.test.js"
 run "$HERE/fixtures/desk/rollout.test.js"
 # 0017 P-0: adapter vs a strict stub, structuredContent reads, create_issue mapping (AC-16)
 run "$HERE/fixtures/desk/tt-read.test.js"
+# 0036: question package check of the hook (AC-9..13)
+run "$HERE/fixtures/desk/question.test.js"
 exit "$rc"

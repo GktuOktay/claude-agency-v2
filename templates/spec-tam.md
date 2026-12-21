@@ -70,14 +70,14 @@ flowchart LR
 <!-- Privacy law/GDPR, licenses, store rules. A checklist, not a legal opinion. -->
 
 ## 12. Task list (atomic)
-<!-- Each task: id, acceptance-criterion reference, file/area ownership, dependency. -->
-| ID | Task | AC | Owning unit | Dependency |
-|---|---|---|---|---|
-| T-1 | | | | |
+<!-- Each task: one unique code F<phase>-T<no> (or the Plane id), acceptance-criterion reference, owning unit, Depends on and Blocks (`none` when empty; Blocks is the exact inverse of Depends on). A dependent task is not dispatched while a task in Depends on is open. -->
+| Code | Task | AC | Owning unit | Depends on | Blocks |
+|---|---|---|---|---|---|
+| F1-T1 | | | | none | none |
 
 ## Work packets
 <!-- List docs/kanit/<NNNN>-*.md in the Files of the row that writes evidence or folds. -->
-<!-- Briefs are cut from a row, never "read the spec". -->
+<!-- Briefs are cut from a row, never "read the spec". The Task cell starts with the task code (F<phase>-T<no>). -->
 | Task | Read (sections / AC ids) | Files touched | Unit |
 |---|---|---|---|
 | <task> | <section / AC ids> | <paths> | <unit> |

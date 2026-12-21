@@ -9,6 +9,6 @@ Chat and status messages: short. No preamble, repetition, apology, "I will now..
 
 ## Input discipline (reading costs more than writing)
 - Grep or the graph first; read only the hit with offset/limit. Never `cat` big files or whole logs; cap output (`| head -n 50`).
-- Do not re-read what you just wrote; do not poll; batch independent tool calls.
-- Noisy investigation goes to a subagent so only its summary returns.
+- Do not re-read what you just wrote; do not poll or follow live (`--watch`, `tail -f`); batch independent tool calls.
+- Noisy output goes to a subagent; tests: exit code, summary counts, SHA, command, `scratchpad/<name>.log`, each FAIL and SKIP.
 - New session (or compact) between unrelated jobs.
