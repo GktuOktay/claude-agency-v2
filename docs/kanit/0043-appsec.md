@@ -1,6 +1,6 @@
-# AppSec report: spec 0043 deploy approval | Round 1
+# AppSec report: spec 0043 deploy approval | Rounds 1-3 + final re-check
 
-Final state: Round 3, head 7b65290 — PASS; open: S-01 LOW, S-04 LOW, S-R3-01 INFO (folded residuals, docs/kanit/0043-folds.md).
+Final state: final re-check after dev merge, head 0d78acc — PASS (guard.sh confirmation in QA re-check); open: S-01 LOW, S-04 LOW, S-R3-01 INFO (folded residuals, docs/kanit/0043-folds.md).
 
 - Spec: 0043 (signed deploy approval, Lane 3)
 - Gate: appsec (B, code review before delivery)
@@ -214,3 +214,33 @@ Throwaway ed25519 PKCS8 PEM keys in `<scratchpad>/as43r3` (same format `keygen` 
 ### Not scanned
 Dependencies, secrets history and dynamic scans: out of scope for a two-line docs diff. No code path changed.
 Artifacts: throwaway test keys at `<scratchpad>/as43r3/plain.pem` and `<scratchpad>/as43r3/enc.pem`; they protect nothing.
+
+## Final re-check after dev merge (CEO-approved audit bundle A-1..A-3)
+
+- Spec: 0043 · Gate: appsec (B, code review) · Round: final re-check after Round 3 · Head: 0d78acc (base 7b65290)
+- Verdict: PASS for code and merge review. `guard.sh` rerun did not finish within the budget; the QA re-check on 0d78acc confirms its final line.
+- Open findings: 3 (CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 2 · INFO 1): S-01 LOW, S-04 LOW, S-R3-01 INFO, folded residuals (`docs/kanit/0043-folds.md`). Accepted: S-01, S-04, S-R3-01. Because this delivery changes `harness/`, they still count as open for exception 1. No new findings.
+
+Summary (new): CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · INFO 0
+
+### 1. The merge did not touch the 0043 security code
+- `git diff --stat 7b65290 0d78acc -- harness/approval.js harness/guard.js harness/test/deploy-approval.test.js harness/test/guard.sh` printed nothing.
+- `git diff --stat 9cdfc7a^2 0d78acc -- harness .claude` lists only the 0043 Unlocks files (approval.js +214, guard.js +3, deploy-approval.test.js +473, guard.sh +21, run.sh +5, README +27, devops-sre SKILL) plus 2 lines in routing.md: the merge result equals dev plus the 0043 delta, with no foreign change to 0038's `harness/loop.js`, `harness/bin/usage-report.js`, `harness/bin/site-data.js` or the 0039 skill refs.
+- harness/README.md: since 7b65290 only the suite list (:262, two loop fixtures) and a new 0038 section (:320-325) change. The 0043 section (:286-310), key setup (:296-301) and `Sınırlar` (:303-310) are intact.
+
+### 2. 0038 loop.js and the 0043 guard deploy rule do not interact
+- `.claude/settings.json` registers `loop.js` (:66) and `guard.js` (:75, matcher `Bash`, `|| exit 2`) as separate PreToolUse hooks.
+- `harness/loop.js` only exits 0 or 2 and writes nothing to stdout (no `permissionDecision`), so it cannot turn guard's deny or ask into an allow; its only effect is an extra refusal (fails closed for a deploy command).
+- Its state files (`company-budget-*`, `company-loop-*` under `COMPANY_LOOP_DIR` or `os.tmpdir()`, `O_NOFOLLOW`, 0600) do not overlap `approvals/`, the deploy record or the used mark.
+- loop.js fails open on its own errors: 0038 scope, gated there; does not weaken guard.
+- The budget brake fired in this session at 16/20 while guard ran independently on the same call.
+
+### 3. The routing.md resolution adds nothing security-relevant
+- Against dev, the head drops `Order reasons: ...` and adds `After each handback compare its Head: ...`, both from 0043 commit 359fc8c as §7.3 prescribes; `.claude/rules/routing.md` is in `Unlocks:`.
+- The same-head principle still holds through CLAUDE.md rule 4 and the `Fix rounds:` line.
+
+### Tests (w43, head 0d78acc)
+- `node harness/test/deploy-approval.test.js`: `DEPLOY APPROVAL TESTS GREEN: 157 passed, 0 failed`; no FAIL or SKIP.
+- `sh harness/test/guard.sh`: not finished within the budget; every visible line `ok` through `REQ-11 corpus`. guard.js and guard.sh are byte-identical to 7b65290, where the suite was green. Final line confirmed by the QA re-check.
+
+Not scanned: dependency audit (none added), DAST (not applicable), 0038 and 0039 content (gated under their own specs).
