@@ -287,7 +287,8 @@ function dpUse(rest) {
   process.exit(0);
 }
 function dpEscape(s) {
-  return s.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g, (c) => { const n = c.charCodeAt(0); return n < 256 ? "\\x" + n.toString(16).padStart(2, "0") : "\\u" + n.toString(16).padStart(4, "0"); });
+  // S-07: every control (Cc) and format (Cf) character, U+2028 and U+2029; only \n stays
+  return s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => { if (c === "\n") return c; const n = c.codePointAt(0); return n < 256 ? "\\x" + n.toString(16).padStart(2, "0") : n < 0x10000 ? "\\u" + n.toString(16).padStart(4, "0") : "\\u{" + n.toString(16) + "}"; });
 }
 async function dpSign(rest) {
   const a = dpArgs(rest, 2, ["--expect"]);
@@ -301,6 +302,9 @@ async function dpSign(rest) {
   const pub = dpDeployPub(); if (!pub) dpDie(2, "REFUSED: no deploy key");
   let pem; try { pem = fs.readFileSync(a.pos[1], "utf8"); } catch { dpDie(2, "REFUSED: private key not readable"); }
   if (!/ENCRYPTED/.test(pem)) dpDie(7, "REFUSED: the private key is not passphrase-protected");
+  // S-05: the word ENCRYPTED in the text proves nothing; a key that opens without a passphrase is refused
+  let open = false; try { crypto.createPrivateKey({ key: pem }); open = true; } catch {}
+  if (open) dpDie(7, "REFUSED: the private key is not passphrase-protected");
   console.log("----- package " + pkg.rel + " (control characters escaped) -----");
   console.log(dpEscape(pkg.buf.toString("utf8")));
   console.log("----- end of package -----");
@@ -329,7 +333,15 @@ async function dpSign(rest) {
   fs.mkdirSync(dir, { recursive: true });
   if (dpSymlinkBelow("approvals") || dpSymlinkBelow(recRel)) dpUsage();
   const tmp = path.join(dir, ".deploy-" + crypto.randomBytes(8).toString("hex") + ".tmp");
-  try { fs.writeFileSync(tmp, JSON.stringify(rec, null, 2) + "\n", { flag: "wx", mode: 0o600 }); fs.renameSync(tmp, path.join(process.cwd(), recRel)); }
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(rec, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    // S-03: a record this one replaces is marked used first (exclusive create), so a put-back older record stays dead
+    let old = null, oldRaw = null; try { oldRaw = fs.readFileSync(path.join(process.cwd(), recRel), "utf8"); old = JSON.parse(oldRaw); } catch {}
+    if (old && typeof old.app === "string" && typeof old.nonce === "string" && /^[0-9a-f]{32}$/.test(old.nonce) && dpName(old.app)) {
+      try { const fd = fs.openSync(path.join(dir, old.app + "__" + old.nonce + ".used.sig.json"), "wx", 0o600); try { fs.writeSync(fd, oldRaw); } finally { fs.closeSync(fd); } } catch (e) { if (!e || e.code !== "EEXIST") throw e; }
+    }
+    fs.renameSync(tmp, path.join(process.cwd(), recRel));
+  }
   catch { try { fs.unlinkSync(tmp); } catch {} dpDie(2, "REFUSED: the record could not be written"); }
   console.log("signed " + pkg.app + " " + pkg.version + " " + pkg.target + " until " + rec.expiresAt);
 }

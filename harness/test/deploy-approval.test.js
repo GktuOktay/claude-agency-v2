@@ -361,7 +361,20 @@ cur = "AC-9";
   const rec = JSON.parse(fs.readFileSync(recPath(root), "utf8"));
   ok("record has exactly the spec fields, 24 hours", Object.keys(rec).sort().join() === [...FIELDS, "signature"].sort().join() && Date.parse(rec.expiresAt) - Date.parse(rec.signedAt) === 86400000 && rec.format === 1 && rec.package === PKG && /^[0-9a-f]{32}$/.test(rec.nonce));
   ok("no passphrase or key in the output", !r.out.includes(PASS));
-  const old = rec.nonce; r = signCli(root); ok("a second signature replaces the older record", r.code === 0 && JSON.parse(fs.readFileSync(recPath(root), "utf8")).nonce !== old, r.out);
+  const old = rec.nonce; const oldRaw = fs.readFileSync(recPath(root), "utf8");
+  r = signCli(root); ok("a second signature replaces the older record", r.code === 0 && JSON.parse(fs.readFileSync(recPath(root), "utf8")).nonce !== old, r.out);
+  // S-03: the replaced record is marked used, so putting it back does not make it usable again
+  ok("S-03 replaced record has its used mark", fs.existsSync(path.join(root, "approvals", `demo__${old}.used.sig.json`)), r.out);
+  fs.writeFileSync(recPath(root), oldRaw);
+  const back = verify(root); ok("S-03 put-back superseded record: not approved", back.code === 1, back.out);
+  // S-05: the word ENCRYPTED in the text does not make an open key count as protected
+  const KEY_FAKE = path.join(keyDir, "fake.key.pem"); fs.writeFileSync(KEY_FAKE, "# ENCRYPTED\n" + PLAIN.priv);
+  const root5 = mkrepo(); putPkg(root5, pkgText());
+  r = signCli(root5, PKG, { key: KEY_FAKE, steps: [] }); ok("S-05 key with the word ENCRYPTED but no passphrase: exit 7", r.code === 7 && !fs.existsSync(recPath(root5)), r.out);
+  // S-07: Cf characters (U+200B, U+061C) are escaped like controls
+  const root7 = mkrepo(); putPkg(root7, pkgText() + "zero\u200bwidth arabic\u061cmark\n");
+  r = signCli(root7, PKG, { steps: [{ wait: VP, send: "9.9.9\r" }] });
+  ok("S-07 U+200B and U+061C printed escaped", r.out.includes("zero\\u200bwidth") && r.out.includes("arabic\\u061cmark") && !r.out.includes("\u200b") && !r.out.includes("\u061c"), r.out);
 }
 
 // ================= AC-10 =================

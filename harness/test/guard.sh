@@ -2065,6 +2065,11 @@ for c in 'node harness/approval.js sign-deploy p.md k.pem --expect abc' 'node ha
   t "0043 AC-12 default asks: $c"   ask  "$(gb "$WU" "$WU" "$c" default)"
   t "0043 AC-12 auto denies: $c"    deny "$(gb "$WU" "$WU" "$c" auto)"
 done
+for c in "node harness/approval.js \$'sign-deploy' p.md k.pem" 'node harness/approval.js \sign-deploy p.md k.pem' 'node harness/approval.js ""sign-deploy p.md k.pem' \
+  "node harness/approval.js \$'\\x73igned-deploy' p.md" 'cd harness && node approval signed-deploy p.md'; do
+  t "0043 S-01 default asks: $c"   ask  "$(gb "$WU" "$WU" "$c" default)"
+  t "0043 S-01 auto denies: $c"    deny "$(gb "$WU" "$WU" "$c" auto)"
+done
 for c in 'node harness/approval.js verify-deploy p.md' 'node harness/approval.js "verify-deploy" p.md' 'node harness/approval.js "verify" specs/active/0001.md approvals k.pub'; do
   t "0043 AC-12 verify stays allowed: $c" allow "$(gb "$WU" "$WU" "$c" default)"
   t "0043 AC-12 verify stays allowed in auto: $c" allow "$(gb "$WU" "$WU" "$c" auto)"

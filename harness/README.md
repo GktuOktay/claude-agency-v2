@@ -294,8 +294,8 @@ Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını 
 `verify-deploy` komutu, ana çalışma ağacının kökünden. Bu depoda: `node harness/approval.js verify-deploy docs/ops/deploy-<version>-<target>.md`. Başka projelerde: `node <şirket deposu>/harness/approval.js verify-deploy docs/ops/deploy-<version>-<target>.md` (şirket deposundaki `approval.js` yolu ve kendi `approvals/` klasörü; paket şablonu `approval.js` yolu taşımaz).
 
 **Anahtar kurulumu (CEO, bir kez, kendi terminalinde, ana çalışma ağacında).** O zamana kadar araç `no deploy key` der.
-1. `node harness/approval.js keygen "$HOME/.company/deploy-keys"` ve başka yerde kullanılmayan, en az 5 rastgele kelimelik yeni bir parola. Parola bir kez sorulur, ilk imzayla dene. Yeni bir dizin kullan: `keygen` üzerine yazar.
-2. `cp "$HOME/.company/deploy-keys/ceo.pub.pem" harness/keys/deploy.pub.pem`
+1. Önce `test ! -e "$HOME/.company/deploy-keys"` (dizin yoksa hata vermez; `keygen` üzerine yazar). Sonra `env -u COMPANY_TEST_MODE -u COMPANY_TEST_PASSPHRASE -u COMPANY_NO_PASSPHRASE -u NODE_OPTIONS node harness/approval.js keygen "$HOME/.company/deploy-keys"` ve başka yerde kullanılmayan, en az 5 rastgele kelimelik yeni bir parola. Parola bir kez sorulur, ilk imzayla dene. `Passphrase:` istemi çıktığını ve `ceo.key.pem` dosyasının ilk satırının `-----BEGIN ENCRYPTED PRIVATE KEY-----` olduğunu doğrula.
+2. Önce `test ! -e harness/keys/deploy.pub.pem`; sonra `cp "$HOME/.company/deploy-keys/ceo.pub.pem" harness/keys/deploy.pub.pem`
 3. O dosyayı kendi dalında commit'le ve PR'ını kendin birleştir: `harness/keys/` ajanlara kapalıdır, `Unlocks:` içine giremez.
 
 `sign-deploy` için özel anahtar yolu: `"$HOME/.company/deploy-keys/ceo.key.pem"`. Kaybolursa ya da başkalarınca bilinebilirse eski dizini yeniden adlandır, aynı yolla 1-3'ü tekrarla. `deploy.pub.pem`'i değiştirmek tüm açık onayları geçersiz kılar. Geri alma: birleştirmeyi revert et; onay yine elle olur, açık paketler yeniden yazılmalı.
@@ -305,7 +305,9 @@ Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını 
 - Guard görünen kelimelere bakar: çalışma anında kurulan ya da kelime içinde bölünen alt komut görülmez (G-23). Kazayı durdurur, kararlı bir ajanı değil.
 - CEO'yu 1. adımı çalıştırmaya hiçbir şey zorlamaz; çalışma ağacından derleyen adım araçça saptanmaz. `Build checkout: none` iken commit karşılaştırması döngüseldir ve imajı kanıtlamaz.
 - Tek kullanım `approvals/` dizini başınadır. Yalnız işareti silmek bir şey geri getirmez (kayıt gitmiştir); işaret silindikten sonra kaydın kopyası süresi dolana kadar çalışır. 24 saat yerel saate göre.
-- `deploy.pub.pem`'i değiştirebilen onaylayabilir; `policy.js` yolu ajanlara kilitler.
+- `deploy.pub.pem`'i değiştirebilen onaylayabilir. `policy.js` yolu ajanlara kilitler, ama `auto` kipinde yorumlayıcı yazmaları (`node -e`, `python3 -c`) serbesttir (G-3, G-4); kilit bu yolu kapatmaz. CEO'nun denetimi: `DEPLOY APPROVED`'a güvenmeden önce ana çalışma ağacında `git status --short harness/keys harness/approval.js` hiçbir şey basmamalı.
+- Şifreli özel anahtarın tek koruması paroladır: parola bilinirse ya da zayıfsa anahtar dosyasını okuyan herkes imzalayabilir. Bu yüzden parola en az 5 rastgele kelime olur.
+- Guard `\keygen` (ters eğik çizgili kaçış) biçimini görmez; bu boşluk spec 0043'ten öncedir ve kapsam dışıdır. `sign-deploy`/`signed-deploy` için `$'..'`, `\`, boş `""` ve `\xNN` biçimleri 0043'te kapatıldı.
 
 ## Bilinen sınırlar
 
