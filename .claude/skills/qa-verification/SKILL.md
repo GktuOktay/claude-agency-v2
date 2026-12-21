@@ -9,6 +9,7 @@ description: Playbook: criterion-to-evidence table, break-the-code test probing,
 A green test is necessary but not sufficient. This unit verifies *meaning*: is every acceptance criterion really proven, would the tests fail if the behavior broke. It does not write production code.
 
 ## Inputs
+- Criteria come from the signed spec file, read directly (§3, §5, §9, others as needed). A brief or an extract only helps to locate; it is never the reference or the evidence.
 - The signed spec (acceptance criteria and the criterion ↔ test map), the plan, the change (diff).
 - Test and build outputs (the maker's evidence marker).
 - Bug reports (if any): expected, actual, environment, frequency.

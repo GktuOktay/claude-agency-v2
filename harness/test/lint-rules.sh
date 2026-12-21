@@ -525,5 +525,18 @@ fresh; ( cd "$C" && git init -q -b work . ) >/dev/null 2>&1; lint "$C"; t "0017 
 fresh; frz STATE.md "# one"; gitmain STATE.md; gitorigin; printf '%s\n' '# plain, pointer removed' > "$C/STATE.md"; lintci "$C"; t "0017 N-1 CI, origin/main present, pointer removed on PR side: FAIL" yes "$(has '^FAIL  md-freeze')"
 fresh; gitmain STATE.md 2>/dev/null; ( cd "$C" && git init -q -b main . && git add -A && git -c user.email=t@t -c user.name=t commit -qm m ) >/dev/null 2>&1; gitorigin; lintci "$C"; t "0017 N-1 CI, origin/main present, current tree: ok" yes "$(has '^ok    md-freeze')"
 
+
+# --- spec 0037 AC-6: index-budget (a description above 200 characters fails; the session-file budget only warns)
+descr() { # descr <file> <length>: sets the description line of an agent or skill in $C to that many characters
+  d=$(node -e 'process.stdout.write("x".repeat(Number(process.argv[1])))' "$2")
+  sed "s|^description: .*\$|description: $d|" "$C/$1" > "$T/x.tmp" && cp "$T/x.tmp" "$C/$1"
+}
+fresh; descr .claude/agents/qa-engineer.md 201; neg "0037 AC-6 agent description of 201 characters" index-budget
+fresh; descr .claude/skills/graph-usage/SKILL.md 201; neg "0037 AC-6 skill description of 201 characters" index-budget
+fresh; descr .claude/agents/qa-engineer.md 200; lint "$C"; t "0037 AC-6 agent description of 200 characters: exit 0" 0 "$rc"; t "0037 AC-6 agent description of 200 characters: ok index-budget" yes "$(has '^ok    index-budget')"
+fresh; descr .claude/skills/graph-usage/SKILL.md 200; lint "$C"; t "0037 AC-6 skill description of 200 characters: exit 0" 0 "$rc"; t "0037 AC-6 skill description of 200 characters: ok index-budget" yes "$(has '^ok    index-budget')"
+fresh; node -e 'process.stdout.write("x".repeat(4096) + "\n")' >> "$C/.claude/rules/terse-mode.md"; lint "$C"; t "0037 AC-6 exceeded session budget: exit code unchanged (0)" 0 "$rc"; t "0037 AC-6 exceeded session budget: WARN  index-budget" yes "$(has '^WARN  index-budget')"; t "0037 AC-6 exceeded session budget: nothing fails" 0 "$(fails)"
+fresh; lint "$C"; t "0037 AC-6 the repository: ok index-budget" yes "$(has '^ok    index-budget')"
+
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

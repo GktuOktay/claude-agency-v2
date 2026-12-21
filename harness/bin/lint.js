@@ -688,5 +688,28 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
   }
 }
 
+// index-budget (spec 0037 REQ-12, section 7.4): a description above 200 characters fails; the files every session loads
+// (CLAUDE.md and .claude/rules/*.md) warn above the recorded budget. The budget is the size at spec 0037 plus 2,048 bytes.
+{
+  const MAX_DESCRIPTION = 200;
+  const SESSION_BUDGET = 33539;
+  const bad = [];
+  const long = (label, file) => {
+    let p = null; try { p = frontmatter(file); } catch { p = null; }
+    const n = p && p.fm.description ? Array.from(String(p.fm.description)).length : 0;
+    if (n > MAX_DESCRIPTION) bad.push(`${q(label)}: description is ${n} characters, the limit is ${MAX_DESCRIPTION}`);
+  };
+  if (fs.existsSync(agentsDir)) for (const f of fs.readdirSync(agentsDir).filter((x) => x.endsWith(".md")).sort()) long("agents/" + f, path.join(agentsDir, f));
+  if (fs.existsSync(skillsDir)) for (const d of fs.readdirSync(skillsDir).sort()) { const f = path.join(skillsDir, d, "SKILL.md"); if (fs.existsSync(f)) long("skills/" + d, f); }
+  let size = 0;
+  const rulesDir = path.join(ROOT, ".claude", "rules");
+  const loaded = [path.join(ROOT, "CLAUDE.md")];
+  if (fs.existsSync(rulesDir)) for (const f of fs.readdirSync(rulesDir).filter((x) => x.endsWith(".md")).sort()) loaded.push(path.join(rulesDir, f));
+  for (const f of loaded) { try { size += fs.statSync(f).size; } catch { /* a missing file adds nothing */ } }
+  if (bad.length) fail("index-budget " + bad.join("; "));
+  else if (size > SESSION_BUDGET) warn(`index-budget the files loaded in every session are ${size} bytes, above the recorded budget of ${SESSION_BUDGET}`);
+  else ok("index-budget: descriptions at most 200 characters, session files within budget");
+}
+
 console.log(`\nLINT ${failures ? "FAILED" : "GREEN"}: ${checks} ok, ${failures} failed`);
 process.exit(failures ? 1 : 0);
