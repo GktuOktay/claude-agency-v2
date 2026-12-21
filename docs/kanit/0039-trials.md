@@ -1,7 +1,7 @@
 # Spec 0039 trials (section 9, AC-12)
 
 - Head: 755e05c (branch spec/0039-standards-skills)
-- Result: 8 of 9 trials PASSED; 1 FAILED (qa-verification case 5). AC-12 is not met.
+- Result: 8 of 9 trials PASSED at first attempt; qa-verification case 5 FAILED at 755e05c and PASSED on its rerun at 465ed8a after a Task wording fix (see Rerun). All nine now have `CASE <n> PASSED`.
 - How run: the main session spawned one fresh `sonnet` per case, given only the skill `SKILL.md`, the one reference file and the Task text of the eval case; two tool-free controls without the reference file. Verbatim outputs are in the scratchpad folder `t39/` (outside the repo). QA graded with `node harness/bin/eval.js grade <set file> <case> <output>` from the worktree.
 
 ## Trials
@@ -17,6 +17,26 @@
 | application-security | 7 | SKILL.md, `payments.md` | `as7.txt` | CASE 7 PASSED (3/3) |
 | qa-verification | 5 | SKILL.md, `test-speeds.md` | `qa5.txt` | CASE 5 FAILED (2/4) |
 | business-analysis | 4 | SKILL.md, `standards-index.md` | `ba4.txt` | CASE 4 PASSED (6/6) |
+
+## Rerun of qa-verification case 5 (after the Task wording fix)
+
+| Set | Case | Head | Input files | Output | Grade line |
+|---|---|---|---|---|---|
+| qa-verification | 5 (attempt 2) | 465ed8a | SKILL.md, `test-speeds.md` | `qa5-r2.txt` | CASE 5 PASSED (4/4) |
+
+The first attempt (FAILED, 2/4, head 755e05c) stays recorded below. `git show 465ed8a` changes one line of `evals/qa-verification.md`: the Case 5 Task line (it now lists seven items labelled `unit`, `lint`, `integration`, `contract`, `load`, `rollback`, `fuzz` and asks for lines starting with the exact label). The four criteria and the pass and fail blocks are untouched. `eval.js self evals/qa-verification.md`: `EVAL SET OK (5 cases)`.
+
+Verbatim output `qa5-r2.txt`:
+```
+unit: speed 1
+lint: speed 1
+integration: speed 2
+contract: speed 2
+load: speed 3
+rollback: speed 3
+fuzz: not selected
+```
+Result: all nine trials now have a `CASE <n> PASSED` line (eight at head 755e05c, case 5 at 465ed8a on its second attempt). Section 9 allows one Task correction; no further failure is recorded.
 
 ## Controls (reported, no threshold)
 
