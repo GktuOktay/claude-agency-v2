@@ -247,5 +247,10 @@ sh "$HERE/test/desk.sh" > "$T/desk.out" 2>&1; drc=$?
 cat "$T/desk.out"
 t "desk port core tests (desk.sh)"                             0 "$drc"
 
+# spec 0043 F1-T1: deploy approval commands (AC-1..11); the test prints its own ok/FAIL lines
+node "$HERE/test/deploy-approval.test.js" > "$T/deploy.out" 2>&1; darc=$?
+cat "$T/deploy.out"
+t "deploy approval tests (deploy-approval.test.js)"            0 "$darc"
+
 echo; if [ "$fail" -eq 0 ]; then echo "HARNESS TESTS GREEN: $pass passed, 0 failed"; else echo "HARNESS TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
