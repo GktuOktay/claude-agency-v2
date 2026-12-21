@@ -1168,6 +1168,45 @@ EOF"
   dk allow $who auto "cat harness/bin/tt.js"
   dk allow $who auto "git diff harness/bin/tt.js"
 done
+# Spec 0042 AC-3: agency.js (onboard, mode, plan, no subcommand) is the CEO's; only `models` passes; names match as script word
+for who in - ops-steward polyglot-engineer; do
+  dk deny $who auto "node harness/bin/agency.js onboard ."
+  dk deny $who auto "node harness/bin/agency.js mode maximum"
+  dk deny $who auto "node harness/bin/agency.js plan max"
+  dk deny $who auto "node harness/bin/agency.js"
+  dk deny $who auto "node harness/bin/agency mode maximum"
+  dk deny $who auto "node harness/bin/agen\"cy\".js mode maximum"
+  dk deny $who auto "sh -c 'node harness/bin/agency.js mode maximum'"
+  dk deny $who auto "script -q /dev/null node harness/bin/agency.js mode maximum"
+  dk deny $who auto "S=mode; script -q /dev/null node harness/bin/agency.js \$S maximum"
+  dk deny $who auto "node harness/bin/agency.js --lane 3 mode maximum"
+  dk deny $who auto "node -e \"require('./harness/bin/agency.js')\""
+  dk deny $who auto "node -e \"
+const a = require('./harness/bin/agency.js');
+a.run(['mode', 'maximum']);
+\""
+  dk deny $who auto "echo \"require('./harness/bin/agency.js')\" | node"
+  dk deny $who auto "node <<'EOF'
+require('./harness/bin/agency.js').run(['mode', 'maximum'])
+EOF"
+  dk deny $who auto "agency mode maximum"
+  dk deny $who auto "agency onboard ."
+  dk deny $who auto "env agency mode maximum"
+  dk deny $who auto "nohup agency mode maximum"
+  dk deny $who auto "timeout 5 agency mode maximum"
+  dk deny $who auto "exec agency mode maximum"
+  dk deny $who auto "printf 'agency mode maximum\ny\nexit\n' | script -q /dev/null zsh -i"
+  dk deny $who auto "script -q /dev/null zsh -ic 'agency mode maximum'"
+  dk deny $who auto "bash -c 'agency mode maximum'"
+  dk allow $who auto "node harness/bin/agency.js models"
+  dk allow $who auto "cat harness/agency/onboarding.yml"
+  dk allow $who auto "cat .agency/project.yml"
+  dk allow $who auto "node harness/bin/site-data.js harness/agency/"
+  dk allow $who auto "cat harness/bin/agency.js"
+  dk allow $who auto "git diff harness/bin/agency.js"
+  dk allow $who auto "ls harness/agency"
+  dk allow $who auto "node harness/bin/agency-config.js validate .agency/project.yml"
+done
 # item 4: the dynamic/glob check applies to the script word (and preload values) only, not to -e/-c code or later arguments
 for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "node -e \"console.log(3 * 4)\""
