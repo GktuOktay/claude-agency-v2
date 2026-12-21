@@ -232,7 +232,6 @@ harness/bin/desk/common.js => harness/test/desk.sh harness/test/guard.sh
 harness/bin/desk/local.js => harness/test/desk.sh harness/test/guard.sh harness/test/host-gate.sh harness/test/lint-rules.sh harness/test/run.sh harness/bin/desk-parity.js
 harness/bin/desk/tabtab.js => harness/test/desk.sh harness/test/fixtures/desk/detector.test.js harness/bin/desk-parity.js
 harness/bin/tt.js => harness/test/desk.sh harness/test/guard.sh harness/test/fixtures/desk/detector.test.js
-harness/bin/brief.js => harness/test/tools.sh
 harness/bin/eval.js => harness/test/tools.sh
 harness/bin/humanize-check.js => harness/test/tools.sh
 harness/bin/scorecard.js => harness/test/tools.sh
@@ -262,7 +261,7 @@ prefix .claude/
 prefix .github/
 <!-- fast-triggers:end -->
 
-`harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; `harness/bin/brief.js` testi `brief.test.js` (`tools.sh` çalıştırır); veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`.
+`harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`.
 
 ## Araç sürüm izleme (tool-watch)
 

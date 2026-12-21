@@ -76,10 +76,5 @@ t "notify: text is passed as an argument, never run" 0 "$([ -e "$T/pwned" ] && e
 t "notify: COMPANY_NOTIFY=off is silent"         0 "$(wc -l < "$T/log" | tr -d ' ')"
 t "notify: garbage input still exits 0 (fail open)" 0 "$(printf 'not json' | N node "$HERE/notify.js" >/dev/null 2>&1; echo $?)"
 
-# --- brief.js (spec 0037): the suite runs here; its own summary line must be green
-node "$HERE/test/brief.test.js" > "$T/brief.out" 2>&1; r=$?
-t "brief: harness/test/brief.test.js passes" 0 "$r"
-[ "$r" -eq 0 ] || grep -E '^FAIL|Error' "$T/brief.out" | head -n 5
-
 echo; if [ "$fail" -eq 0 ]; then echo "TOOLS TESTS GREEN: $pass passed, 0 failed"; else echo "TOOLS TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

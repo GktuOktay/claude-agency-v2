@@ -119,3 +119,8 @@ Satisfiable after changes 1, 3, 4 and 5, with one condition on order. `main...HE
 - Ruling: a manifest packet line is `<id> | <unit> | <n> files | <size>B`, with `!` after the size above 2,048 bytes — every REQ-5 field in few bytes — if wrong, a format change in one function.
 - Ruling: a hyphen range of criteria (`AC-1-6`) is not accepted, only `..` and ` to `; the hyphen is for section ranges — §7.1 lists the forms, and a guess could drop a criterion — if wrong, such a row gives `unparsable_read` and the excerpt is pasted.
 - Ruling: F3-T1 may change the lint budget constant — it never existed on `main`, so AC-13 (0 deleted lines in `lint.js` against `main`) still holds, and §7.4 sets its value after F3-T1 — if wrong, the budget only warns.
+
+### F3-T1
+- Session restart: none was needed; agent definitions loaded live.
+- Part A (`brief.js`) and Part B (`reader`) removed under REQ-13 on the verdicts of `docs/kanit/0037-measure.md`; part C ships (acceptance line in the 3 verifier playbooks, derived counts, session budget constant 33539 = 31491 + 2048).
+- Draft 0027: `specs/draft/0027-read-tier.md` is not tracked in git and is absent from the branch, so it could not be moved by `git mv` here; its sha256 and the move to `docs/kanit/0037-superseded-0027.md` are left to the main session (open).
