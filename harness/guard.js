@@ -771,6 +771,8 @@ function bashBranch(ev) {
   }
   if (judged.size === 0) { if (SIGNING.test(noHeredoc)) pathless(SIGNING_WHY); }
   else if (SIGNING.test(segs.filter((sg) => !judged.has(sg)).map((sg) => sg.raw).join("\n"))) pathless(SIGNING_WHY);
+  // spec 0043 REQ-8: a quoted `sign*` or `keygen` subcommand, a quoted script path, and the path `.../approval` without `.js` (slash required)
+  if (/(?:approval\.js|\/approval)["']?\s+["']?(?:sign|keygen)/.test(noHeredoc)) pathless(SIGNING_WHY);
   // heredoc bodies are data (a script or a message), not arguments: only the command line itself can carry the flag
   // spec 0011 REQ-3: the rest of a heredoc's own line is command text; git accepts --no-veri and --no-verif as --no-verify
   const envText = full.replace(HEREDOC_LINE, (_, w, rest) => " " + rest + " ");
