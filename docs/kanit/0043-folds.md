@@ -1,0 +1,4 @@
+# 0043 folds
+
+Fold: S-01 — docs/kanit/0043-appsec-r2.md — accepted residual after round 2: the guard's deploy-signing line decodes only \xNN; octal/\u ANSI-C escapes, brace expansion, parameter defaults and node flags before the script name still pass; README `Sınırlar` line claiming the `$'..'` forms are closed overstates it; follow-up spec: allowlist (only `verify`/`verify-deploy` after `approval(.js)`), correct the README line; impact unchanged (sign-deploy needs TTY + passphrase) — §8
+Fold: S-04 — docs/kanit/0043-appsec-r2.md — accepted residual after round 2: `test ! -e` passes on a dangling symlink and `dpDeployPub` follows a symlinked key; before key setup the CEO also runs `test ! -L harness/keys/deploy.pub.pem` and checks that `git -c core.quotePath=true diff --raw` shows mode 100644 for the key; follow-up spec: no-symlink read in `dpDeployPub` plus a test — §7 key setup, §8
