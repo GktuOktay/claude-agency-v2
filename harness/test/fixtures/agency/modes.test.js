@@ -272,7 +272,7 @@ function ac4() {
   say(Buffer.compare(pbefore, fs.readFileSync(pj.file)) === 0 && fs.readdirSync(path.join(pj.dir, '.agency')).join(',') === 'project.yml' && fs.readdirSync(pj.dir).join(',') === '.agency', 'AC-4 no project file changes');
   // onboard is not part of T1a
   r = plain(h, ['onboard']);
-  say(r.status === 2, 'AC-4 onboard (not in this build) exits 2', r.status);
+  say(r.status === 3, 'AC-4 onboard without a terminal exits 3 (REFUSED: needs your terminal)', r.status);
   // git with an empty environment (deskHoldsRecords) resolves
   let gitOk = false; let why = '';
   try { gitOk = /git version/.test(execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '--no-pager', '--version'], { env: {}, stdio: ['ignore', 'pipe', 'pipe'] }).toString()); } catch (e) { why = e.code || e.message; }

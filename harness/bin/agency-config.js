@@ -1045,7 +1045,8 @@ function main(argv, mo) {
 }
 
 module.exports = { validPathCode, recommendDesign, parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply,
-  MODES, PLANS, loadModes, readUserProfile, userProfilePath, validateUserProfileText, resolveModels, suggestMode, lineDiff, assertSafeFile };
+  MODES, PLANS, loadModes, readUserProfile, userProfilePath, validateUserProfileText, resolveModels, suggestMode, lineDiff, assertSafeFile,
+  loadOnboarding, deskHoldsRecords, ONBOARDING_IDS };
 // add is async: failures print the same lines as the sync path and fail closed
 function asyncFail(e, tgt) {
   if (e instanceof Reject) { console.log(e.code + ' ' + e.file + ':' + e.line); return 1; }

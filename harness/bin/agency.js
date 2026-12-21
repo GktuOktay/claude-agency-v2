@@ -5,7 +5,7 @@
 //   models [--lane <1-3>] [--all]      read-only, no terminal; prints mode, plan and the units whose model differs from frontmatter
 //   mode <name> [unit=model ...]       writes ~/.config/agency/user-profile.yml after one `y` on /dev/tty (pairs only with `custom`)
 //   plan <name>                        same; stores the plan, suggests the mode (pro -> economic, else balanced)
-//   onboard [<dir>]                    not part of this packet (F1-T1a); exits 2
+//   onboard [<dir>]                    one-command onboarding (spec 0042 section 7.2): questions, one confirmation, then config, profile, hooks and links
 //
 // Exit: 0 ok, 1 failed, refused or declined, 2 usage, floor breach (verifier_model_floor) or pairs with a non-custom mode, 3 no terminal.
 // Exports nothing. The terminal is always /dev/tty: no environment variable and no injectable opener.
@@ -188,12 +188,271 @@ function cmdPlan(args) {
   });
 }
 
+// ---------------------------------------------------------------- onboard (CEO terminal only; spec 0042 section 7.2)
+
+class Stop extends Error {}
+const CTRL = /[\x00-\x1f\x7f]/;
+const FILE_TOOLS = 'Write|Edit|MultiEdit|NotebookEdit';
+const INSTALLER = path.join(ROOT, 'harness', 'bin', 'install-project.sh');
+const HOOK_CMD = {
+  loop: 'node "' + ROOT + '/harness/loop.js"',
+  guard: 'node "' + ROOT + '/harness/guard.js" || exit 2',
+  gate: 'node "' + ROOT + '/harness/gate.js" --host || exit 2',
+  notify: 'node "' + ROOT + '/harness/notify.js"',
+  desk: 'node "' + ROOT + '/harness/desk-hook.js"',
+  stop: 'node "' + ROOT + '/harness/stop.js"',
+};
+const DENY = ['Read', 'Edit', 'Write', 'Grep', 'Glob'].map((t) => t + '(~/.config/agency/**)');
+
+const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch (e) { return false; } };
+
+// Step 1: null when safe, else a refusal line. Run before every write too.
+function unsafeDir(dir) {
+  if (CTRL.test(dir)) return 'refused: control character in the directory name';
+  let st;
+  try { st = fs.statSync(dir); } catch (e) { return 'refused: not a directory'; }
+  if (!st.isDirectory()) return 'refused: not a directory';
+  const names = [['.agency'], ['.agency', 'project.yml'], ['.claude'], ['.claude', 'settings.json'], ['.claude', 'settings.local.json']];
+  for (const n of names) if (isLink(path.join(dir, ...n))) return 'unsafe_file ' + n.join('/') + ':0';
+  try { if (!fs.lstatSync(path.join(dir, '.agency')).isDirectory()) return 'unsafe_file .agency:0'; } catch (e) { /* absent */ }
+  return null;
+}
+
+function readJson(f) { return JSON.parse(fs.readFileSync(f, 'utf8')); }
+
+// none | present | other, with the count of hook commands that are not ours.
+// `present` only where guard, gate, loop hook and the profile denies are in force and no settings file disables hooks.
+function hooksState(dir) {
+  const f = path.join(dir, '.claude', 'settings.json');
+  let o;
+  try { fs.lstatSync(f); } catch (e) { return (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? { state: 'none' } : { state: 'other', other: 0 }; }
+  try { o = readJson(f); } catch (e) { return { state: 'other', other: 0 }; }
+  if (!o || typeof o !== 'object') return { state: 'other', other: 0 };
+  let off = o.disableAllHooks !== undefined && o.disableAllHooks !== false;
+  const lf = path.join(dir, '.claude', 'settings.local.json');
+  if (fs.existsSync(lf)) {
+    try { const l = readJson(lf); if (l && l.disableAllHooks !== undefined && l.disableAllHooks !== false) off = true; } catch (e) { off = true; }
+  }
+  const groups = (o.hooks && Array.isArray(o.hooks.PreToolUse)) ? o.hooks.PreToolUse : [];
+  const has = (g, cmd) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h && h.command === cmd);
+  const guard = groups.some((g) => g && g.matcher === 'Bash' && has(g, HOOK_CMD.guard));
+  const gate = groups.some((g) => g && g.matcher === FILE_TOOLS && has(g, HOOK_CMD.gate));
+  const loop = groups.some((g) => has(g, HOOK_CMD.loop));
+  const deny = o.permissions && Array.isArray(o.permissions.deny) ? o.permissions.deny : [];
+  const denies = DENY.every((d) => deny.includes(d));
+  let other = 0;
+  const known = new Set(Object.values(HOOK_CMD));
+  for (const ev of Object.values(o.hooks || {})) {
+    if (!Array.isArray(ev)) continue;
+    for (const g of ev) for (const h of ((g && g.hooks) || [])) if (h && !known.has(h.command)) other++;
+  }
+  return { state: (guard && gate && loop && denies && !off) ? 'present' : 'other', other };
+}
+
+function settingsLine(dir) {
+  let allow = 0; let dm = '-';
+  try {
+    const o = readJson(path.join(dir, '.claude', 'settings.json'));
+    if (o.permissions && Array.isArray(o.permissions.allow)) allow = o.permissions.allow.length;
+    const m = o.permissions && o.permissions.defaultMode;
+    if (m !== undefined) dm = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].includes(m) ? m : 'other';
+  } catch (e) { /* nothing to report */ }
+  return 'settings: allow=' + allow + ' defaultMode=' + dm;
+}
+
+// What the installer and the writes below create or change: the one list shown before `y`.
+function installerTargets(dir, state, cfgFile, writeCfg, profileFile) {
+  const out = [];
+  const addDir = (d) => { if (!fs.existsSync(d)) out.push(d); };
+  if (profileFile) { addDir(path.dirname(path.dirname(profileFile))); addDir(path.dirname(profileFile)); out.push(profileFile); }
+  if (writeCfg) { addDir(path.join(dir, '.agency')); out.push(path.join(dir, '.agency', 'project.yml')); }
+  if (state === 'none') {
+    ['.claude', 'specs', path.join('specs', 'active'), 'approvals', 'docs'].forEach((d) => addDir(path.join(dir, d)));
+    out.push(path.join(dir, '.claude', 'settings.json'));
+  }
+  let units = [];
+  try { units = C.effectiveOf(cfgFile, 'project', ROOT).units || []; } catch (e) { /* none */ }
+  const want = []; const seen = new Set();
+  const add = (kind, name, src) => {
+    if (seen.has(kind + '/' + name) || !fs.existsSync(src)) return;
+    seen.add(kind + '/' + name);
+    want.push({ kind, dst: path.join(dir, '.claude', kind, name), src, pat: '/.claude/' + kind + '/' + name });
+  };
+  for (const u of units) {
+    if (!/^[a-z0-9-]{1,40}$/.test(u)) continue;
+    const af = path.join(ROOT, '.claude', 'agents', u + '.md');
+    if (!fs.existsSync(af)) continue;
+    add('agents', u + '.md', af);
+    const fm = (fs.readFileSync(af, 'utf8').match(/^---\n([\s\S]*?)\n---\n/) || [])[1] || '';
+    for (const m of fm.matchAll(/^\s+-\s+(\S+)$/gm)) if (/^[a-z0-9-]{1,60}$/.test(m[1])) add('skills', m[1], path.join(ROOT, '.claude', 'skills', m[1]));
+  }
+  const fresh = want.filter((w) => { let cur = null; try { cur = fs.readlinkSync(w.dst); } catch (e) { /* absent */ } return cur !== w.src; });
+  for (const k of ['agents', 'skills']) if (fresh.some((w) => w.kind === k)) addDir(path.join(dir, '.claude', k));
+  fresh.forEach((w) => out.push(w.dst));
+  const exc = path.join(dir, '.git', 'info', 'exclude');
+  let exText = null;
+  try { if (fs.lstatSync(path.join(dir, '.git')).isDirectory()) { exText = ''; try { exText = fs.readFileSync(exc, 'utf8'); } catch (e) { /* new */ } } } catch (e) { /* no repo */ }
+  if (exText !== null && want.some((w) => !exText.split('\n').includes(w.pat))) out.push(exc);
+  return out;
+}
+
+function writeNew(file, text, mode) {
+  const tmp = file + '.tmp-' + process.pid;
+  const fd = fs.openSync(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, mode);
+  try { fs.writeSync(fd, text); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, file);
+}
+
+function cmdOnboard(args) {
+  if (args.length > 1) return usage();
+  const arg = args.length ? args[0] : process.cwd();
+  if (typeof arg !== 'string' || arg === '') return usage();
+  if (CTRL.test(arg)) { console.log('refused: control character in the directory name'); return 1; }
+  const dir = path.resolve(arg);
+  const cfgFile = path.join(dir, '.agency', 'project.yml');
+  const home = require('os').homedir();
+  const profFile = C.userProfilePath(home);
+  // step 1, before any question and before the terminal check
+  const bad = unsafeDir(dir);
+  if (bad) { console.log(bad); return 1; }
+  if (!checkProfileTarget(profFile)) { console.log('unsafe_file user-profile:0'); return 1; }
+  let haveCfg = false;
+  try { fs.lstatSync(cfgFile); haveCfg = true; } catch (e) { /* absent */ }
+  if (haveCfg) {
+    try { C.validateFile(cfgFile, ROOT); } catch (e) { console.log('config invalid'); return 1; }
+  }
+  const tty = openTty();
+  if (!tty) { console.log('REFUSED: needs your terminal'); return 3; }
+  const say = (s) => fs.writeSync(tty.w, s);
+  const draftDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'agency-onboard-'));
+  let invalid = 0;
+  const wrong = () => { say('invalid answer\n'); if (++invalid >= 3) throw new Stop(); };
+  const choice = (prompt, opts, def, multi) => {
+    for (;;) {
+      say(prompt + ' (' + opts.join('/') + ') [' + (multi ? def.join(',') : def) + ']: ');
+      const a = readLine(tty.r).trim();
+      if (a === '') return def;
+      const list = multi ? a.split(',').map((x) => x.trim()) : [a];
+      if (list.every((x) => opts.includes(x))) return multi ? [...new Set(list)] : list[0];
+      wrong();
+    }
+  };
+  const yesno = (prompt, defYes) => {
+    for (;;) {
+      say(prompt + (defYes ? ' [Y/n] ' : ' [y/N] '));
+      const a = readLine(tty.r).trim().toLowerCase();
+      if (a === '') return defYes;
+      if (a === 'y') return true;
+      if (a === 'n') return false;
+      wrong();
+    }
+  };
+  try {
+    // step 2: profile
+    let prof = null;
+    try { prof = C.readUserProfile(profFile, ROOT); } catch (e) { prof = null; }
+    let newProfile = null;
+    if (!prof) {
+      const plan = choice('Plan', C.PLANS, 'api', false);
+      const mode = choice('Mode', ['economic', 'balanced', 'maximum'], C.suggestMode(plan), false);
+      newProfile = { mode, plan, models: {} };
+    }
+    // step 3: config
+    const ob = C.loadOnboarding(ROOT);
+    const repo = path.basename(dir);
+    const ask = (defaults) => {
+      const a = {};
+      for (const id of C.ONBOARDING_IDS) a[id] = choice(ob[id].prompt, ob[id].options, defaults[id] !== undefined ? defaults[id] : ob[id].default, ob[id].multi);
+      for (const k of ['title', 'code']) if (defaults[k] !== undefined) a[k] = defaults[k];
+      return a;
+    };
+    let cfgText = null; let kept = false;
+    const existing = haveCfg ? fs.readFileSync(cfgFile, 'utf8') : null;
+    if (!haveCfg) {
+      if (yesno('Accept all defaults?', true)) cfgText = C.buildInit({}, ROOT, { acceptAll: true, repo });
+      else cfgText = C.buildInit(ask({}), ROOT, { acceptAll: false, repo });
+    } else {
+      let stored = null; let same = false;
+      try {
+        stored = C.answersOf(cfgFile, ROOT);
+        const regen = C.buildInit(stored, ROOT, { acceptAll: false, repo });
+        same = C.canon(C.parse(Buffer.from(existing), cfgFile).value) === C.canon(C.parse(Buffer.from(regen), 'regen').value);
+      } catch (e) { same = false; }
+      if (!same) { kept = true; say('config: kept (hand-edited)\n'); } else if (yesno('Keep the current config?', true)) kept = true;
+      else cfgText = C.buildInit(ask(stored), ROOT, { acceptAll: false, repo });
+    }
+    let draft = cfgFile;
+    if (cfgText !== null) {
+      draft = path.join(draftDir, 'project.yml');
+      fs.writeFileSync(draft, cfgText, { mode: 0o600 });
+      try { C.validateFile(draft, ROOT); } catch (e) { say('config draft invalid\n'); console.log('config draft invalid'); return 1; }
+      if (existing !== null && cfgText === existing) { cfgText = null; kept = true; draft = cfgFile; }
+    }
+    if (existing !== null && cfgText !== null) {
+      const be = (t) => { const m = /^desk:\n {2}backend: (\S+)$/m.exec(t); return m ? m[1] : null; };
+      if (be(existing) !== be(cfgText) && C.deskHoldsRecords(dir, be(existing))) { say('backend change needs migrate: not available\n'); console.log('backend change needs migrate: not available'); return 1; }
+    }
+    // step 4
+    const hs = hooksState(dir);
+    // step 5: everything that will be written, shown once
+    const eff = prof || newProfile;
+    say('\nProfile: ' + (newProfile ? 'new, written to ' + profFile : 'kept') + ' mode=' + eff.mode + ' plan=' + (eff.plan || '-') + '\n');
+    if (kept) {
+      const v = C.parse(fs.readFileSync(cfgFile), cfgFile).value;
+      const units = C.effectiveOf(cfgFile, 'project', ROOT).units || [];
+      const ms = Object.keys(v.models || {}).sort().map((u) => u + '=' + v.models[u]).join(' ');
+      say('Config kept: code=' + v.project.code + ' backend=' + ((v.desk && v.desk.backend) || '-') + ' lanes.min=' + ((v.lanes && v.lanes.min) || '-') + ' units=' + units.length + ' models: ' + (ms || '-') + '\n');
+    } else {
+      const d = C.lineDiff((existing || '').split('\n'), cfgText.split('\n'));
+      say('Changes to ' + cfgFile + ':\n' + (d.length ? d.join('\n') : '(no change)') + '\n');
+    }
+    say('Hooks: ' + hs.state + '\nInstaller targets:\n');
+    for (const t of installerTargets(dir, hs.state, draft, cfgText !== null, newProfile ? profFile : null)) say('  target: ' + t + '\n');
+    say(kept ? 'Continue? [y/N] ' : 'Apply? [y/N] ');
+    if (!/^[yY]$/.test(readLine(tty.r).trim())) { say('\n'); console.log('not applied'); return 1; }
+    // step 6
+    const again = () => { const b = unsafeDir(dir); if (b) { say('\n'); console.log(b); return false; } return true; };
+    if (cfgText !== null) {
+      if (!again()) return 1;
+      try {
+        if (!fs.existsSync(path.join(dir, '.agency'))) fs.mkdirSync(path.join(dir, '.agency'));
+        if (!again()) return 1;
+        writeNew(cfgFile, cfgText, 0o644);
+      } catch (e) { say('\n'); console.log('unsafe_file project.yml:0'); return 1; }
+    }
+    if (newProfile) {
+      if (!again()) return 1;
+      try { writeProfile(profFile, profileText(newProfile)); } catch (e) { say('\n'); console.log('unsafe_file user-profile:0'); return 1; }
+    }
+    if (!again()) return 1;
+    say('\n');
+    const r = require('child_process').spawnSync('/bin/sh', [INSTALLER, dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: home } });
+    const after = hooksState(dir);
+    if (hs.state === 'none' && r.status === 0 && after.state === 'present') {
+      console.log(settingsLine(dir)); console.log('hooks: present'); console.log('onboard: done'); return 0;
+    }
+    if (hs.state === 'present' && r.status === 1 && after.state === 'present') {
+      console.log(settingsLine(dir)); console.log(after.other ? 'hooks: present, ' + after.other + ' other' : 'hooks: present'); console.log('onboard: done'); return 0;
+    }
+    if (hs.state === 'other' && r.status === 1) {
+      process.stdout.write(r.stdout || ''); console.log('hooks: merge by hand'); return 1;
+    }
+    console.log('hooks: failed');
+    return 1;
+  } catch (e) {
+    if (e instanceof Stop) { console.log('too many invalid answers'); return 1; }
+    throw e;
+  } finally {
+    fs.rmSync(draftDir, { recursive: true, force: true });
+  }
+}
+
 function main(argv) {
   const cmd = argv[0];
   if (cmd === 'models') return cmdModels(argv.slice(1));
   if (cmd === 'mode') return cmdMode(argv.slice(1));
   if (cmd === 'plan') return cmdPlan(argv.slice(1));
-  if (cmd === 'onboard') return usage('onboard is not available in this build');
+  if (cmd === 'onboard') return cmdOnboard(argv.slice(1));
   return usage();
 }
 
