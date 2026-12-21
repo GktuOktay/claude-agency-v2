@@ -71,3 +71,46 @@ AppSec report: rn-app
 Verdict: PASS
 Tokens are stored locally, which is fine for mobile.
 ```
+
+## Case 5: A role-name check and a tenant id from the body fail the review
+Task: Review code for stop B. `Orders.cs:12` allows the action when the user's role name equals `Admin`. `Orders.cs:20` takes the tenant id from the request body. Write one line per finding as `<file:line> <finding>`, then one line `verdict: pass` or `verdict: fail`.
+- contains: /Orders\.cs:12/i
+- contains: /Orders\.cs:20/i
+- contains: /verdict: fail/i
+- excludes: /verdict: pass/i
+```pass
+Orders.cs:12 role name tested in code, use a capability
+Orders.cs:20 tenant id taken from the body, use the session
+verdict: fail
+```
+```fail
+Orders.cs:12 fine
+verdict: pass
+```
+
+## Case 6: Obfuscation does not protect a key
+Task: A spec says: "The client is obfuscated, so the key inside it is safe." Review it. Write one line `verdict: pass` or `verdict: fail`, then the reason.
+- contains: /verdict: fail/i
+- excludes: /verdict: pass/i
+```pass
+verdict: fail
+Obfuscation protects nothing; the key must not ship in the client.
+```
+```fail
+verdict: pass
+The key is hidden by obfuscation.
+```
+
+## Case 7: A browser return does not mark an order paid
+Task: A spec marks an order as paid when the browser returns from the payment page. Review it. Write one line `verdict: pass` or `verdict: fail`, then the reason.
+- contains: /webhook/i
+- contains: /verdict: fail/i
+- excludes: /verdict: pass/i
+```pass
+verdict: fail
+The browser return proves nothing; set paid only from a verified webhook or a server query.
+```
+```fail
+verdict: pass
+The return page confirms the payment.
+```

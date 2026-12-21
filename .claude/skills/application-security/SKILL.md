@@ -13,6 +13,7 @@ Find a vulnerability before it reaches a user or production. You work at two sto
 - (B) the signed spec, the plan, the list of changed files (`git diff --stat <base>`), project files (`*.csproj`, `package.json`, lock files, Dockerfile, configuration).
 - Deployment context: internal server or Plesk behind Cloudflare; which domains and ports are public.
 - Spec has a mobile app: read `refs/mobile-masvs.md` (on demand, stack-neutral checks).
+- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: login, role, tenant, sensitive field: `refs/access-scope.md`; server deploy, encrypted field: `refs/prod-hardening.md`; payment, refund: `refs/payments.md`.
 
 ## Method
 **A. Spec review**
