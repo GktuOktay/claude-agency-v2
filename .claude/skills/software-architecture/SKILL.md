@@ -13,6 +13,7 @@ Give an auditable **design** in answer to: "what parts will this system consist 
 - `docs/architecture/STACK.md` and earlier ADRs. The default stack is .NET + React + Docker + internal server/Plesk behind Cloudflare; a different stack is chosen with a rationale.
 - For a migration job: the source system's code and the behavior inventory (`docs/port/`, produced by the polyglot-engineer).
 - The write area is only `docs/architecture/tasarim/`.
+- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: new system, module boundary, event, queue: `refs/architecture-patterns.md`; endpoint change, upload, live update, webhook: `refs/api-realtime.md`; model call, RAG: `refs/ai-engineering.md`; outbound call, error format, log, alarm: `refs/resilience-logging.md`.
 
 ## Method
 1. **Write the problem and the constraints.** Target user, scale assumption, existing systems, compliance requirement. Do not invent a figure you do not know; write "unknown, assumption: X".

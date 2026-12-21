@@ -51,6 +51,7 @@ erDiagram
 
 ## 8. Threat model and security
 <!-- Trust boundaries, abuse cases, personal/sensitive data, authorization. Sensitive-area marker: Sensitive area: <name> | none -->
+Pre-checks: Token lifetime (TTL, refresh, revocation): <answer or none, reason> | Idempotency of writes and retries: <...> | Tenant isolation (for example row-level security): <...> | Dev and prod secrets separate: <...> | Rollback: <...>
 
 ## 9. Test and evidence plan
 <!-- Criterion ↔ test map: AC → which test, which layer (unit/integration/e2e), quick or full profile. -->
