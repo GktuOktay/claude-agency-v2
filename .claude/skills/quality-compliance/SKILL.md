@@ -9,6 +9,7 @@ description: Playbook: traceability record and compliance checklist; no legal op
 Before a job is delivered, give a recorded answer to two questions: (1) "Is every requirement tied to a test and to fresh evidence?" (DOC-01), (2) "Which compliance obligations does this job fall under, which are met, and which need a lawyer?" (CMP-01, CMP-02). **You give no legal opinion.**
 
 ## Inputs
+- Criteria come from the signed spec file, read directly (§3, §5, §9, others as needed). A brief or an extract only helps to locate; it is never the reference or the evidence.
 - The signed spec (requirements and acceptance criteria), the QA report (`criterion ↔ evidence`), the AppSec report, the dependency list.
 - Earlier quality records if any: `docs/kalite/`, `docs/uyum/`.
 - Template: `templates/uyum-kontrol.md`.

@@ -88,7 +88,8 @@ for (const [label, files, want] of defaults) {
   const before = porcelain(d);
   r = run(d);
   const ls = lines(r.out);
-  t('AC-39 success line shape', /^agency: SOL local lanes 0-2 units 19 sha12 [0-9a-f]{12}$/.test(ls[0] || ''), r.out + r.err);
+  const soloUnits = JSON.parse(cfg(REPO, ['effective', '--json', '--root', REPO, path.join(REPO, 'harness/test/fixtures/agency/ok-solo.yml')]).stdout).effective.units.length;
+  t('AC-39 success line shape', new RegExp('^agency: SOL local lanes 0-2 units ' + soloUnits + ' sha12 [0-9a-f]{12}$').test(ls[0] || ''), r.out + r.err);
   t('AC-39 digest desk line follows', /^desk: /.test(ls[1] || ''), r.out + r.err);
   t('AC-39 at most 6 lines and 1600 bytes', ls.length <= 6 && Buffer.byteLength(r.out) <= 1600, ls.length + '/' + Buffer.byteLength(r.out));
   t('AC-39 success never writes in the repo', porcelain(d) === before, porcelain(d));

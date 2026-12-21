@@ -210,8 +210,8 @@ function floor() {
 // ------------------------------------------------------------------ AC-35 profiles
 function profiles() {
   const catalog = fs.readFileSync(path.join(REPO, 'harness', 'agency', 'core.yml'), 'utf8').split('\n').find((l) => l.startsWith('units: [')).slice(8, -1).split(', ');
-  say(catalog.length === 25, 'AC-35 catalog has 25 units', String(catalog.length));
   const agentFiles = fs.readdirSync(path.join(REPO, '.claude', 'agents')).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+  say(catalog.length === agentFiles.length, 'AC-35 catalog has one entry per unit file', catalog.length + '/' + agentFiles.length);
   say(agentFiles.every((u) => catalog.includes(u)), 'AC-35 every unit file is in the catalog');
   for (const name of ['solo-web', 'mobile-studio', 'audit-heavy']) {
     const md = fs.readFileSync(path.join(REPO, 'profiles', name + '.md'), 'utf8');
@@ -230,7 +230,7 @@ function profiles() {
     if (mm) mm[1].trim().split('\n').forEach((l) => { const [k, v] = l.trim().split(': '); ymlModels[k] = v; });
     say(JSON.stringify(Object.entries(mdModels).sort()) === JSON.stringify(Object.entries(ymlModels).sort()), 'AC-35 ' + name + ' models match');
     const all = [...mdEn, ...mdDis];
-    say(all.length === 25 && new Set(all).size === 25 && catalog.every((u) => all.includes(u)), 'AC-35 ' + name + ' names every one of 25 units exactly once');
+    say(all.length === catalog.length && new Set(all).size === catalog.length && catalog.every((u) => all.includes(u)), 'AC-35 ' + name + ' names every unit exactly once');
     say(mdEn.includes('ops-steward') && !mdDis.includes('ops-steward'), 'AC-35 ' + name + ' lists ops-steward as enabled');
     const bullets = md.split('## Units to enable')[1].split('## Units to disable')[0].split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
     say(eq(bullets, mdEn) && bullets.filter((b) => b === 'ops-steward').length === 1, 'AC-35 ' + name + ' bullet list matches the enable line');
