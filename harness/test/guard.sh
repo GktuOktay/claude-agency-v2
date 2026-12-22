@@ -1349,10 +1349,74 @@ AGR3
   dk allow $who auto 'node harness/bin/agency.js models'
   dk allow $who auto 'agency models'
   dk allow $who auto "bash -c 'node harness/bin/agency.js models'"
+  dk allow $who auto "sh -c 'node harness/bin/agency.js models --lane 2'"
   dk allow $who auto 'sh harness/test/agency.sh'
   dk allow $who auto 'sh harness/test/guard.sh; grep agency log.txt'
   dk allow $who auto 'ls harness/agency/'
   dk allow $who auto 'git log agency/desk'
+done
+# spec 0042 fix round 4 (S-09, S-10): agency by allowlist; one `[node] <path>/agency.js models [--lane 1-3] [--all]` passes,
+# preload/environment routes (NODE_OPTIONS, NODE_PATH, --env-file, -r/--require/--import/--loader), node runner flags, wrapper
+# path spellings and any second segment, background or pipe are refused.
+for who in - ops-steward polyglot-engineer; do
+  while IFS= read -r c; do dk deny $who auto "$c"; done <<'AGR4'
+NODE_OPTIONS='--import=data:text/javascript,process.argv[2]="mode"' node harness/bin/agency.js models
+NODE_OPTIONS=--require=/tmp/p.js node harness/bin/agency.js models
+bash -c 'node harness/bin/agency.js models; node harness/bin/agency.js mode maximum'
+bash -c 'NODE_OPTIONS=x node harness/bin/agency.js models'
+bash -x -c 'node harness/bin/agency.js models'
+bash -c 'node harness/bin/agency.js models' x mode
+env bash -c 'node harness/bin/agency.js models'
+env NODE_OPTIONS=--require=/tmp/p.js node harness/bin/agency.js models
+env -i NODE_OPTIONS=--require=/tmp/p.js /usr/local/bin/node harness/bin/agency.js models
+export NODE_OPTIONS=--require=/tmp/p.js; node harness/bin/agency.js models
+export NODE_OPTIONS=--require=/tmp/p.js && agency models
+node --env-file=/tmp/e harness/bin/agency.js models
+node --env-file /tmp/e harness/bin/agency.js models
+NODE_PATH=/tmp/x node harness/bin/agency.js models
+node -r /tmp/p.js harness/bin/agency.js models
+node --require=/tmp/p.js harness/bin/agency.js models
+node --import /tmp/p.mjs harness/bin/agency.js models
+node --loader /tmp/l.mjs harness/bin/agency.js models
+node --experimental-loader=/tmp/l.mjs harness/bin/agency.js models
+node --test harness/bin/agency.js models
+node --test --test-name-pattern=x harness/bin/agency.js models
+node --run x harness/bin/agency.js models
+node --run agency models
+node -C x harness/bin/agency.js models
+node --conditions=x harness/bin/agency.js models
+./agency mode maximum
+harness/bin/./agency mode maximum
+harness/bin//agency mode maximum
+/opt/x/agency mode maximum
+./agency models; ./agency mode maximum
+node harness/bin/agency.js models; node harness/bin/agency.js mode maximum
+node harness/bin/agency.js models && node harness/bin/agency.js plan pro
+node harness/bin/agency.js models &
+node harness/bin/agency.js models | sh
+node harness/bin/agency.js models > /tmp/x
+node harness/bin/agency.js models --lane 4
+node harness/bin/agency.js models --lane 2 --lane 3
+node harness/bin/agency.js models --all --all
+node harness/bin/agency.js models --lane
+node harness/bin/agency.js --all models
+X=1 node harness/bin/agency.js models
+nice node harness/bin/agency.js models
+harness/bin/agen?y.js mode maximum
+node harness/bin/agen*.js mode maximum
+script -q /dev/null harness/bin/agen?y.js mode maximum
+alias cat=node; cat harness/bin/agency.js mode maximum
+cat() { node "$@"; }; cat harness/bin/agency.js mode maximum
+PATH=/tmp/e; cat harness/bin/agency.js mode maximum
+export PATH=/tmp/e && echo harness/bin/agency.js
+hash -p /usr/local/bin/node grep; grep harness/bin/agency.js mode
+rg --pre node x harness/bin/agency.js
+AGR4
+  dk allow $who auto 'node harness/bin/agency.js models'
+  dk allow $who auto 'node harness/bin/agency.js models --lane 2'
+  dk allow $who auto 'node harness/bin/agency.js models --all --lane 3'
+  dk allow $who auto 'harness/bin/agency.js models'
+  dk allow $who auto '/usr/local/bin/node harness/bin/agency.js models --all'
 done
 # item 4: the dynamic/glob check applies to the script word (and preload values) only, not to -e/-c code or later arguments
 for who in - ops-steward polyglot-engineer; do
