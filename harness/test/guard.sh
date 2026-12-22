@@ -1206,6 +1206,51 @@ EOF"
   dk allow $who auto "git diff harness/bin/agency.js"
   dk allow $who auto "ls harness/agency"
   dk allow $who auto "node harness/bin/agency-config.js validate .agency/project.yml"
+  # fix round 1 (S-01, QA-R1-01, QA-R1-06): the class, not the instances
+  dk deny $who auto '$(which node) harness/bin/agency.js mode maximum'
+  dk deny $who auto 'N=node; $N harness/bin/agency.js mode maximum'
+  dk deny $who auto '"$(command -v node)" harness/bin/agency.js mode maximum'
+  dk deny $who auto '$(which node) harness/bin/agency.js onboard /tmp/foreign'
+  dk deny $who auto '$(which node) harness/bin/agency.js'
+  dk deny $who auto 'screen -dm -S x $(which node) harness/bin/agency.js plan pro'
+  dk deny $who auto 'screen -dm node harness/bin/agency.js mode economic'
+  dk deny $who auto 'P=python3; $P /tmp/ptyhelper.py $(which node) harness/bin/agency.js mode maximum'
+  dk deny $who auto 'echo "require(\"./harness/bin/agency.js\")" | $(which node)'
+  dk deny $who auto 'nice agency mode maximum'
+  dk deny $who auto 'command agency mode maximum'
+  dk deny $who auto 'time agency mode maximum'
+  dk deny $who auto 'caffeinate agency mode maximum'
+  dk deny $who auto 'stdbuf -o0 agency mode maximum'
+  dk deny $who auto 'nice node harness/bin/agency.js mode maximum'
+  dk deny $who auto 'caffeinate node harness/bin/agency.js mode maximum'
+  dk deny $who auto "printf 'agency mode maximum\ny\nexit\n' | script -q /dev/null env -uc zsh -i"
+  dk deny $who auto "script -q /dev/null zsh -i 'agency mode maximum'"
+  dk deny $who auto '(node harness/bin/agency.js mode maximum)'
+  dk deny $who auto '(node harness/bin/agency.js onboard .)'
+  dk deny $who auto 'true && (node harness/bin/agency.js plan pro)'
+  dk deny $who auto '(agency mode maximum)'
+  dk deny $who auto '{ agency mode maximum; }'
+  dk deny $who auto '(python3 harness/test/fixtures/penpot/pty-seq.py "[[\"y/N\", \"y\"]]" agency mode economic)'
+  dk deny $who auto 'harness/bin//agency.js mode maximum'
+  dk deny $who auto 'cd harness/bin && ./agency.js mode maximum'
+  dk deny $who auto 'expect -c "spawn agency mode maximum"'
+  dk deny $who auto 'unbuffer agency mode maximum'
+  dk deny $who auto 'unbuffer node harness/bin/agency.js mode maximum'
+  dk deny $who auto 'echo mode maximum | xargs node harness/bin/agency.js'
+  dk deny $who auto 'echo mode | xargs agency'
+  dk deny $who auto 'zsh -c "agency mode maximum"'
+  dk deny $who auto 'zsh -c "node harness/bin/agency.js mode maximum"'
+  dk deny $who auto 'echo agency mode maximum | sh'
+  dk allow $who auto 'node harness/bin/agency.js models'
+  dk allow $who auto 'agency models'
+  dk allow $who auto '(node harness/bin/agency.js models)'
+  dk allow $who auto 'sh harness/test/guard.sh; grep agency log.txt'
+  dk allow $who auto 'sh /dev/null; grep -c agency /dev/null'
+  dk allow $who auto 'bash build.sh && echo agency'
+  dk allow $who auto 'ls harness/agency/'
+  dk allow $who auto 'grep agency log.txt'
+  dk allow $who auto 'cat .agency/project.yml'
+  dk allow $who auto 'wc -l harness/bin/agency.js'
 done
 # item 4: the dynamic/glob check applies to the script word (and preload values) only, not to -e/-c code or later arguments
 for who in - ops-steward polyglot-engineer; do

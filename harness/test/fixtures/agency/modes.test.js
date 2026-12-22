@@ -35,10 +35,10 @@ const projectWith = (extra) => { // a cwd carrying .agency/project.yml
   fs.writeFileSync(f, 'schema: 1\nproject:\n  code: SOL\n  title: "Solo"\n  human_language: tr\ndesk:\n  backend: local\nstacks: [dotnet, react]\n' + extra);
   return { dir: d, file: f };
 };
-const models = (home, cwd, args) => spawnSync('node', [AGENCY, 'models', ...(args || [])], { encoding: 'utf8', cwd: cwd || mk('cwd'), env: cleanEnv(home) });
-const seq = (home, cwd, script, args) => spawnSync('python3', [PTYSEQ, JSON.stringify(script), 'node', AGENCY, ...args], { encoding: 'utf8', cwd: cwd || mk('cwd'), env: cleanEnv(home) });
-const noTty = (home, cwd, args) => spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, ...args], { encoding: 'utf8', cwd: cwd || mk('cwd'), env: cleanEnv(home) });
-const plain = (home, args) => spawnSync('node', [AGENCY, ...args], { encoding: 'utf8', cwd: mk('cwd'), env: cleanEnv(home) });
+const models = (home, cwd, args) => spawnSync('node', [AGENCY, 'models', ...(args || [])], { encoding: 'utf8', detached: true, cwd: cwd || mk('cwd'), env: cleanEnv(home) });
+const seq = (home, cwd, script, args) => spawnSync('python3', [PTYSEQ, JSON.stringify(script), 'node', AGENCY, ...args], { encoding: 'utf8', detached: true, cwd: cwd || mk('cwd'), env: cleanEnv(home) });
+const noTty = (home, cwd, args) => spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, ...args], { encoding: 'utf8', detached: true, cwd: cwd || mk('cwd'), env: cleanEnv(home) });
+const plain = (home, args) => spawnSync('node', [AGENCY, ...args], { encoding: 'utf8', detached: true, cwd: mk('cwd'), env: cleanEnv(home) });
 const res = (home, projectFile) => C.resolveModels({ root: REPO, home, projectFile });
 const homeWith = (text) => { const h = mk('home'); if (text !== null) putProfile(h, text); return h; };
 
@@ -111,7 +111,7 @@ function ac2() {
     say(low.length === 0, 'AC-2 every gate unit >= sonnet in mode ' + m + ' lanes 1-3', low.join(','));
   }
   const modesText = fs.readFileSync(path.join(REPO, 'harness', 'agency', 'modes.yml'), 'utf8');
-  const v = (file) => spawnSync('node', [CFG, 'validate', file], { encoding: 'utf8' });
+  const v = (file) => spawnSync('node', [CFG, 'validate', file], { encoding: 'utf8', detached: true });
   const d = mk('bad');
   let r = v(path.join(REPO, 'harness', 'agency', 'modes.yml'));
   say(r.status === 0, 'AC-2 validate accepts the shipped modes.yml', r.stdout + r.stderr);
@@ -260,9 +260,41 @@ function ac4() {
     r = seq(h, null, YES, a2);
     say(r.status === 1 && fs.readdirSync(realDir).length === 0, 'AC-4 symlinked agency directory refused (exit 1), nothing written: ' + a2[0], r.status + ' ' + r.stdout + ' ' + fs.readdirSync(realDir));
   }
-  // the temporary name carries the child's pid, so a planted symlink cannot be aimed ahead; the flags are read from source
+  // the temporary name carries the child's pid, which is predictable; the flags are read from source, the behaviour is shown below
   const src = fs.readFileSync(AGENCY, 'utf8');
   say(/O_EXCL \| fs\.constants\.O_NOFOLLOW/.test(src) && /0o600\)/.test(src), 'AC-4 temporary file is opened O_EXCL|O_NOFOLLOW with mode 600 (read from source)');
+  // QA-R1-03: behaviour. `exec` keeps the shell's pid, so $$ is the node pid and the tmp name is known ahead:
+  // a symlink planted there must not be followed (target untouched, no profile, non-zero exit)
+  {
+    const hp = mk('home');
+    const dd = path.join(hp, '.config', 'agency');
+    fs.mkdirSync(dd, { recursive: true, mode: 0o700 });
+    const victim = path.join(hp, 'victim.txt');
+    fs.writeFileSync(victim, 'VICTIM\n');
+    const sh = 'ln -s "$VICTIM" "$HOME/.config/agency/user-profile.yml.tmp-$$"; exec node "$AG" mode economic';
+    const rr = spawnSync('python3', [PTYSEQ, JSON.stringify([['y/N', 'y']]), 'sh', '-c', sh], { encoding: 'utf8', detached: true, cwd: mk('cwd'), env: Object.assign(cleanEnv(hp), { VICTIM: victim, AG: AGENCY }), timeout: 20000 });
+    say(fs.readFileSync(victim, 'utf8') === 'VICTIM\n' && !fs.existsSync(path.join(dd, 'user-profile.yml')) && rr.status !== 0 && fs.readdirSync(dd).some((x) => /\.tmp-\d+$/.test(x)), 'AC-4 a symlink planted at the predictable tmp path is not followed: target untouched, no profile, exit non-zero', rr.status + ' ' + fs.readdirSync(dd) + ' ' + (rr.stdout || '').slice(-120));
+  }
+  // S-02 / QA-R1-04: resolveModels with profileText never opens the profile by path
+  {
+    const hp = mk('home');
+    fs.mkdirSync(path.join(hp, '.config', 'agency'), { recursive: true, mode: 0o700 });
+    fs.symlinkSync(path.join(hp, 'nowhere'), profFile(hp)); // by path this is unsafe and would give userInvalid
+    const pf = profFile(hp);
+    const seen = [];
+    const names = ['openSync', 'readFileSync', 'lstatSync', 'statSync'];
+    const orig = names.map((nme) => fs[nme]);
+    names.forEach((nme, i) => { fs[nme] = function (f, ...rest) { if (typeof f === 'string' && f === pf) seen.push(nme); return orig[i].call(fs, f, ...rest); }; });
+    let rv;
+    try { rv = C.resolveModels({ root: REPO, home: hp, projectFile: null, profileText: 'schema: 1\nmode: economic\nplan: pro\n' }); } finally { names.forEach((nme, i) => { fs[nme] = orig[i]; }); }
+    say(seen.length === 0 && rv.mode === 'economic' && rv.plan === 'pro' && !rv.userInvalid, 'S-02 resolveModels with profileText does not touch the profile path', seen.join(',') + ' ' + rv.mode);
+    const rn = C.resolveModels({ root: REPO, home: hp, projectFile: null, profileText: null });
+    say(rn.mode === 'balanced' && !rn.userInvalid, 'S-02 profileText null means no profile (no path read)');
+    const rb = C.resolveModels({ root: REPO, home: hp, projectFile: null, profileText: 'mode: nonsense\n' });
+    say(rb.userInvalid === true, 'S-02 invalid profileText gives userInvalid');
+    const ro = spawnSync('node', [AGENCY, 'models'], { encoding: 'utf8', detached: true, cwd: mk('cwd'), env: cleanEnv(hp) });
+    say(/profile invalid -> balanced/.test(ro.stdout), 'S-02 the models command reads through the checked open (symlinked profile is invalid)', ro.stdout);
+  }
   // no project file changes
   const pj = projectWith('');
   const pbefore = fs.readFileSync(pj.file);
@@ -319,7 +351,7 @@ function ac5() {
   const hr = homeWith('schema: 1\nmode: economic\nplan: pro\n');
   const snap = () => fs.readdirSync(path.join(hr, '.config', 'agency')).map((f) => f + ':' + fs.readFileSync(path.join(hr, '.config', 'agency', f), 'utf8')).join('|') + '|' + fs.readdirSync(hr).join(',');
   const s0 = snap();
-  r = spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, 'models', '--all'], { encoding: 'utf8', cwd: ah.dir, env: cleanEnv(hr) });
+  r = spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, 'models', '--all'], { encoding: 'utf8', detached: true, cwd: ah.dir, env: cleanEnv(hr) });
   say(r.status === 0 && snap() === s0 && /mode=economic plan=pro/.test(r.stdout), 'AC-5 models needs no terminal and writes nothing', r.status + ' ' + r.stdout);
   // output size bound holds when the list is long
   const hm = homeWith('schema: 1\nmode: maximum\n');
@@ -339,7 +371,7 @@ function ac6() {
     return p;
   };
   const start = (home, cwd) => {
-    const r = spawnSync('node', [SS], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd }), encoding: 'utf8', cwd: cwd, env: cleanEnv(home), timeout: 15000 });
+    const r = spawnSync('node', [SS], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd }), encoding: 'utf8', detached: true, cwd: cwd, env: cleanEnv(home), timeout: 15000 });
     return { status: r.status, lines: String(r.stdout || '').split('\n').filter(Boolean), out: String(r.stdout || ''), err: String(r.stderr || '') };
   };
   const modelsOf = (r) => r.lines.filter((l) => /^models:/.test(l));

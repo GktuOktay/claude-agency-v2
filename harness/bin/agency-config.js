@@ -576,11 +576,31 @@ function validateUserProfileText(text, root, file) {
 
 function userProfilePath(home) { return path.join(home || require('os').homedir(), '.config', 'agency', 'user-profile.yml'); }
 
+// One checked open (spec 0042 section 7.4): regular file, owned by the user, not group/other-writable, at most 4 KB,
+// opened O_NOFOLLOW|O_NONBLOCK, and read from the fd that was checked. null when absent; throws Reject when unsafe.
+function readUserProfileText(file) {
+  const okStat = (st) => st.isFile() && (typeof process.getuid !== 'function' || st.uid === process.getuid()) && (st.mode & 0o022) === 0 && st.size <= MAX_BYTES;
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) { if (e.code === 'ENOENT') return null; throw rej('unreadable', file, 1); }
+  if (!okStat(st)) throw rej('unsafe_file', file, 1);
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    if (!okStat(fs.fstatSync(fd))) throw rej('unsafe_file', file, 1);
+    const buf = Buffer.alloc(MAX_BYTES + 1);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (n > MAX_BYTES) throw rej('too_large', file, 1);
+    return buf.toString('utf8', 0, n);
+  } catch (e) {
+    if (e instanceof Reject) throw e;
+    throw rej('unreadable', file, 1);
+  } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (e) { /* ignore */ } }
+}
+
 // null when absent; throws Reject when unsafe or invalid.
 function readUserProfile(file, root) {
-  try { fs.lstatSync(file); } catch (e) { if (e.code === 'ENOENT') return null; throw rej('unreadable', file, 1); }
-  assertSafeFile(file);
-  return validateUserProfileText(fs.readFileSync(file, 'utf8'), root, file);
+  const text = readUserProfileText(file);
+  return text === null ? null : validateUserProfileText(text, root, file);
 }
 
 function suggestMode(plan) { return plan === 'pro' ? 'economic' : 'balanced'; }
@@ -601,14 +621,18 @@ function frontmatterModel(root, unit) {
   return null;
 }
 
-// o: { root, home, projectFile }. Returns { mode, plan, main, userInvalid, projectInvalid, profileName, units: { unit: { 1|2|3: { model, source } } } }.
+// o: { root, home, projectFile, profileText }. `profileText` (a string, or null = no profile) is text the caller already read with
+// readUserProfileText: the resolver then never opens the profile by path. Returns { mode, plan, main, userInvalid, projectInvalid, profileName, units: { unit: { 1|2|3: { model, source } } } }.
 function resolveModels(o) {
   const root = o.root || DEFAULT_ROOT;
   const core = loadCore(root);
   const modes = loadModes(root);
   const out = { mode: 'balanced', plan: null, userInvalid: false, projectInvalid: false, profileName: null, units: {} };
   let user = null;
-  try { user = readUserProfile(userProfilePath(o.home), root); } catch (e) { if (!(e instanceof Reject)) throw e; out.userInvalid = true; }
+  try {
+    if (o.profileText !== undefined) user = o.profileText === null ? null : validateUserProfileText(o.profileText, root, 'user-profile.yml');
+    else user = readUserProfile(userProfilePath(o.home), root);
+  } catch (e) { if (!(e instanceof Reject)) throw e; out.userInvalid = true; }
   if (user) { out.mode = user.mode; out.plan = user.plan || null; }
   let profile = null; let project = null;
   if (o.projectFile) {
@@ -1045,7 +1069,7 @@ function main(argv, mo) {
 }
 
 module.exports = { validPathCode, recommendDesign, parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply,
-  MODES, PLANS, loadModes, readUserProfile, userProfilePath, validateUserProfileText, resolveModels, suggestMode, lineDiff, assertSafeFile,
+  MODES, PLANS, loadModes, readUserProfile, readUserProfileText, userProfilePath, validateUserProfileText, resolveModels, suggestMode, lineDiff, assertSafeFile,
   loadOnboarding, deskHoldsRecords, ONBOARDING_IDS };
 // add is async: failures print the same lines as the sync path and fail closed
 function asyncFail(e, tgt) {

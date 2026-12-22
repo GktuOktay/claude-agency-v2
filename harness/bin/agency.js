@@ -35,7 +35,12 @@ function cmdModels(args) {
     } else return usage();
   }
   let r;
-  try { r = C.resolveModels({ root: ROOT, projectFile: path.join(process.cwd(), '.agency', 'project.yml') }); } catch (e) {
+  try {
+    let profileText = null; let bad = false;
+    try { profileText = C.readUserProfileText(C.userProfilePath()); } catch (e) { if (!(e instanceof C.Reject)) throw e; bad = true; }
+    r = C.resolveModels({ root: ROOT, projectFile: path.join(process.cwd(), '.agency', 'project.yml'), profileText });
+    if (bad) r.userInvalid = true;
+  } catch (e) {
     if (e instanceof C.Reject) { console.log(e.code + ' ' + path.basename(String(e.file)) + ':' + e.line); return 1; }
     console.log('parser_error -:0');
     return 1;
@@ -289,11 +294,29 @@ function installerTargets(dir, state, cfgFile, writeCfg, profileFile) {
   const fresh = want.filter((w) => { let cur = null; try { cur = fs.readlinkSync(w.dst); } catch (e) { /* absent */ } return cur !== w.src; });
   for (const k of ['agents', 'skills']) if (fresh.some((w) => w.kind === k)) addDir(path.join(dir, '.claude', k));
   fresh.forEach((w) => out.push(w.dst));
-  const exc = path.join(dir, '.git', 'info', 'exclude');
+  const exc = excludePath(dir);
   let exText = null;
-  try { if (fs.lstatSync(path.join(dir, '.git')).isDirectory()) { exText = ''; try { exText = fs.readFileSync(exc, 'utf8'); } catch (e) { /* new */ } } } catch (e) { /* no repo */ }
+  if (exc) { exText = ''; try { exText = fs.readFileSync(exc, 'utf8'); } catch (e) { /* new */ } }
   if (exText !== null && want.some((w) => !exText.split('\n').includes(w.pat))) out.push(exc);
   return out;
+}
+
+// The exclude file the install step will write: <git-common-dir>/info/exclude, resolved the way
+// harness/bin/install-project.sh does (git recorded at install or /usr/bin/git, hardened flags, empty environment).
+// A linked worktree or a subfolder of a repo gets the common dir's file. null = not a repo.
+function excludePath(dir) {
+  let gb = '/usr/bin/git';
+  try {
+    const gf = path.join(require('os').homedir(), '.cache', 'agency', 'git-path');
+    if (fs.lstatSync(gf).isFile()) { const g = fs.readFileSync(gf, 'utf8').trim(); if (path.isAbsolute(g) && fs.statSync(g).isFile()) gb = g; }
+  } catch (e) { /* default */ }
+  try {
+    const r = require('child_process').execFileSync(gb, ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: {} }).trim();
+    if (!r) return null;
+    const ex = path.join(r, 'info', 'exclude');
+    try { if (ex === path.join(fs.realpathSync(dir), '.git', 'info', 'exclude')) return path.join(dir, '.git', 'info', 'exclude'); } catch (e) { /* keep git's path */ }
+    return ex;
+  } catch (e) { return null; }
 }
 
 function writeNew(file, text, mode) {

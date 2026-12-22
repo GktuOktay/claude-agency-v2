@@ -89,7 +89,11 @@ const isMod = (x, name) => { const b = path.basename(x).toLowerCase(); return b 
 // item 2 (S-02c-3): a guarded stem anywhere in the text of a command whose interpreter reads its program from stdin or a heredoc
 const GUARDED_STEM_ANY = /(^|[^\w-])(tt|agency-config|desk-hook|desk-floor|session-start)(\.js)?(?![\w-])/i;
 // spec 0042 7.3: agency.js and its wrapper `agency`: the name as script word, not as a path part (harness/agency/, .agency/, agency-config)
-const AGENCY_WRAPPERS = new Set(["script", "expect", "unbuffer", "env", "nohup", "timeout", "xargs", "exec", "sh", "bash", "zsh"]);
+const AGENCY_WRAPPERS = new Set(["script", "expect", "unbuffer", "env", "nohup", "timeout", "xargs", "exec", "sh", "bash", "zsh",
+  "nice", "command", "time", "caffeinate", "stdbuf", "screen", "tmux", "setsid", "sudo", "ionice", "chroot", "doas", "builtin", "eval", "watch", "parallel", "coproc", "ssh"]);
+// a first command word that only reads: a file named agency.js may be its operand (no run)
+const AGENCY_READERS = new Set(["cat", "grep", "egrep", "fgrep", "rg", "sed", "awk", "git", "ls", "head", "tail", "wc", "diff", "cmp", "stat", "file", "test", "[", "echo", "printf",
+  "cp", "mv", "rm", "chmod", "less", "more", "bat", "find", "sort", "shasum", "md5", "md5sum", "touch", "nl", "realpath", "dirname", "basename", "readlink", "tee", "which", "type", "graphify", "wc"]);
 const AGENCY_PATH_ANY = /agency\.js(?![\w-])|bin\/agency(?![\w\/.-])/i;
 const AGENCY_TOKEN_ANY = /(^|[^\w.\/-])agency(\.js)?(?![\w\/.-])|bin\/agency(\.js)?(?![\w-])/i;
 // item 4: interpreter flags whose next word is inline code (no script word follows) or a module/preload name
@@ -1326,17 +1330,45 @@ function bashBranch(ev) {
       // spec 0042 REQ-5 (7.3): agency.js (onboard, mode, plan, no subcommand) is the CEO's like agency-config apply; only the literal
       // `models` right after the script name passes. A name counts as a script word or module, never as a path part.
       {
-        const bare = (x) => { const b = path.basename(x).toLowerCase(); return (x === "agency" || /^agency(\.js)?$/i.test(x) || /(^|\/)bin\/agency(\.js)?$/i.test(x)) && (b === "agency" || b === "agency.js"); };
-        const firstCmd = words.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x));
+        // S-01 / QA-R1-01: by class. The names are matched on the file name in any word, whatever the command word; only the literal
+        // `models` right after the name passes. Leading `(` / `{` and a trailing `)` are not part of a word.
+        const st = (x) => x.replace(/^[({]+/, "").replace(/\)+$/, "");
+        const bn = (x) => path.basename(st(x)).toLowerCase();
+        const sw = words.map(st).filter(Boolean);
+        const firstCmd = sw.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x));
+        const first = firstCmd >= 0 ? path.basename(sw[firstCmd]).toLowerCase() : "";
+        const reader = AGENCY_READERS.has(first);
+        // strong names: agency.js, bin/agency (a file only); weak: the bare wrapper word `agency`
+        const strong = (x) => { const s2 = st(x).toLowerCase(); return bn(x) === "agency.js" || /(^|\/)bin\/agency$/.test(s2); };
+        const weak = (x) => st(x).toLowerCase() === "agency";
+        const execBefore = (i) => sw.slice(0, i).some((y) => AGENCY_WRAPPERS.has(bn(y)) || INTERP.test(bn(y)) || SHELLS.has(bn(y)));
         let ag = -1;
-        if (iw && iw.script !== null && isMod(iw.script, "agency")) ag = words.indexOf(iw.script, ii + 1);
-        if (ag < 0) ag = words.findIndex((x, i) => bare(x) && (i === firstCmd || words.slice(0, i).some((y) => AGENCY_WRAPPERS.has(path.basename(y).toLowerCase()) || INTERP.test(path.basename(y)))));
-        if (ag >= 0 && words[ag + 1] !== "models") pathless("agency.js onboard, mode, plan veya alt komutsuz yalnız CEO'nun kendi terminalinde çalışır (yalnız models serbest).");
+        const swi = sw.findIndex((x) => INTERP.test(path.basename(x)));
+        const iw2 = swi >= 0 ? interpWords(sw, swi) : null;
+        if (iw2 && iw2.script !== null && isMod(iw2.script, "agency")) ag = sw.indexOf(iw2.script, swi + 1);
+        const bad = (i) => sw[i + 1] !== "models";
+        if (ag >= 0 && bad(ag)) pathless("agency.js onboard, mode, plan veya alt komutsuz yalnız CEO'nun kendi terminalinde çalışır (yalnız models serbest).");
+        for (let i = 0; i < sw.length; i++) {
+          const x = sw[i];
+          if (!(strong(x) && !reader) && !(weak(x) && !reader && (i === firstCmd || execBefore(i)))) continue;
+          if (bad(i)) pathless("agency.js onboard, mode, plan veya alt komutsuz yalnız CEO'nun kendi terminalinde çalışır (yalnız models serbest).");
+        }
+        const namesAgency = AGENCY_PATH_ANY.test(full) || AGENCY_PATH_ANY.test(joined(full)) || AGENCY_TOKEN_ANY.test(full) || AGENCY_TOKEN_ANY.test(joined(full));
+        // a dynamic command word ($X, $(...), backticks) in a command that names agency: fail closed
+        const dynCmd = dsegs.some((sg) => /^[({\s]*["']?(\$|`)/.test(sg.replace(/^\s*([A-Za-z_]\w*=\S*\s+)*/, "")));
+        if (namesAgency && dynCmd) refuse("agency adının geçtiği komutta değişkenli veya komut yerine koymalı komut kelimesi reddedildi (fail closed).");
         // an inline or stdin program of an interpreter in a command that names agency.js or bin/agency
-        if (iw && (iw.script === null || iw.mods.length > 0) && (AGENCY_PATH_ANY.test(full) || AGENCY_PATH_ANY.test(joined(full)))) refuse("agency.js adı geçen komutta satır içi (-e, -p, -c, -r, --import) veya stdin'den okunan yorumlayıcı programı reddedildi.");
-        // a shell or wrapper that reads its program from stdin, in a command that names agency
-        const shellIdx = words.findIndex((x) => SHELLS.has(path.basename(x).toLowerCase()));
-        if (shellIdx >= 0 && !words.some((x) => /^-[a-zA-Z]*c/.test(x)) && (AGENCY_TOKEN_ANY.test(full) || AGENCY_TOKEN_ANY.test(joined(full)))) pathless("stdin'den program okuyan kabuk, agency adının geçtiği komutta reddedildi.");
+        if (iw2 && (iw2.script === null || iw2.mods.length > 0) && (AGENCY_PATH_ANY.test(full) || AGENCY_PATH_ANY.test(joined(full)))) refuse("agency.js adı geçen komutta satır içi (-e, -p, -c, -r, --import) veya stdin'den okunan yorumlayıcı programı reddedildi.");
+        // a shell that reads its program from stdin (no -c in ITS options, no script operand), in a command that names agency
+        for (let i = 0; i < sw.length; i++) {
+          if (!SHELLS.has(bn(sw[i]))) continue;
+          if (!(i === firstCmd || execBefore(i))) continue;
+          const rest = sw.slice(i + 1);
+          let j = 0; let hasC = false;
+          while (j < rest.length && rest[j].startsWith("-") && rest[j] !== "--") { if (/^-[a-zA-Z]*c/.test(rest[j])) hasC = true; j++; }
+          const operand = j < rest.length && !/^[|&;<>]/.test(rest[j]);
+          if (!hasC && !operand && (AGENCY_TOKEN_ANY.test(full) || AGENCY_TOKEN_ANY.test(joined(full)))) pathless("stdin'den program okuyan kabuk, agency adının geçtiği komutta reddedildi.");
+        }
       }
     }
     // the project config file: no agent deletes, moves, truncates, overwrites or redirects into it (AC-29)

@@ -153,29 +153,24 @@ function modelsLine(eff) {
   return 'models: ' + shown.join(' ') + (keys.length > 6 ? ' +' + (keys.length - 6) : '');
 }
 
-// spec 0042 §7.4. 'none' (no profile file), 'ok', or 'bad': regular file (no symlink, no FIFO), owned by the user,
-// not group- or other-writable, at most 4 KB, opened O_NOFOLLOW|O_NONBLOCK; nothing is read here.
-function profileState() {
-  const file = path.join(os.homedir(), '.config', 'agency', 'user-profile.yml');
-  const okStat = (st) => st.isFile() && (typeof process.getuid !== 'function' || st.uid === process.getuid()) && (st.mode & 0o022) === 0 && st.size <= 4096;
-  let st;
-  try { st = fs.lstatSync(file); } catch (e) { return e && e.code === 'ENOENT' ? 'none' : 'bad'; }
-  if (!okStat(st)) return 'bad';
-  let fd;
+// spec 0042 §7.4 (S-02): the profile is opened once, through the one checked open in agency-config.js
+// (regular file, owned by the user, not group- or other-writable, at most 4 KB, O_NOFOLLOW|O_NONBLOCK, read from
+// the fd that was checked). Returns { state: 'none' | 'ok' | 'bad', text }. The text is passed on; nothing re-opens by path.
+function readProfile(CFG) {
   try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-    return okStat(fs.fstatSync(fd)) ? 'ok' : 'bad';
-  } catch (e) { return 'bad'; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (e) { /* ignore */ } }
+    const text = CFG.readUserProfileText(CFG.userProfilePath(os.homedir()));
+    return text === null ? { state: 'none', text: null } : { state: 'ok', text };
+  } catch (e) { return { state: 'bad', text: null }; }
 }
 
 // spec 0042 REQ-6: `models: mode=<m> plan=<p> [<group> <unit>=<model> ...]`. null = no profile, an invalid project
 // config or any error: today's output stays. Silent on error (fail open).
 function profileModelsLine(CFG, projectFile) {
   try {
-    const state = profileState();
-    if (state === 'none') return null;
-    if (state === 'bad') return 'models: profile invalid -> balanced';
-    const r = CFG.resolveModels({ root: ROOT, home: os.homedir(), projectFile: projectFile || null });
+    const pr = readProfile(CFG);
+    if (pr.state === 'none') return null;
+    if (pr.state === 'bad') return 'models: profile invalid -> balanced';
+    const r = CFG.resolveModels({ root: ROOT, home: os.homedir(), projectFile: projectFile || null, profileText: pr.text });
     if (r.projectInvalid) return null;
     if (r.userInvalid) return 'models: profile invalid -> balanced';
     const bal = CFG.loadModes(ROOT).balanced || {};

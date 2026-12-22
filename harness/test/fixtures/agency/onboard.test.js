@@ -31,9 +31,9 @@ const cfgOf = (d) => path.join(d, '.agency', 'project.yml');
 const putCfg = (d, text) => { fs.mkdirSync(path.join(d, '.agency'), { recursive: true }); fs.writeFileSync(cfgOf(d), text); };
 const defCfg = (d, a) => C.buildInit(a || {}, REPO, { acceptAll: !a, repo: path.basename(d) });
 
-const seq = (home, dir, script, extra) => spawnSync('python3', [PTYSEQ, JSON.stringify(script), 'node', AGENCY, 'onboard', ...(extra || [dir])], { encoding: 'utf8', cwd: T, env: cleanEnv(home) });
-const noTty = (home, dir) => spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, 'onboard', dir], { encoding: 'utf8', cwd: T, env: cleanEnv(home) });
-const plain = (home, dir) => spawnSync('node', [AGENCY, 'onboard', dir], { encoding: 'utf8', cwd: T, env: cleanEnv(home), stdio: ['ignore', 'pipe', 'pipe'] });
+const seq = (home, dir, script, extra) => spawnSync('python3', [PTYSEQ, JSON.stringify(script), 'node', AGENCY, 'onboard', ...(extra || [dir])], { encoding: 'utf8', detached: true, cwd: T, env: cleanEnv(home) });
+const noTty = (home, dir) => spawnSync('python3', [PTYRUN, 'none', 'node', AGENCY, 'onboard', dir], { encoding: 'utf8', detached: true, cwd: T, env: cleanEnv(home) });
+const plain = (home, dir) => spawnSync('node', [AGENCY, 'onboard', dir], { encoding: 'utf8', detached: true, cwd: T, env: cleanEnv(home), stdio: ['ignore', 'pipe', 'pipe'] });
 const out = (r) => (r.stdout || '') + (r.stderr || '');
 const lastLine = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean).pop();
 
@@ -260,7 +260,7 @@ function ac10() {
     'sys.stdout.write(buf.decode("utf8", "replace"))',
     'sys.exit(os.waitstatus_to_exitcode(st))',
   ].join('\n') + '\n');
-  r = spawnSync('python3', [swapPy, JSON.stringify(FIRST), path.join(d, '.agency'), vd, 'node', AGENCY, 'onboard', d], { encoding: 'utf8', cwd: T, env: cleanEnv(home) });
+  r = spawnSync('python3', [swapPy, JSON.stringify(FIRST), path.join(d, '.agency'), vd, 'node', AGENCY, 'onboard', d], { encoding: 'utf8', detached: true, cwd: T, env: cleanEnv(home) });
   say(r.status === 1 && fs.readdirSync(vd).length === 0 && !fs.existsSync(profFile(home)), 'AC-10 .agency swapped for a symlink at the final question: exit 1, target untouched', r.status + ' ' + fs.readdirSync(vd) + ' ' + out(r).slice(-200));
 
   // core.fsmonitor must not run
@@ -271,8 +271,31 @@ function ac10() {
   say(r.status === 0 && !fs.existsSync(marker), 'AC-10 core.fsmonitor in the project does not run during a full onboard', r.status + ' ' + fs.existsSync(marker));
 }
 
+// ------------------------------------------------------------------ S-03 (appsec r1): the exclude file is the common dir's
+function acExclude() {
+  const shownOf = (r) => { const o = out(r); const pre = o.slice(0, o.indexOf('Apply? [y/N]')); return [...pre.matchAll(/^ {2}target: (.+)$/gm)].map((m) => m[1]); };
+  const hasPat = (f) => fs.existsSync(f) && /\/\.claude\/agents\//.test(read(f));
+  // a linked worktree: .git is a file; the exclude lives in the main repo's .git/info
+  let home = mkHome(); const main = mkProj('main');
+  const G = (...a) => execFileSync('git', [...GIT, '-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
+  fs.writeFileSync(path.join(main, 'f.txt'), 'x\n'); G('add', 'f.txt'); G('commit', '-q', '-m', 'init');
+  const wt = path.join(mk('wt'), 'wt'); G('worktree', 'add', '-q', wt);
+  const commonEx = path.join(fs.realpathSync(main), '.git', 'info', 'exclude');
+  let r = seq(home, wt, FIRST);
+  const shown = shownOf(r).map((x) => { try { return fs.realpathSync(x); } catch (e) { return x; } });
+  say(r.status === 0 && shown.includes(commonEx) && !shown.some((x) => x.includes(path.join('wt', '.git'))), 'S-03 linked worktree: the exclude target shown is the main repo common-dir file', r.status + ' ' + shownOf(r).filter((x) => /exclude|\.git/.test(x)));
+  say(hasPat(commonEx), 'S-03 linked worktree: the exclude lines were written to the common-dir file');
+  // a subfolder of a repo
+  home = mkHome(); const top = mkProj('top'); const sub = path.join(top, 'sub'); fs.mkdirSync(sub);
+  r = seq(home, sub, FIRST);
+  const topEx = path.join(fs.realpathSync(top), '.git', 'info', 'exclude');
+  const sh2 = shownOf(r).map((x) => { try { return fs.realpathSync(x); } catch (e) { return x; } });
+  say(r.status === 0 && sh2.includes(topEx) && hasPat(topEx), 'S-03 subfolder of a repo: the exclude target is the repo file, shown and written', r.status + ' ' + shownOf(r).filter((x) => /exclude|\.git/.test(x)));
+}
+
 ac7();
 ac8();
 ac9();
 ac10();
+acExclude();
 process.exitCode = fails ? 1 : 0;
