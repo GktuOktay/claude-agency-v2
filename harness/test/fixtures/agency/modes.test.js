@@ -5,7 +5,10 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync, execFileSync } = require('child_process');
+const CP = require('child_process');
+const execFileSync = CP.execFileSync;
+// Own spawn wrapper (QA-R2-02): own session (detached) and never inherited stdio, so a child cannot reach a real terminal.
+const spawnSync = (cmd, args, o) => { const x = Object.assign({}, o || {}, { detached: true }); if (!x.stdio) { x.stdio = [x.input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe']; } else x.stdio = x.stdio.map((v) => (v === 'inherit' ? 'ignore' : v)); return CP.spawnSync(cmd, args, x); };
 
 const REPO = path.resolve(__dirname, '..', '..', '..', '..');
 const AGENCY = path.join(REPO, 'harness', 'bin', 'agency.js');
@@ -456,6 +459,41 @@ function ac6() {
   say(r.status === 0 && !r.lines.some((l) => /^models:/.test(l)), 'AC-6 without a profile and without project models: no models line', r.out);
 }
 
-ac1(); ac2(); ac4(); ac5(); ac6();
+// ------------------------------------------------------------------ merge-base pins (AC-3 answers, AC-6 no-profile output, QA-R1-05)
+// Literals captured once from a worktree of merge-base 43fd998 (the files and the old session start ran from that tree).
+function pins() {
+  const ONB_43FD998 = "# harness/agency/onboarding.yml: the onboarding questions (spec 0016, AC-38, section 7.7).\n# Nine questions of design v4 plus the Design tool question (spec 0019).\n# Each: prompt, options (closed list), default (used by \"accept all\"), multi, targets (config keys it writes).\n# Free text is never accepted: an answer \"other:<text>\" ends in needs_mapping <question>.\nschema: 1\nlang:\n  prompt: \"Which language should the units use when they talk to you?\"\n  options: [tr, en, de, fr, es]\n  default: en\n  multi: false\n  targets: [project.human_language]\nbackend:\n  prompt: \"Where should the work desk live?\"\n  options: [local, tabtab]\n  default: local\n  multi: false\n  targets: [desk.backend]\nstacks:\n  prompt: \"Which stacks does this project use?\"\n  options: [dotnet, react, rn, flutter, swift, python]\n  default: [dotnet, react]\n  multi: true\n  targets: [stacks, units.enable]\nsurface:\n  prompt: \"Where do users meet the product?\"\n  options: [web, mobile, both, none]\n  default: web\n  multi: false\n  targets: [units.disable]\nteam:\n  prompt: \"Do you work alone or with a team?\"\n  options: [solo, team]\n  default: solo\n  multi: false\n  targets: [units.enable]\nprofile:\n  prompt: \"Which profile fits best?\"\n  options: [solo-web, mobile-studio, audit-heavy]\n  default: solo-web\n  multi: false\n  targets: [profile]\nbudget:\n  prompt: \"How much should the pipeline spend on models?\"\n  options: [low, balanced, high]\n  default: balanced\n  multi: false\n  targets: [models]\nstrictness:\n  prompt: \"How strict should the gates be?\"\n  options: [standard, strict]\n  default: standard\n  multi: false\n  targets: [lanes.min, envelope.add, gates.add.lane2]\ndesign:\n  prompt: \"Which design tool do you use?\"\n  options: [penpot, none]\n  default: none\n  multi: false\n  targets: [design.tool, design.penpot.project_name]\n";
+  const PROJ_43FD998 = "# surface: none\nschema: 1\nproject:\n  code: AGNCY\n  human_language: tr\ndesk:\n  backend: tabtab\nstacks: []\nprofile: audit-heavy\nunits:\n  disable: [flutter-engineer, product-designer, rn-engineer, swift-engineer]\ndesign:\n  tool: none\n";
+  const SITE_DATA_43FD998 = { status: 2, stdout: "", stderr: "usage: site-data.js --write | --check\n" };
+  const SS_NONE_43FD998 = "agency: no project config -> onboarding (harness/agency/onboarding.yml) defaults: en tabtab dotnet, react web\n";
+  const SS_PROFILE_43FD998 = "agency: SOL local lanes 0-3 units 21 sha12 5188a3bb8667\ndesk: answers 0 · open S 0 · open B 0 · queue 0 · rejected 0\n";
+  const SS_MODELS_43FD998 = "agency: SOL local lanes 0-3 units 25 sha12 964c7f8eb86d\ndesk: answers 0 · open S 0 · open B 0 · queue 0 · rejected 0\nmodels: ops-steward=sonnet\n";
+  say(fs.readFileSync(path.join(REPO, 'harness', 'agency', 'onboarding.yml'), 'utf8') === ONB_43FD998, 'AC-3 pin: onboarding.yml equals the 43fd998 literal');
+  say(fs.readFileSync(path.join(REPO, '.agency', 'project.yml'), 'utf8') === PROJ_43FD998, 'AC-3 pin: .agency/project.yml equals the 43fd998 literal');
+  const sd = spawnSync('node', [path.join(REPO, 'harness', 'bin', 'site-data.js'), path.join(REPO, 'harness', 'agency') + '/'], { encoding: 'utf8', cwd: REPO, env: cleanEnv(mk('home')) });
+  say(sd.status === SITE_DATA_43FD998.status && sd.stdout === SITE_DATA_43FD998.stdout && sd.stderr === SITE_DATA_43FD998.stderr, 'AC-3 pin: site-data answer equals the 43fd998 literal', sd.status + ' ' + sd.stdout + sd.stderr);
+  const SS = path.join(REPO, 'harness', 'session-start.js');
+  const startOut = (extra) => { // a git repo, no user profile; extra === null: no .agency/project.yml
+    const p = extra === null ? { dir: mk('proj') } : projectWith(extra);
+    execFileSync('git', ['init', '-q', p.dir]);
+    const r = spawnSync('node', [SS], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: p.dir }), encoding: 'utf8', cwd: p.dir, env: cleanEnv(mk('home')), timeout: 15000 });
+    return r.status + '|' + r.stdout + '|' + r.stderr;
+  };
+  const a = startOut(null);
+  say(a === '0|' + SS_NONE_43FD998 + '|', 'AC-6 pin: no profile, no project config equals the 43fd998 output', a);
+  const b = startOut('profile: mobile-studio\n');
+  say(b === '0|' + SS_PROFILE_43FD998 + '|', 'AC-6 pin: no profile, project config equals the 43fd998 output', b);
+  const m = startOut('models:\n  ops-steward: sonnet\n');
+  say(m === '0|' + SS_MODELS_43FD998 + '|', 'AC-6 pin: no profile, project models: equals the 43fd998 output', m);
+  // QA-R1-05 item 3: extra words after models are a usage error; nothing is written, the mode does not change
+  const hm = homeWith('schema: 1\nmode: economic\n');
+  const before = fs.readFileSync(profFile(hm), 'utf8');
+  const rm = models(hm, null, ['mode', 'maximum']);
+  const h0 = mk('home');
+  const r0 = models(h0, null, ['mode', 'maximum']);
+  say(rm.status === 2 && fs.readFileSync(profFile(hm), 'utf8') === before && r0.status === 2 && !fs.existsSync(path.dirname(profFile(h0))), 'AC-1 models with extra words "mode maximum" exits 2 and writes no profile', rm.status + ' ' + r0.status);
+}
+
+ac1(); ac2(); ac4(); ac5(); ac6(); pins();
 console.log(fails === 0 ? 'modes: all passed' : 'modes: ' + fails + ' failed');
 process.exitCode = fails === 0 ? 0 : 1;

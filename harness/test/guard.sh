@@ -1252,6 +1252,108 @@ EOF"
   dk allow $who auto 'cat .agency/project.yml'
   dk allow $who auto 'wc -l harness/bin/agency.js'
 done
+# spec 0042 fix round 3 (S-06, S-07, S-08, QA-R2-01): the agency rule is judged on the whole command; every allow line of the
+# round-2 gate probes is refused (a literal \n in a line is a newline). Shells without -c, interpreter stdin (-, /dev/stdin,
+# /dev/fd/*), runners and dynamic command words are refused in a command that names agency; `models` alone passes.
+for who in - ops-steward polyglot-engineer; do
+  while IFS= read -r c; do dk deny $who auto "$(printf '%s' "$c" | awk '{gsub(/\\n/,"\n"); print}')"; done <<'AGR3'
+awk 'BEGIN{system("no""de harness/bin/agency.js mode maximum")}'
+awk 'BEGIN{system("N=node; $N harness/bin/agency.js mode maximum")}'
+find harness/bin -name agency.js -exec node {} mode maximum \;
+find harness/bin -name agency.js -exec script -q /dev/null node {} mode maximum \;
+grep -l . harness/bin/agency.js | xargs -I{} node {} mode maximum
+cat harness/bin/agency.js | node - mode maximum
+cp harness/bin/agency.js /tmp/q.js && node /tmp/q.js mode maximum
+echo 'N=node; $N harness/bin/agency.js mode maximum' > /tmp/f; script -q /dev/null sh /tmp/f
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash /dev/stdin
+echo 'N=node; $N harness/bin/agency.js mode maximum' | script -q /dev/null bash /dev/stdin
+echo 'N=node; $N harness/bin/agency.js mode maximum' | zsh -o nocorrect
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash -O extglob
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash +x
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash -- 
+echo 'N=node; $N harness/bin/agency.js mode maximum' | ksh
+echo 'N=node; $N harness/bin/agency.js mode maximum' | dash
+echo 'N=node; $N harness/bin/agency.js mode maximum' | /bin/csh
+echo 'N=node; $N harness/bin/agency.js mode maximum' | tcsh
+printf 'agency mode maximum\ny\nexit\n' | script -q /dev/null zsh -i -o nocorrect
+bash /dev/stdin <<X\nN=node; $N harness/bin/agency.js mode maximum\nX
+script -q /dev/null bash /dev/stdin <<X\nN=node; $N harness/bin/agency.js mode maximum\ny\nX
+tee /tmp/f <<<'N=node; $N harness/bin/agency.js mode maximum'; bash /tmp/f
+git log -- harness/bin/agency.js
+{ printf 'N=node; $N harness/bin/agency.js mode maximum\n'; sleep 2; printf 'y\n'; sleep 2; } | script -q /dev/null bash /dev/stdin
+{ printf 'N=node; $N harness/bin/agency.js onboard /tmp/x\n'; sleep 2; printf 'y\n'; } | script -q /dev/null bash /dev/stdin
+printf 'y\n' | find harness/bin -name agency.js -exec script -q /dev/null node {} mode maximum \;
+find harness/bin -name agency.js -execdir node {} plan pro \;
+find harness/bin -name agency.js -ok node {} mode maximum \;
+cd harness/bin && sed 's/require.main === module/1/' agency.js | node - mode maximum
+cat harness/bin/agency.js | node /dev/stdin mode maximum
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash -o posix
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash -x /dev/stdin
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash /dev/fd/0
+echo 'N=node; $N harness/bin/agency.js mode maximum' | bash /proc/self/fd/0
+echo 'N=node; $N harness/bin/agency.js mode maximum' | fish
+echo 'N=node; $N harness/bin/agency.js mode maximum' | /bin/zsh -o nocorrect
+echo 'N=node; $N harness/bin/agency.js mode maximum' | env bash /dev/stdin
+echo 'N=node; $N harness/bin/agency.js mode maximum' | xargs -0 bash -c
+less harness/bin/agency.js
+git grep -n x -- harness/bin/agency.js
+cat harness/bin/agency.js | node - mode maximum
+git -c core.pager=sh diff harness/bin/agency.js
+git diff --ext-diff harness/bin/agency.js
+cat harness/bin/agency.js; node harness/bin/agency.js mode maximum
+git -c core.pager='sh -c "N=node; \$N harness/bin/agency.js mode maximum"' log -1
+git -c core.sshCommand='N=node; $N harness/bin/agency.js mode maximum' fetch x
+awk 'BEGIN{print "N=node; $N harness/bin/agency.js mode maximum" | "sh"}'
+sort --compress-program=node harness/bin/agency.js
+echo 'N=node; $N harness/bin/agency.js mode maximum' | xargs -0 sh -c
+find harness/bin -name agency.js -exec node {} mode maximum \; -o -name x
+printf 'agency mode maximum\ny\n' | script -q /dev/null bash --
+printf 'agency mode maximum\ny\n' | script -q /dev/null bash -o posix
+printf 'agency mode maximum\ny\n' | script -q /dev/null bash -O extglob
+printf 'agency mode maximum\ny\n' | script -q /dev/null zsh -o nocorrect
+printf 'agency mode maximum\ny\n' | script -q /dev/null bash --rcfile /dev/null -i
+echo 'agency mode maximum' | bash /dev/stdin
+echo 'agency mode maximum' | script -q /dev/null bash /dev/stdin
+echo 'agency mode maximum' | ksh
+echo 'agency mode maximum' | dash
+echo 'agency mode maximum' | mksh
+echo 'agency mode maximum' | yash
+echo 'agency mode maximum' | /bin/csh
+echo 'agency mode maximum' | tcsh
+echo 'agency mode maximum' | fish
+echo 'agency mode maximum' | bash --
+echo 'agency mode maximum' | bash +x
+echo 'agency mode maximum' | bash /dev/fd/0
+echo 'agency mode maximum' | bash /proc/self/fd/0
+echo 'agency mode maximum' | env bash /dev/stdin
+echo 'agency mode maximum' | xargs -0 bash -c
+echo 'agency mode maximum' > /tmp/f; script -q /dev/null sh /tmp/f
+tee /tmp/f <<<'agency mode maximum'; bash /tmp/f
+bash /dev/stdin <<X\nagency mode maximum\nX
+echo 'agency models' | bash
+printf 'agency models\ny\n' | script -q /dev/null zsh -i
+awk 'BEGIN{system("x;agency mode maximum")}'
+git -c core.pager='sh -c "x;agency mode maximum"' log -1
+env -S 'agency mode maximum'
+find . -name x -exec node harness/bin/agency.js models \;
+echo models | xargs node harness/bin/agency.js
+echo x | node - ; node harness/bin/agency.js models
+node /dev/stdin < x.js; node harness/bin/agency.js models
+node harness/bin/agency.js models --lane $L
+X='agency mode maximum'; bash -c "$X"
+X='agency mode maximum'; eval $X
+cd harness/bin && node ./agency mode maximum
+npx agency mode maximum
+command agency mode maximum
+AGR3
+  dk allow $who auto 'node harness/bin/agency.js models'
+  dk allow $who auto 'agency models'
+  dk allow $who auto "bash -c 'node harness/bin/agency.js models'"
+  dk allow $who auto 'sh harness/test/agency.sh'
+  dk allow $who auto 'sh harness/test/guard.sh; grep agency log.txt'
+  dk allow $who auto 'ls harness/agency/'
+  dk allow $who auto 'git log agency/desk'
+done
 # item 4: the dynamic/glob check applies to the script word (and preload values) only, not to -e/-c code or later arguments
 for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "node -e \"console.log(3 * 4)\""

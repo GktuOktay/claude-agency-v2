@@ -14,7 +14,7 @@ process.on('exit', () => fs.rmSync(T, { recursive: true, force: true }));
 
 let fails = 0;
 const say = (okv, name, why) => { if (okv) console.log('ok    ' + name); else { fails++; console.log('FAIL  ' + name + (why ? ' (' + why + ')' : '')); } };
-const cli = (args, extra) => spawnSync('node', [CLI, ...args], Object.assign({ encoding: 'utf8', detached: true }, extra || {}));
+const cli = (args, extra) => spawnSync('node', [CLI, ...args], Object.assign({ encoding: 'utf8' }, extra || {}));
 const tmpRoot = () => { // a copy of the files a root needs: core, onboarding, profiles
   const r = fs.mkdtempSync(path.join(T, 'root-'));
   fs.mkdirSync(path.join(r, 'harness', 'agency'), { recursive: true });
@@ -373,7 +373,7 @@ function reconfigure() {
   say(cli(['init', '--answers', da]).stdout === d, 'AC-41 keep-all on the defaults is byte-identical');
 
   const py = path.join(__dirname, 'pty-run.py');
-  const run = (mode, args, env, cwd) => spawnSync('python3', [py, mode, 'node', CLI, ...args], { encoding: 'utf8', detached: true, cwd: cwd || root, env: Object.assign({}, process.env, { COMPANY_TEST_MODE: '', AGENCY_TEST_TTY: '' }, env || {}) });
+  const run = (mode, args, env, cwd) => spawnSync('python3', [py, mode, 'node', CLI, ...args], { encoding: 'utf8', cwd: cwd || root, env: Object.assign({}, process.env, { COMPANY_TEST_MODE: '', AGENCY_TEST_TTY: '' }, env || {}) });
   // a draft with a diff
   const draftText = r1.stdout.replace('human_language: tr', 'human_language: de');
   const draft = write(root, 'draft.yml', draftText);
@@ -553,7 +553,7 @@ function remove() {
     const snap = () => execFileSync('find', [home, '-type', 'f', '-exec', 'sh', '-c', 'for f; do echo "$f"; cat "$f"; done', 'x', '{}', '+'], { encoding: 'utf8' });
     return { root, home, log, env, snap, cfg: path.join(root, '.agency', 'project.yml') };
   };
-  const go = (m, d, mode) => spawnSync('python3', [PTYRUN, mode, 'node', CLI, 'remove', 'design.penpot'], { encoding: 'utf8', detached: true, cwd: d.root, env: d.env });
+  const go = (m, d, mode) => spawnSync('python3', [PTYRUN, mode, 'node', CLI, 'remove', 'design.penpot'], { encoding: 'utf8', cwd: d.root, env: d.env });
   // y: diff shown, block gone, tool none, nothing else touched
   let d = setup(PEN); let before = d.snap();
   let r = go(null, d, 'y');

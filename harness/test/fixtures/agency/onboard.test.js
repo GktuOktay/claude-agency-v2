@@ -6,7 +6,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawnSync, execFileSync } = require('child_process');
+const CP = require('child_process');
+const execFileSync = CP.execFileSync;
+// Own spawn wrapper (QA-R2-02): own session (detached) and never inherited stdio, so a child cannot reach a real terminal.
+const spawnSync = (cmd, args, o) => { const x = Object.assign({}, o || {}, { detached: true }); if (!x.stdio) { x.stdio = [x.input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe']; } else x.stdio = x.stdio.map((v) => (v === 'inherit' ? 'ignore' : v)); return CP.spawnSync(cmd, args, x); };
 
 const REPO = path.resolve(__dirname, '..', '..', '..', '..');
 const AGENCY = path.join(REPO, 'harness', 'bin', 'agency.js');
