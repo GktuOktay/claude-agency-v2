@@ -35,7 +35,6 @@ const UNITS = {
   "ux-writer":         ["u1", 7, "UX writer", "Uygulama içi metni anahtarlı TR/EN metin destesi olarak yazar: uzunluk sınırı, çoğul, hata metni, ekran okuyucu etiketi. Mağaza metni yazmaz, Bash'i yok."],
   "dotnet-engineer":   ["u2", 0, ".NET engineer", "İmzalı spec'i C# / ASP.NET Core / EF Core ile test önce yaklaşımıyla koda çevirir."],
   "react-engineer":    ["u2", 1, "React engineer", "İmzalı spec'i React, TypeScript, Vite ile tüm ekran durumlarıyla (yükleniyor, boş, hata, başarı) koda çevirir."],
-  "polyglot-engineer": ["u2", 6, "Polyglot engineer", "Django, Vue, PHP gibi standart dışı yığınları okur, davranış envanteri çıkarır; imzadan sonra bunları .NET/React hedefine port eder. Hedef yığın Python ise iş python-engineer'indir."],
   "rn-engineer":      ["u2", 7, "RN engineer", "İmzalı spec'i React Native + Expo ile test önce koda çevirir; yalnız debug, imzasız veya geçici anahtarlı yapı üretir, mağaza ve imza anahtarı Approver'ındır."],
   "flutter-engineer": ["u2", 8, "Flutter engineer", "İmzalı spec'i Flutter (Dart) ile test önce koda çevirir; yalnız debug, imzasız veya geçici anahtarlı yapı üretir. Doğrulanmadı: deneme yok."],
   "python-engineer":  ["u2", 10, "Python engineer", "İmzalı spec'i Python 3.12 ile test önce koda çevirir; paketler yalnız izinli kaynaktan (PyPI) gelir. Doğrulanmadı: deneme yok."],
@@ -100,9 +99,6 @@ const EDGES = [
   ["quality-office", "compliance", "akis", "uyum ve izlenebilirlik kaydı yazar"], ["quality-office", "ceo", "denetim", "avukat gerektirenleri işaretler"],
   ["cos", "software-architect", "akis", "tasarım ve göç tasarımı yaptırır"], ["software-architect", "business-analyst", "akis", "tasarım girdi paketini verir"],
   ["software-architect", "architecture-board", "denetim", "tasarımı bağımsız görüş için sunar"], ["product-manager", "software-architect", "akis", "karar notu tasarım girdisi olur"],
-  ["cos", "polyglot-engineer", "akis", "yabancı yığın analizi ve port"], ["polyglot-engineer", "software-architect", "akis", "davranış envanterini verir"],
-  ["gate", "polyglot-engineer", "denetim", "imzasız kod yazımını engeller"], ["spec", "polyglot-engineer", "akis", "uygulanacak sözleşme"],
-  ["polyglot-engineer", "qa-engineer", "akis", "kod ve parite testlerini teslim eder"], ["polyglot-engineer", "stack", "akis", "kullandığı yığını kayda işler"],
   ["devops-sre", "deploy", "akis", "deploy paketini hazırlar"], ["deploy", "ceo", "denetim", "tek tek onay bekler"], ["qa-engineer", "devops-sre", "denetim", "önkoşul: kanıt tam"],
   ["marketing", "ceo", "denetim", "yayın paketi onay bekler"], ["tech-comms", "cos", "akis", "doküman kaynağı verir, dönüşüm ana oturumda"],
   ["guard", "ceo", "denetim", "onay penceresi açar (main, deploy, yayın)"], ["guard", "cos", "denetim", "tehlikeli komutu reddeder veya sorar"],
@@ -123,7 +119,7 @@ const EDGES = [
 const WRITE = {
   "product-manager": "docs/product/", "business-analyst": "specs/, docs/", "spec-critic": "yok", "scout": "docs/scout/", "delivery-manager": "plans/, STATE.md, docs/",
   "dotnet-engineer": "imzalıysa workspace", "react-engineer": "imzalıysa workspace", "rn-engineer": "imzalıysa workspace", "flutter-engineer": "imzalıysa workspace", "python-engineer": "imzalıysa workspace", "swift-engineer": "imzalıysa workspace", "node-engineer": "imzalıysa workspace", "go-engineer": "imzalıysa workspace", "rust-engineer": "imzalıysa workspace", "vue-engineer": "imzalıysa workspace", "angular-engineer": "imzalıysa workspace", "qa-engineer": "yalnız test dosyaları", "devops-sre": "ops/, docs/ops/, Dockerfile, CI",
-  "marketing": "docs/marka/", "product-designer": "docs/design/", "ux-writer": "docs/copy/", "tech-comms": "docs/dis/", "internal-auditor": "yok", "appsec": "yok", "architecture-board": "docs/architecture/", "software-architect": "docs/architecture/tasarim/", "polyglot-engineer": "docs/port/, docs/yigin/ (kip A); imzalıysa workspace (kip B)", "talent-capacity": "docs/talent/, docs/kanit/<NNNN>-closing.md","ops-steward": "docs/desk/drafts/",
+  "marketing": "docs/marka/", "product-designer": "docs/design/", "ux-writer": "docs/copy/", "tech-comms": "docs/dis/", "internal-auditor": "yok", "appsec": "yok", "architecture-board": "docs/architecture/", "software-architect": "docs/architecture/tasarim/", "talent-capacity": "docs/talent/, docs/kanit/<NNNN>-closing.md","ops-steward": "docs/desk/drafts/",
   "quality-office": "docs/kalite/, docs/uyum/",
 };
 const GROUP = { u1: "Ürün hattı", u2: "Üretim ve teslim", u3: "Gate'ler ve yönetişim" };

@@ -3,7 +3,7 @@
 # drops anything named in harness/agency-floor.js.
 schema: 1
 core_units: [business-analyst, qa-engineer, internal-auditor, ops-steward]
-units: [angular-engineer, appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, flutter-engineer, go-engineer, internal-auditor, marketing, node-engineer, ops-steward, polyglot-engineer, product-designer, product-manager, python-engineer, qa-engineer, quality-office, react-engineer, rn-engineer, rust-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, tech-comms, ux-writer, vue-engineer]
+units: [angular-engineer, appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, flutter-engineer, go-engineer, internal-auditor, marketing, node-engineer, ops-steward, product-designer, product-manager, python-engineer, qa-engineer, quality-office, react-engineer, rn-engineer, rust-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, tech-comms, ux-writer, vue-engineer]
 stacks: [dotnet, react, rn, flutter, swift, python, node, go, rust, vue, angular]
 gates:
   lane1: [qa-engineer]

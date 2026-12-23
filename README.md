@@ -76,7 +76,6 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `product-manager` | sonnet | yalnız `docs/product/` | `product-management` |
 | `delivery-manager` | sonnet | `plans/`, `STATE.md`, `docs/` | `delivery-management` |
 | `software-architect` | opus | yalnız `docs/architecture/tasarim/` (Bash yok) | `software-architecture` |
-| `polyglot-engineer` | sonnet | `docs/port/`, `docs/yigin/`; imzalıysa çalışma alanı | `polyglot-engineering` |
 | `python-engineer` | sonnet | imzalıysa çalışma alanı | `python-engineering` |
 | `node-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `node-engineering` |
 | `go-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `go-engineering` |
