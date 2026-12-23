@@ -10,7 +10,7 @@
 Problem: `docs/kanit/0047-coverage.md` leaves eight partly covered bullets in AGNCY-18, 19, 21 and 28 (AGNCY-20 can be closed now).
 
 Changes (text and one profile; no code, no new config key, no new unit):
-1. New profile `backend-only`. A project switches it on with one line, `profile: backend-only`, in `.agency/project.yml`. It disables the UI units and marketing (`flutter-engineer`, `marketing`, `product-designer`, `react-engineer`, `rn-engineer`, `swift-engineer`; once they exist also `vue-engineer`, `angular-engineer`, `graphic-designer`) and `database-engineer`, and keeps lane 3 open.
+1. New profile `backend-only`. A project switches it on with one line, `profile: backend-only`, in `.agency/project.yml`. It disables the UI units and marketing (`flutter-engineer`, `marketing`, `product-designer`, `react-engineer`, `rn-engineer`, `swift-engineer`; once they exist also `vue-engineer`, `angular-engineer`, `graphic-designer`) and keeps lane 3 open. `database-engineer` stays on: 0041 has it called on a Lane 3 schema change.
 2. `tech-comms` is told to follow DOC-3 for an outside team.
 3. Every product-code brief carries the DOC-2 changelog line.
 4. RT-5 gets backoff and re-signing; LOG-3 and LOG-4 get the missing fields; DOC-3 limits the contract to what the outside team may call; TST-1 gets soak and property-based.
@@ -35,7 +35,7 @@ Correction of record: `docs/kanit/0039-notes.md` line 8 says the project switch 
 None: internal rule and configuration text.
 
 ## 3. Requirements (EARS)
-- REQ-1 — Where a project names `profile: backend-only`, the effective configuration shall exclude `flutter-engineer`, `marketing`, `product-designer`, `react-engineer`, `rn-engineer`, `swift-engineer`, `vue-engineer`, `angular-engineer`, `graphic-designer` (UI units and marketing) and `database-engineer`, and keep lane 3 available.
+- REQ-1 — Where a project names `profile: backend-only`, the effective configuration shall exclude `flutter-engineer`, `marketing`, `product-designer`, `react-engineer`, `rn-engineer`, `swift-engineer`, `vue-engineer`, `angular-engineer`, `graphic-designer` (UI units and marketing), keep `database-engineer` enabled once it exists, and keep lane 3 available.
 - REQ-2 — Every unit file present at implementation head shall appear exactly once in the profile, enabled or disabled.
 - REQ-3 — When `tech-comms` prepares API material for an outside team, its playbook shall direct it to DOC-3.
 - REQ-4 — When the main session briefs a unit that changes product code in a product repository, the brief shall carry the DOC-2 duty, without loading `api-realtime.md`.
@@ -52,7 +52,7 @@ None: no screen and no in-product text.
 Commands run from the repository root. `api`, `res`, `tst` are `api-realtime.md`, `resilience-logging.md`, `test-speeds.md`. `<base>` is the implementation base SHA: the commit the implementation branch is cut from, given in the brief and recorded in the delivery record.
 
 - [ ] AC-1 — `node harness/bin/agency-config.js validate profiles/backend-only.yml` exits 0.
-- [ ] AC-2 — Two steps. First, with the file-writing tool, write a temporary file holding the two lines `schema: 1` and `profile: backend-only`. Second, `node harness/bin/agency-config.js effective --json <absolute path of that file>` exits 0 and prints `{sha12, effective:{...}}`; `effective.units` holds none of `flutter-engineer`, `marketing`, `product-designer`, `react-engineer`, `rn-engineer`, `swift-engineer`, `vue-engineer`, `angular-engineer`, `graphic-designer`, `database-engineer`; it holds `business-analyst`, `qa-engineer`, `internal-auditor`, `delivery-manager`, `quality-office`, `tech-comms`, `dotnet-engineer`, `node-engineer`, `go-engineer`, `rust-engineer`; `effective.lanes.max` is 3.
+- [ ] AC-2 — Two steps. First, with the file-writing tool, write a temporary file holding the two lines `schema: 1` and `profile: backend-only`. Second, `node harness/bin/agency-config.js effective --json <absolute path of that file>` exits 0 and prints `{sha12, effective:{...}}`; `effective.units` holds none of `flutter-engineer`, `marketing`, `product-designer`, `react-engineer`, `rn-engineer`, `swift-engineer`, `vue-engineer`, `angular-engineer`, `graphic-designer`; it holds `business-analyst`, `qa-engineer`, `internal-auditor`, `delivery-manager`, `quality-office`, `tech-comms`, `dotnet-engineer`, `node-engineer`, `go-engineer`, `rust-engineer`, `database-engineer`; `effective.lanes.max` is 3.
 - [ ] AC-3 — Each unit file appears exactly once in both profile files: list the unit files under `.claude/agents` with the file-search tool, then read `profiles/backend-only.md` and `profiles/backend-only.yml`; in each file the `enable` and `disable` lists together hold every listed unit name once and no other name.
 - [ ] AC-4 — Reading `profiles/backend-only.md`: it has the headings of `solo-web.md`, `Status: Draft`, the four-key block equal to the `.yml` (read as §7.1 says), bullet lists equal to the block, the one-line switch, the placing rule and the two heading lines of §7.1, and the sentence that no hook refuses a disabled unit (it is only not dispatched).
 - [ ] AC-5 — `profiles/README.md` has exactly one table row for `backend-only.md`.
@@ -103,9 +103,11 @@ units:
 lanes:
   max: 3
 ```
-Expected change at implementation head: `enable` gains `node-engineer`, `go-engineer`, `rust-engineer` and loses `polyglot-engineer` (0040); `disable` gains `vue-engineer`, `angular-engineer` (0040), `database-engineer` (0041), `graphic-designer` (0044).
+Expected change at implementation head: `enable` gains `node-engineer`, `go-engineer`, `rust-engineer` (0040) and `database-engineer` (0041) and loses `polyglot-engineer` (0040); `disable` gains `vue-engineer`, `angular-engineer` (0040) and `graphic-designer` (0044).
 
-Placing rule, for units added after today: a backend stack unit is enabled; a unit whose job is screens, front-end code or visual assets is disabled; any other new unit is placed as `solo-web` places it (`database-engineer`: disabled; `software-architect` does its design work). A removed unit is dropped. Only units whose file exists are listed: the loader refuses an unknown name (F1). The `.md` states the same rule.
+Placing rule, for units added after today: a backend stack unit is enabled; a unit whose job is screens, front-end code or visual assets is disabled; any other new unit is placed as `audit-heavy` places it, the profile that also has Lane 3. A removed unit is dropped. Only units whose file exists are listed: the loader refuses an unknown name (F1). The `.md` states the same rule.
+
+So `database-engineer` is enabled: 0041 REQ-2 has the main session call it for a Lane 3 schema change, and this profile keeps Lane 3 open. 0041 §7.1 names `audit-heavy` as the profile that enables it; this spec, delivered later, adds `backend-only`.
 
 `profiles/backend-only.md` follows the shape of `solo-web.md`. Its block line `models: {}` counts as equal to the absent `models` key in the `.yml`. Fits: a product with a backend and API only, whose screens (if any) are built by an outside team. Under `Per-unit model overrides`: `- none (every unit keeps the model in its own file)`. Under `Default lane habit`: `Lane by risk, up to lane 3.` Lane impact: none. Trade-offs: no screens, design or store copy; F9 in plain words. `profiles/README.md` gets the row `backend-only.md | API and backend only, UI built outside, lanes 0 to 3`.
 
@@ -189,7 +191,7 @@ LOG-3 activity scope and retention under KVKK, and LOG-4 retention and scope und
 - Any change to HRD-1.
 
 ## 14. Open questions and Spec critic findings
-Open questions: none. Gates, round 1, head b9c3cac: `spec-critic` PASS (0 HIGH, 4 MEDIUM, 3 LOW); `appsec` PASS (0 HIGH, 1 MEDIUM, 4 LOW, 2 INFO). All folded; no round 2 (nothing HIGH). After the gates, the delivery order, placing rule, AC-2, F7 and AC-10 were updated with facts about specs 0040, 0041 and 0044 (replaces the C2 and C4 folds); no gate has read that update. AC-3 was also changed from a `node -e` command to a file read, because the session guard refused that command. Table: `docs/kanit/0047-gates-r1.md`.
+Open questions: none. Gates, round 1, head b9c3cac: `spec-critic` PASS (0 HIGH, 4 MEDIUM, 3 LOW); `appsec` PASS (0 HIGH, 1 MEDIUM, 4 LOW, 2 INFO). All folded; no round 2 (nothing HIGH). After the gates, the delivery order, placing rule, AC-2, F7 and AC-10 were updated with facts about specs 0040, 0041 and 0044 (replaces the C2 and C4 folds); no gate has read that update. AC-3 was also changed from a `node -e` command to a file read, because the session guard refused that command. Then `database-engineer` was moved from disabled to enabled (coordinating session's review: 0041 REQ-2). Table: `docs/kanit/0047-gates-r1.md`.
 
 ---
 ## Signature record (CEO only)
@@ -198,7 +200,7 @@ Approved by / on: <!-- recorded under approvals/ by harness/approval.js; this li
 ## Assumptions (for the end-of-job report)
 - Type 3: the profile keeps `delivery-manager` and `quality-office` (unlike `solo-web`) — by F3, `lanes.max: 2` would lock a backend product out of lane 3 for good.
 - Type 3: `ux-writer` stays enabled — error and API-facing text still needs it.
-- Type 3: `database-engineer` is disabled, as `solo-web` places it — `software-architect` does its design work; a project that wants the unit re-enables it with `units.enable`.
+- Type 3: `database-engineer` is enabled, as `audit-heavy` places it — a backend product has the most data work, and 0041 REQ-2 calls the unit on a Lane 3 schema change.
 
 ## Scorecard (end of job)
 | Measure | Value |

@@ -21,7 +21,7 @@ Verdicts: `spec-critic` PASS (0 HIGH, 4 MEDIUM, 3 LOW); `appsec` PASS (0 HIGH, 1
 | S-06 | appsec | INFO | RT-5 retries not re-signed | §7.3, AC-8, §8 |
 | S-07 | appsec | INFO | DOC-3 contract could list operations the outside team may not call | §7.7, AC-8, §8 |
 
-## Update after the gates (not read by a gate)
+## Update after the gates
 
 The sessions preparing specs 0040 and 0041 supplied facts that replace the C2 and C4 folds: delivery order 0042, 0045, 0040, 0041, 0044, 0047; every catalog unit starts enabled, so a unit missing from the profile is enabled.
 
@@ -33,5 +33,6 @@ The sessions preparing specs 0040 and 0041 supplied facts that replace the C2 an
 | Claim about sibling drafts removed; a later spec must add its unit | Summary (Risk), §6 F2, F7 |
 | `standards-index.md` edit stated against the implementation base | AC-10, §7 |
 | The `node -e` check was refused by the session guard (it read a word as a glob that could reach the desk folders); replaced by a file read | AC-3, §9 |
+| `database-engineer` moved from disabled to enabled: 0041 REQ-2 calls it on a Lane 3 schema change and this profile keeps Lane 3; new units other than stack and UI units follow `audit-heavy` | Summary, REQ-1, AC-2, §7.1, Assumptions |
 
 AC-1 and AC-2 were tried on a scratch copy of `harness/` and `profiles/` with the §7.1 block for today's units: `validate` printed `ok`, `effective.units` and `effective.lanes.max` matched.
