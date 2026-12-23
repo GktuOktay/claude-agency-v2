@@ -17,7 +17,7 @@ backend:
   targets: [desk.backend]
 stacks:
   prompt: "Which stacks does this project use?"
-  options: [dotnet, react, rn, flutter, swift, python]
+  options: [dotnet, react, rn, flutter, swift, python, node, go, rust, vue, angular]
   default: [dotnet, react]
   multi: true
   targets: [stacks, units.enable]

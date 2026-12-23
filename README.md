@@ -78,6 +78,11 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `software-architect` | opus | yalnız `docs/architecture/tasarim/` (Bash yok) | `software-architecture` |
 | `polyglot-engineer` | sonnet | `docs/port/`, `docs/yigin/`; imzalıysa çalışma alanı | `polyglot-engineering` |
 | `python-engineer` | sonnet | imzalıysa çalışma alanı | `python-engineering` |
+| `node-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `node-engineering` |
+| `go-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `go-engineering` |
+| `rust-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `rust-engineering` |
+| `vue-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `vue-nuxt-engineering` |
+| `angular-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `angular-engineering` |
 | `architecture-board` | opus | yalnız `docs/architecture/` (Bash yok) | `architecture-review` |
 | `talent-capacity` | sonnet | yalnız `docs/talent/` ve `docs/kanit/<NNNN>-closing.md` (Bash yok); org steward: kadro rehberi, atıl birim, model uyumu, kural denetimi, yalnız öneri | `talent-capacity` |
 | `ops-steward` | haiku | yalnız `docs/desk/drafts/**` ve yoksa `.agency/project.yml` (yalnız `agency-config.js --config` ile); masa kurulumu, parite matrisi taslağı, soru turları; CEO ve kapı işlemleri yasak | `ops-stewardship` |
