@@ -1,7 +1,7 @@
 # Standart yığın kaydı
 
 Tutan: Architecture board (GOV-02). Durumlar: **benimse** (varsayılan seçim), **dene** (küçük denemede), **değerlendir** (karar bekliyor), **çıkar** (yenisinde kullanma).
-**Tercih kısıt değildir:** gerekçe aksini göstermedikçe seçim .NET ve React'tır (derin uzmanlık buradan gelir). Başka yığın yasak veya "ikinci sınıf" değildir: spec yığını adlandırıyorsa (imzalı spec CEO kararıdır) o yığında tam geliştirme yapılır; Architecture board görüş verir, engellemez.
+**Tercih kısıt değildir:** gerekçe aksini göstermedikçe seçim .NET ve React'tır (derin uzmanlık buradan gelir). Başka yığın yasak veya "ikinci sınıf" değildir: spec yığını adlandırıyorsa (imzalı spec CEO kararıdır) ve o yığının mühendis birimi varsa o yığında tam geliştirme yapılır; birimi olmayan yığın CEO kararıdır (bkz. PHP ve Java satırı: yalnız port kaynağı). Architecture board görüş verir, engellemez.
 Yeni teknoloji veya bağımlılık bu kayda ancak gerekçeyle ve CEO bilgisiyle girer (anayasa).
 
 | Teknoloji | Durum | Gerekçe | Tarih | ADR |
@@ -13,9 +13,13 @@ Yeni teknoloji veya bağımlılık bu kayda ancak gerekçeyle ve CEO bilgisiyle 
 | GitHub Actions (`harness/bin/check`) | benimse | Tek doğrulama komutu CI'da (PR #11) | 2026-11-02 | - |
 | Playwright + axe (yalnız izole konteynerde) | benimse | Görsel ve erişilebilirlik doğrulaması (B15, CEO onayladı) | 2026-11-02 | - |
 | graphify | benimse | Kod tabanı grafiği (anayasa kural 8) | 2026-11-02 | - |
-| Python / Django | benimse (ikincil) | Mevcut sistemlerin kaynağı (okuma ve port: polyglot-engineer) ve yeni Python kodu (python-engineer). Ajan imajında Python 3.12 ve PyPI erişimi hazır | 2026-11-04 | - |
-| Vue | benimse (ikincil) | Mevcut arayüzlerde ve spec adlandırırsa yeni işte kullanılır; yeni arayüzde tercih React | 2026-11-04 | - |
-| PHP (Laravel), Java (Spring), Go | benimse (ikincil) | Okuma, port ve spec adlandırırsa geliştirme; çalıştırmak için ajan imajında ilgili çalışma zamanı gerekir | 2026-11-04 | - |
+| Python / Django | benimse (ikincil) | Mevcut sistemlerin kaynağı (okuma ve port: hedef yığının mühendisi, `software-architecture/refs/cross-language-port.md`) ve yeni Python ile Django kodu (`python-engineer`). Ajan imajında Python 3.12 ve PyPI erişimi hazır | 2026-11-04 | - |
+| Vue | benimse (ikincil) | Mevcut arayüzlerde ve spec adlandırırsa yeni işte kullanılır; yeni arayüzde tercih React. Birim: `vue-engineer` (Vue/Nuxt, spec 0040; birim açıldı, doğrulanmadı: deneme yok). Durum değişmedi | 2026-11-04 | - |
+| PHP (Laravel), Java (Spring) | çıkar | Yalnız port kaynağı: okunur ve hedef yığına taşınır (`software-architecture/refs/cross-language-port.md`); hiçbir birim bu yığınlarda geliştirme veya düzeltme yapmaz. Yeni işte kullanılmaz; bu yığında kalan iş CEO'ya gider (port mu, birim mi açılsın). Çalıştırmak için ajan imajında çalışma zamanı yok. Spec 0040 A-4, A-8 | 2026-12-22 | - |
+| Node.js (TypeScript, sunucu tarafı) | değerlendir | Birim: `node-engineer` (spec 0040). Birim açıldı, doğrulanmadı: deneme yok. Birim açmak satırı "benimse" yapmaz; ilk proje spec'i ihtiyaç, ≥2 alternatif (.NET dahil: "bir şey ekleme"), bakım, lisans, güvenlik ve çıkış maliyeti tablosunu getirir. Çalışma zamanı bağımlılığı eklenmedi: playbook'taki kütüphane adları seçenektir, her proje bağımlılığı Architecture board'dan geçer. `harness/` işi için ayrıca `node-engineer` (yalnız Node yerleşikleri; zorlama dosyasına yalnız imzalı `Unlocks:` tam yoluyla yazar, ADR 0001) | 2026-12-22 | - |
+| Go | değerlendir | Birim: `go-engineer` (spec 0040). Birim açıldı, doğrulanmadı: deneme yok. Ajan imajında Go yok: `command -v go` boşsa iş 'araç zinciri kurulu değil' diye durur, CEO karar verir. Yeni paket kaynağı CEO'ya gider. Lisans ve bakım durumu doğrulanmadı; "benimse" için ilk proje spec'i gerekçe tablosunu getirir | 2026-12-22 | - |
+| Rust | değerlendir | Birim: `rust-engineer` (spec 0040). Birim açıldı, doğrulanmadı: deneme yok. Ajan imajında cargo yok: `command -v cargo` boşsa iş 'araç zinciri kurulu değil' diye durur. `unsafe` ADR'siz yasak; build betiği veya proc-macro içeren yeni crate Architecture board kaydına adıyla girer. Lisans ve bakım durumu doğrulanmadı; "benimse" için ilk proje spec'i gerekçe tablosunu getirir | 2026-12-22 | - |
+| Angular (TypeScript) | değerlendir | Birim: `angular-engineer` (spec 0040). Birim açıldı, doğrulanmadı: deneme yok. Yeni arayüzde tercih React; Angular mevcut arayüzde veya spec adlandırırsa. Lisans ve bakım durumu doğrulanmadı; "benimse" için ilk proje spec'i gerekçe tablosunu getirir | 2026-12-22 | - |
 | k6 (yük testi) | değerlendir | Performans kriterlerini ölçmek için aday; henüz kurulu veya denenmiş değil, Scout raporu ve CEO bilgisi gerekir | 2026-11-04 | - |
 | OWASP ZAP baseline (DAST) | değerlendir | Test ortamına karşı pasif güvenlik taraması için aday; henüz kurulu veya denenmiş değil | 2026-11-04 | - |
 | Trivy (imaj ve bağımlılık tarama) | değerlendir | CI'da imaj taraması için aday; henüz kurulu veya denenmiş değil | 2026-11-04 | - |

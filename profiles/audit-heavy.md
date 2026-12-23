@@ -5,7 +5,7 @@ Status: Draft
 Fits: A team or solo owner in a regulated or security-sensitive domain who wants every gate on and the final checks on the strongest model.
 
 ```
-units.enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, internal-auditor, node-engineer, ops-steward, polyglot-engineer, product-designer, product-manager, python-engineer, qa-engineer, quality-office, react-engineer, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
+units.enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, internal-auditor, node-engineer, ops-steward, product-designer, product-manager, python-engineer, qa-engineer, quality-office, react-engineer, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
 units.disable: [angular-engineer, flutter-engineer, go-engineer, marketing, rn-engineer, rust-engineer, scout, swift-engineer, vue-engineer]
 models: {appsec: opus, internal-auditor: opus, qa-engineer: opus, quality-office: opus}
 lanes.max: 3
@@ -22,7 +22,6 @@ lanes.max: 3
 - internal-auditor
 - node-engineer
 - ops-steward
-- polyglot-engineer
 - product-designer
 - product-manager
 - python-engineer

@@ -6,7 +6,7 @@ Fits: A small studio shipping iOS and Android apps (React Native, Flutter or Swi
 
 ```
 units.enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, flutter-engineer, internal-auditor, marketing, ops-steward, product-designer, product-manager, qa-engineer, quality-office, react-engineer, rn-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, ux-writer]
-units.disable: [angular-engineer, dotnet-engineer, go-engineer, node-engineer, polyglot-engineer, python-engineer, rust-engineer, tech-comms, vue-engineer]
+units.disable: [angular-engineer, dotnet-engineer, go-engineer, node-engineer, python-engineer, rust-engineer, tech-comms, vue-engineer]
 models: {}
 lanes.max: 3
 ```
@@ -41,7 +41,6 @@ lanes.max: 3
 - dotnet-engineer
 - go-engineer
 - node-engineer
-- polyglot-engineer
 - python-engineer
 - rust-engineer
 - tech-comms
