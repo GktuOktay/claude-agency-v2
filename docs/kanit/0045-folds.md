@@ -55,7 +55,7 @@ AppSec round 2 (`guard.js` sha256 starts a35d3a624aaa): PASS by severity, with t
 
 - `Fold: A45-09 — docs/kanit/0045-appsec-r2.md — (LOW) closing a file descriptor (2>&-, >&-, <&-) does not hide the next command word from R-1 to R-6. Deny in auto: ls harness/bin/agen?y.js 2>&- | xargs -I{} node {} mode zzz (under the same Depends on condition as the other agency cases of AC-12); printf x 2>&- | bash; exec 3>&-; script -q /dev/null true. Allow: ls 2>&- | head — §7.2 R-3 R-4 R-6(a), REQ-7, AC-3, AC-4, AC-6, AC-12`
 
-A45-09: the main session records that the CEO approved this fix on 2026-12-23, after the round limit was named to him. To be confirmed by one narrow AppSec check and by QA round 2. S-18 closes only with that confirmation.
+A45-09: the main session records that the CEO approved this fix on 2026-12-23, after the round limit was named to them. Status after the narrow AppSec check: fixed (`guard.js:967`, one line; four suite cases, the three deny cases red before the fix; suite 5540 passed, 0 failed, the engineer's run) and confirmed closed by that check on `guard.js` sha256 starting 1e5c0f1a95f2 (`docs/kanit/0045-appsec-r2.md`, second part). QA round 2 is still open. S-18 is not fully closed (A45-13, A45-14, below).
 
 - `Fold: A45-10 — docs/kanit/0045-appsec-r2.md — (INFO) no code change (the CEO's approval covers A45-09 only); residual INFO. Some option spellings still end the search early: time -p script …; npx --call='…' and flock f --command='…' (attached value); value options of shells (zsh --emulate sh -c, fish -C x -c, fish --command='…') — §7.2 R-3, §7.4`
 - `Fold: A45-11 — docs/kanit/0045-appsec-r2.md — (INFO) no code change; residual INFO. Quadratic time remains, measured by AppSec at 16 / 32 / 64 KB (base at 64 KB): "ls | sudo " then "--a eval " repeated, 517 / 1,975 / 8,454 ms (117 ms); Python "import", blanks, "(", then "import subprocess", 272 / 905 / 3,908 ms (28 ms); "ls | xargs " then "--a node " repeated, 225 / 724 / 2,681 ms (96 ms) — §7.2 R-2 R-6`
@@ -63,7 +63,14 @@ A45-09: the main session records that the CEO approved this fix on 2026-12-23, a
 - `Fold: O-1 — no gate report (engineer) — (INFO) rules older than 0045 take 5 to 9 s on some 64 KB commands; out of scope of 0045, candidate for a separate item — §13`
 - `Fold: O-3 — no gate report (engineer) — (LOW) substitutions in unquoted heredoc bodies are judged; fixed before round 2; AppSec round 2 found no way through by reading — §7.2, REQ-7, AC-3`
 
+- `Fold: A45-13 — docs/kanit/0045-appsec-r2.md — (LOW) no code change; accepted residual, named in README G-44. Text glued to the dash of a closed descriptor hides the next command word: >&-x script … in zsh (new with the A45-09 fix), >& -script … in bash (there before) — §7.2 R-3 R-4, §7.4`
+- `Fold: A45-14 — docs/kanit/0045-appsec-r2.md — (LOW) no code change; accepted residual, named in README G-44. In zsh a shell's option after the target of >>|, >&| or &>| is not seen (bash 2>>| out -i); found by reading the code, no verdict run; QA round 2 runs the probes listed in the report — §7.2 R-4, §7.4`
+
 README row G-44 does not name the A45-10 shell options and the A45-12 forms yet; that goes to a later change of the README.
+
+The CEO's decision of 2026-12-23: 0045 is delivered with four open LOWs (D-1, the rest of Q-3, A45-13, A45-14; the limit is three), and the two new gaps (A45-13, A45-14) are written into README G-44. No change to `guard.js` or `guard.sh`. QA round 2 still runs; a further open LOW or a MEDIUM goes back to the CEO.
+
+AppSec corrected itself in the narrow check: its round 2 advice to clear the redirect state at the end of a command was wrong (zsh would read the real target as a command word), so the engineer rightly left it out.
 
 ## Accepted residuals (open, accepted before the signature)
 
@@ -79,11 +86,18 @@ README row G-44 does not name the A45-10 shell options and the A45-12 forms yet;
 |---|---|---|
 | Q-3 (rest) | LOW | A function that is called later with a fed input (`f() { bash; }; printf x \| f`), and `exec < file` before a shell, still pass. README G-44 names them (fold Q-3). §7.2 R-4 lists neither; the text of REQ-4 is wider. |
 
+## Residual after the narrow check (open, accepted by the CEO on 2026-12-23)
+
+| Id | Severity | Residual |
+|---|---|---|
+| A45-13 | LOW | Text glued to the dash of a closed descriptor hides the next command word (`>&-x script …` in zsh, `>& -script …` in bash). README G-44 names it. |
+| A45-14 | LOW | In zsh a shell's option after the target of `>>\|`, `>&\|`, `&>\|` is not seen (`bash 2>>\| out -i`); by code reading, no verdict run. README G-44 names it. |
+
 ## Carried from 0042
 
 A-03 and A-06 are done with this delivery because their files are in `Unlocks:`. Both concern text and code that come with 0042; this branch did not hold them when this file was written. S-18, S-19 and the C-3 cases also depend on 0042 (header, `Depends on`).
 
-- S-18 (MEDIUM): closes with this delivery (R-6, AC-12) only once its gates confirm it. Until then it stays an open finding on 0042. Status after round 1 (AppSec): narrowed, not closed; any S-18 command after a `$(...)` with an escaped quote, or after a heredoc body with an unpaired apostrophe, still passed. Closed only when round 2 confirms A45-01. D-1 also remains. Status after AppSec round 2: A45-01 is confirmed, but S-18 is not fully closed: by trace, one rare form still passes, where the command before `| xargs` closes a file descriptor (A45-09). It closes only when the narrow AppSec check and QA round 2 confirm the A45-09 fix; D-1 remains as accepted.
+- S-18 (MEDIUM): closes with this delivery (R-6, AC-12) only once its gates confirm it. Until then it stays an open finding on 0042. Status after round 1 (AppSec): narrowed, not closed; any S-18 command after a `$(...)` with an escaped quote, or after a heredoc body with an unpaired apostrophe, still passed. Closed only when round 2 confirms A45-01. D-1 also remains. Status after AppSec round 2: A45-01 is confirmed, but S-18 is not fully closed: by trace, one rare form still passes, where the command before `| xargs` closes a file descriptor (A45-09). It closes only when the narrow AppSec check and QA round 2 confirm the A45-09 fix; D-1 remains as accepted. Status after the narrow check: the A45-09 fix is confirmed by AppSec (QA round 2 still open). Every recorded form and the closed-descriptor form are refused; S-18 is not fully closed because of A45-13 and, by code reading, A45-14. The CEO accepts the rest as a LOW residual: when this delivery is on `main`, the MEDIUM that 0042 left open becomes this LOW residual. D-1 stays as accepted.
 - S-19 (INFO): only the refusal text (§7.3) closes with this delivery, only once its gates confirm it. The over-refusal stays (§13).
 - S-05 (INFO): the plain `node -e … cmdApply` route (REQ-1) and the `find -exec node {} apply` and `cat … | node - apply` routes (R-6) close with this delivery, once its gates confirm it. The `=node -e` and `n{o..o}de -e` spellings are named by neither REQ-1 nor R-6 and stay open; whether the guard refuses them today was not tested.
 
@@ -98,3 +112,7 @@ Only residuals that stay open after round 2 count: D-1 and the rest of Q-3, 2 of
 ## Open LOW count after AppSec round 2
 
 3 of 3 until A45-09 is confirmed: D-1, the rest of Q-3, A45-09. Once it is confirmed: D-1 and the rest of Q-3, 2 of 3. QA round 2 is still open; any further open LOW while A45-09 is unconfirmed takes the count to the CEO.
+
+## Open LOW count after the narrow check
+
+4, accepted by the CEO on 2026-12-23 (limit 3): D-1, the rest of Q-3, A45-13, A45-14. A45-09 is closed by AppSec; QA round 2 is still open, and a further open LOW or a MEDIUM goes back to the CEO.
