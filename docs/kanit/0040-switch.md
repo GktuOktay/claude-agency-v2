@@ -81,4 +81,4 @@ Not: Vue component ve v-model yeni tabloda tek satırda birleşti (içerik korun
 - Sonuç: no refusal, permission mode auto, no dialog
 
 ## Proje taraması (AC-13)
-Henüz yapılmadı; F3-T3 paketinde doldurulur.
+2026-12-23, salt okunur arama: 31 proje klasörüne bakıldı, 2 `.agency/project.yml` dosyasında `polyglot-engineer` arandı (proje kodları: SAR, AGNCY), isabet: 0; kullanıcı ayarındaki bağlı proje listesi ajanlara kapalı olduğu için okunmadı.

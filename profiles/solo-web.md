@@ -6,7 +6,7 @@ Fits: One person building web products (API plus React front end) who wants the 
 
 ```
 units.enable: [appsec, architecture-board, business-analyst, devops-sre, dotnet-engineer, internal-auditor, ops-steward, polyglot-engineer, product-designer, product-manager, python-engineer, qa-engineer, react-engineer, scout, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
-units.disable: [delivery-manager, flutter-engineer, marketing, quality-office, rn-engineer, swift-engineer]
+units.disable: [angular-engineer, delivery-manager, flutter-engineer, go-engineer, marketing, node-engineer, quality-office, rn-engineer, rust-engineer, swift-engineer, vue-engineer]
 models: {}
 lanes.max: 2
 ```
@@ -35,12 +35,17 @@ lanes.max: 2
 
 ## Units to disable
 
+- angular-engineer
 - delivery-manager
 - flutter-engineer
+- go-engineer
 - marketing
+- node-engineer
 - quality-office
 - rn-engineer
+- rust-engineer
 - swift-engineer
+- vue-engineer
 
 ## Per-unit model overrides
 
