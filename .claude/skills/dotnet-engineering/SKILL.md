@@ -13,6 +13,7 @@ Turn the signed spec into tested and proven .NET code without deviating from the
 - `templates/plan.md` and the plan you prepared.
 - The project `CLAUDE.md`, the architecture and rule files in `docs/`, and `Known traps` if present.
 - This unit's write area is only the files in its task's file-ownership list.
+- On demand: read software-architecture/refs/cross-language-port.md (skills folder) if the spec reads or ports a system in another language. Before signature the only permitted work is the read-only inventory under docs/port/.
 
 ## Method
 1. **Plan first, not code.** Read the spec line by line. Write the plan: files, ordered steps, the criterion ↔ test map. The plan's real job is to probe the recipe before coding: write every gap you find into the "Gaps found in the recipe" section. If it is Type 1, stop and park. If there is no derailing gap, continue.
