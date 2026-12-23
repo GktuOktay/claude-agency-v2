@@ -296,9 +296,162 @@ function acExclude() {
   say(r.status === 0 && sh2.includes(topEx) && hasPat(topEx), 'S-03 subfolder of a repo: the exclude target is the repo file, shown and written', r.status + ' ' + shownOf(r).filter((x) => /exclude|\.git/.test(x)));
 }
 
+// ------------------------------------------------------------------ spec 0046: every change is listed before the yes
+const OLD_SS = 'node "' + REPO + '/harness/session-start.js"';
+const setFile = (d) => path.join(d, '.claude', 'settings.json');
+const exOf = (d) => path.join(d, '.git', 'info', 'exclude');
+const editSet = (d, mut) => { const j = JSON.parse(read(setFile(d))); mut(j); fs.writeFileSync(setFile(d), JSON.stringify(j, null, 2)); };
+const addSS = (cmd) => (j) => { j.hooks.SessionStart = (j.hooks.SessionStart || []).concat([{ hooks: [{ type: 'command', command: cmd }] }]); };
+const both = (x) => new Map([...snap(x.home), ...snap(x.dir)]);
+const preOf = (o) => o.slice(0, o.search(/(Apply|Continue)\? \[y\/N\]/));
+const listedBy = (o, verb) => [...preOf(o).matchAll(new RegExp('^ {2}' + verb + ': (.+)$', 'gm'))].map((m) => m[1]).sort();
+const listed = (o) => listedBy(o, 'target').concat(listedBy(o, 'remove')).sort();
+const shownAs = (p) => p.replace(/agency-bak-\d{8}T\d{6}Z/, 'agency-bak-<time>');
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const vs = (a, b) => 'only-shown ' + a.filter((x) => !b.includes(x)).slice(0, 3) + ' only-changed ' + b.filter((x) => !a.includes(x)).slice(0, 3);
+const run = (x, script) => { const before = both(x); const r = seq(x.home, x.dir, script || SECOND); const after = both(x); return { r, o: out(r), before, after, diff: changed(before, after) }; };
+const KEPT = [['Continue? [y/N]', 'y']]; // a hand-edited config is kept without the first question
+
+// narrow the unit list: disable one non-gate unit that has a link
+function narrow(d) {
+  const text = read(cfgOf(d));
+  for (const u of C.effectiveOf(cfgOf(d), 'project', REPO).units) {
+    if (FLOOR.VERIFYING_UNITS.includes(u) || FLOOR.CORE_UNITS.includes(u) || !fs.existsSync(path.join(d, '.claude', 'agents', u + '.md'))) continue;
+    let next;
+    if (/^ {2}disable: \[/m.test(text)) next = text.replace(/^( {2}disable: \[)/m, '$1' + u + ', ');
+    else if (/^units:$/m.test(text)) next = text.replace(/^units:$/m, 'units:\n  disable: [' + u + ']');
+    else next = text.replace(/^design:$/m, 'units:\n  disable: [' + u + ']\ndesign:');
+    fs.writeFileSync(cfgOf(d), next);
+    try { C.validateFile(cfgOf(d), REPO); return u; } catch (e) { fs.writeFileSync(cfgOf(d), text); }
+  }
+  throw new Error('no unit can be disabled');
+}
+
+function cb1() {
+  let x = onboardFresh(); editSet(x.dir, addSS(OLD_SS));
+  let v = run(x);
+  let s = listed(v.o); let d = v.diff.map(shownAs).sort();
+  say(v.r.status === 0 && s.length === 2 && s.includes(setFile(x.dir)) && s.includes(setFile(x.dir) + '.agency-bak-<time>') && eq(s, d), 'CB-1 old SessionStart entry: settings and backup listed, equal the diff', v.r.status + ' ' + vs(s, d));
+
+  x = onboardFresh(); editSet(x.dir, addSS(OLD_SS + ' --x'));
+  v = run(x);
+  say(v.r.status === 0 && preOf(v.o).includes('Installer targets:') && !listed(v.o).some((p) => p.startsWith(setFile(x.dir))) && v.diff.length === 0, 'CB-1 another SessionStart command: no settings or backup line', v.r.status + ' ' + listed(v.o) + ' ' + v.diff);
+
+  x = onboardFresh(); editSet(x.dir, (j) => { addSS(OLD_SS)(j); j.permissions.deny = j.permissions.deny.filter((e) => e !== 'Read(~/.config/agency/**)'); });
+  v = run(x);
+  s = listed(v.o); d = v.diff.map(shownAs).sort();
+  say(v.r.status === 1 && lastLine(v.o) === 'hooks: merge by hand' && s.length === 2 && eq(s, d), 'CB-1 state other with the old entry: the same two lines, merge by hand', v.r.status + ' ' + vs(s, d) + ' ' + lastLine(v.o));
+}
+
+function cb2() {
+  let x = onboardFresh();
+  narrow(x.dir);
+  const agents = path.join(x.dir, '.claude', 'agents');
+  const away = path.join(mk('away'), 'a.md'); fs.writeFileSync(away, 'a\n');
+  const ext = path.join(agents, 'ext.md'); fs.symlinkSync(away, ext);
+  const reg = path.join(agents, 'mine.md'); fs.writeFileSync(reg, 'm\n');
+  const evil = path.join(agents, 'a b\nc\x1bd\u202ee.md'); fs.symlinkSync(REPO + '/.claude/agents/none.md', evil);
+  const shownName = path.join(agents, 'a?b?c?d?e.md');
+  let v = run(x, KEPT);
+  const form = (p) => (p === evil ? shownName : p);
+  let s = listed(v.o); let d = v.diff.map(form).sort();
+  say(v.r.status === 0 && eq(s, d), 'CB-2 narrowed units: target and remove paths equal the diff', v.r.status + ' ' + vs(s, d));
+  const gone = [...v.before.keys()].filter((k) => !v.after.has(k)).map(form).sort();
+  const rm = listedBy(v.o, 'remove');
+  say(rm.length > 0 && eq(rm, gone), 'CB-2 remove paths equal the paths that disappeared', vs(rm, gone));
+  say(rm.includes(shownName) && !/[\x1b\u202e]/.test(preOf(v.o).split('Installer targets:')[1] || ''), 'CB-2 a link name with newline, ESC, U+202E and space is printed with ?', rm);
+  say(rm.length > 0 && !rm.includes(ext) && !rm.includes(reg) && v.after.has(ext) && v.after.has(reg), 'CB-2 an outside link and a regular file are not listed and stay', rm);
+  say(v.diff.includes(exOf(x.dir)) && listedBy(v.o, 'target').includes(exOf(x.dir)), 'CB-3 a changed exclude file has a target line', listedBy(v.o, 'target'));
+  v = run(x, KEPT);
+  say(v.r.status === 0 && preOf(v.o).includes('Installer targets:') && listed(v.o).length === 0 && v.diff.length === 0, 'CB-3 nothing to change: no exclude line and no other line', v.r.status + ' ' + listed(v.o));
+
+  x = onboardFresh();
+  editSet(x.dir, (j) => { addSS(OLD_SS)(j); j.hooks.PreToolUse.find((g) => g.matcher === 'Bash').matcher = 'Edit'; });
+  narrow(x.dir);
+  v = run(x, KEPT);
+  s = listed(v.o); d = v.diff.map(shownAs).sort();
+  say(v.r.status === 1 && lastLine(v.o) === 'hooks: merge by hand' && listedBy(v.o, 'remove').length > 0 && eq(s, d), 'CB-2 state other: target and remove paths equal the diff', v.r.status + ' ' + vs(s, d));
+
+  // a project under a parent directory whose name holds U+202E: every target: path is cleaned
+  const home = mkHome(); const dir = path.join(mk('pa\u202ent'), 'proj'); fs.mkdirSync(dir); execFileSync('git', [...GIT, 'init', '-q', dir]);
+  const r = seq(home, dir, FIRST);
+  const t = listedBy(out(r), 'target');
+  say(r.status === 0 && t.some((p) => p.includes('pa?nt')) && !t.some((p) => p.includes('\u202e')), 'CB-2 a U+202E in a target path is printed with ?', r.status + ' ' + t.slice(0, 3));
+}
+
+function cb4() {
+  let x = onboardFresh();
+  let v = run(x);
+  say(v.r.status === 0 && v.o.includes('link: 0 link(s) made, 0 dropped') && !v.o.includes('merge the hooks by hand') && !v.o.includes('Entries of spec') && /hooks: present\s+onboard: done\s*$/.test(v.o), 'CB-4(a) present: installer lines printed without the merge list', v.r.status + ' ' + v.o.slice(-300));
+
+  const home = mkHome(); const dir = path.join(mk('pa\u202ent'), 'proj'); fs.mkdirSync(dir); execFileSync('git', [...GIT, 'init', '-q', dir]);
+  seq(home, dir, FIRST);
+  const agents = path.join(dir, '.claude', 'agents'); fs.rmSync(agents, { recursive: true }); fs.writeFileSync(agents, 'x');
+  let r = seq(home, dir, SECOND);
+  let o = out(r); const post = o.slice(o.indexOf('Continue? [y/N]'));
+  say(r.status === 1 && post.includes('EEXIST') && post.includes('pa?nt') && !post.includes('\u202e') && /hooks: present\s+onboard: links failed\s*$/.test(o), 'CB-4(b) present: a failed link step shows the installer error, links failed, exit 1', r.status + ' ' + post.slice(-300));
+
+  x = onboardFresh();
+  const unit = fs.readdirSync(path.join(x.dir, '.claude', 'agents'))[0];
+  const link = path.join(x.dir, '.claude', 'agents', unit); fs.unlinkSync(link); fs.writeFileSync(link, 'mine\n');
+  v = run(x);
+  say(v.r.status === 0 && v.o.includes('skip .claude/agents/' + unit + ' (exists, not ours)') && listedBy(v.o, 'target').includes(exOf(x.dir)) && v.diff.includes(exOf(x.dir)) && /hooks: present\s+onboard: done\s*$/.test(v.o), 'CB-4(c) present: a skipped path is reported and the exclude file is listed', v.r.status + ' ' + listed(v.o) + ' ' + v.o.slice(-300));
+}
+
+function cb8() {
+  const py = path.join(mk('py'), 'change.py');
+  fs.writeFileSync(py, [
+    'import json, os, pty, select, sys, time',
+    'script, target, text, cmd = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4:]',
+    'pid, fd = pty.fork()',
+    'if pid == 0: os.execvp(cmd[0], cmd)',
+    'buf = b""; pos = 0; step = 0',
+    'while True:',
+    '    try:',
+    '        ready, _, _ = select.select([fd], [], [], 20)',
+    '        if not ready: os.kill(pid, 9); break',
+    '        data = os.read(fd, 4096)',
+    '    except OSError: break',
+    '    if not data: break',
+    '    buf += data',
+    '    if step < len(script):',
+    '        pat = script[step][0].encode(); i = buf.find(pat, pos)',
+    '        if i >= 0:',
+    '            pos = i + len(pat); time.sleep(0.4)',
+    '            if step == len(script) - 1:',
+    '                with open(target, "w") as f: f.write(text)',
+    '            os.write(fd, script[step][1].encode() + b"\\n"); step += 1',
+    '_, st = os.waitpid(pid, 0)',
+    'sys.stdout.write(buf.decode("utf8", "replace"))',
+    'sys.exit(os.waitstatus_to_exitcode(st))',
+  ].join('\n') + '\n');
+  const cases = {
+    'the old SessionStart entry added': [setFile, (t) => { const j = JSON.parse(t); addSS(OLD_SS)(j); return JSON.stringify(j, null, 2); }],
+    'project.yml edited, config kept': [cfgOf, (t) => t + '# edited\n'],
+  };
+  for (const [name, [fileOf, next]] of Object.entries(cases)) {
+    const x = onboardFresh(); const f = fileOf(x.dir); const text = next(read(f));
+    const before = both(x);
+    const r = spawnSync('python3', [py, JSON.stringify(SECOND), f, text, 'node', AGENCY, 'onboard', x.dir], { encoding: 'utf8', detached: true, cwd: T, env: cleanEnv(x.home) });
+    const diff = changed(before, both(x));
+    say(r.status === 1 && out(r).includes('changed since shown: not applied') && eq(diff, [f]) && read(f) === text, 'CB-8 ' + name + ' after the list: not applied, nothing else changed', r.status + ' ' + diff.slice(0, 3) + ' ' + out(r).slice(-200));
+  }
+
+  // the hooks state alone changes (no list line, no config byte)
+  const x = onboardFresh(); const f = path.join(x.dir, '.claude', 'settings.local.json'); const text = '{"disableAllHooks": true}\n';
+  const before = both(x);
+  const r = spawnSync('python3', [py, JSON.stringify(SECOND), f, text, 'node', AGENCY, 'onboard', x.dir], { encoding: 'utf8', detached: true, cwd: T, env: cleanEnv(x.home) });
+  const diff = changed(before, both(x));
+  say(r.status === 1 && out(r).includes('changed since shown: not applied') && eq(diff, [f]) && read(f) === text, 'CB-8 the hooks state changed after the list: not applied, nothing else changed', r.status + ' ' + diff.slice(0, 3) + ' ' + out(r).slice(-200));
+}
+
 ac7();
 ac8();
 ac9();
 ac10();
 acExclude();
+cb1();
+cb2();
+cb4();
+cb8();
 process.exitCode = fails ? 1 : 0;

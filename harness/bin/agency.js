@@ -265,7 +265,45 @@ function settingsLine(dir) {
   return 'settings: allow=' + allow + ' defaultMode=' + dm;
 }
 
-// What the installer and the writes below create or change: the one list shown before `y`.
+// The installer's own `ours` test (install-project.sh): a symlink whose link text points into this checkout.
+const ourLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink() && fs.readlinkSync(p).startsWith(ROOT + '/'); } catch (e) { return false; } };
+
+// Control and format characters are not printed; `keep` names the ones that stay.
+const clean = (s, keep = '') => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (keep.includes(c) ? c : '?'));
+
+function listLine([verb, p]) {
+  return '  ' + verb + ': ' + (verb === 'remove' ? clean(path.dirname(p)) + '/' + path.basename(p).replace(/[^A-Za-z0-9._-]/gu, '?') : clean(p)) + '\n';
+}
+
+// The pre-0017 SessionStart entry the installer removes, after copying settings.json to a backup.
+function hasOldEntry(f) {
+  const old = 'node "' + ROOT + '/harness/session-start.js"';
+  try {
+    if (!fs.lstatSync(f).isFile()) return false;
+    const o = readJson(f);
+    const ss = o && o.hooks && o.hooks.SessionStart;
+    return Array.isArray(ss) && ss.some((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h && h.command === old));
+  } catch (e) { return false; }
+}
+
+// True when the installer's exclude text (its `# agency 0017` block rebuilt from `pats`) differs from the current one.
+function excludeChanges(file, pats) {
+  const HEADER = '# agency 0017';
+  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch (e) { /* new */ }
+  const lines = text.split('\n');
+  const i = lines.indexOf(HEADER);
+  let rest = lines; let j = 0;
+  if (i >= 0) { j = i + 1; while (j < lines.length && /^\/\.claude\/(agents\/[^\/]+\.md|skills\/[^\/]+)$/.test(lines[j])) j++; rest = lines.slice(0, i).concat(lines.slice(j)); }
+  const desired = pats.filter((p) => !rest.includes(p));
+  let out = rest;
+  if (desired.length) {
+    if (i >= 0) out = lines.slice(0, i).concat([HEADER], desired, lines.slice(j));
+    else out = (rest[rest.length - 1] === '' ? rest.slice(0, -1) : rest).concat([HEADER], desired, ['']);
+  }
+  return out.join('\n') !== text;
+}
+
+// What the installer and the writes below create, change or remove: the one list shown before `y`, as [verb, path].
 function installerTargets(dir, state, cfgFile, writeCfg, profileFile) {
   const out = [];
   const addDir = (d) => { if (!fs.existsSync(d)) out.push(d); };
@@ -294,11 +332,20 @@ function installerTargets(dir, state, cfgFile, writeCfg, profileFile) {
   const fresh = want.filter((w) => { let cur = null; try { cur = fs.readlinkSync(w.dst); } catch (e) { /* absent */ } return cur !== w.src; });
   for (const k of ['agents', 'skills']) if (fresh.some((w) => w.kind === k)) addDir(path.join(dir, '.claude', k));
   fresh.forEach((w) => out.push(w.dst));
+  const settings = path.join(dir, '.claude', 'settings.json');
+  if (hasOldEntry(settings)) out.push(settings, settings + '.agency-bak-<time>');
+  // a wanted path holding something that is not ours is skipped by the installer: no exclude line
+  const linked = want.filter((w) => { try { fs.lstatSync(w.dst); } catch (e) { return true; } return !fresh.includes(w) || ourLink(w.dst); });
   const exc = excludePath(dir);
-  let exText = null;
-  if (exc) { exText = ''; try { exText = fs.readFileSync(exc, 'utf8'); } catch (e) { /* new */ } }
-  if (exText !== null && want.some((w) => !exText.split('\n').includes(w.pat))) out.push(exc);
-  return out;
+  if (exc && excludeChanges(exc, linked.map((w) => w.pat))) out.push(exc);
+  const list = out.map((p) => ['target', p]);
+  const wanted = new Set(want.map((w) => w.dst));
+  for (const k of ['agents', 'skills']) {
+    const d = path.join(dir, '.claude', k);
+    let names = []; try { names = fs.readdirSync(d); } catch (e) { /* none */ }
+    for (const nme of names) { const l = path.join(d, nme); if (ourLink(l) && !wanted.has(l)) list.push(['remove', l]); }
+  }
+  return list;
 }
 
 // The exclude file the install step will write: <git-common-dir>/info/exclude, resolved the way
@@ -429,12 +476,22 @@ function cmdOnboard(args) {
       const d = C.lineDiff((existing || '').split('\n'), cfgText.split('\n'));
       say('Changes to ' + cfgFile + ':\n' + (d.length ? d.join('\n') : '(no change)') + '\n');
     }
+    // what is shown, taken again after `y`: a project that changed in between is refused
+    const look = () => {
+      const state = hooksState(dir).state;
+      const list = installerTargets(dir, state, draft, cfgText !== null, newProfile ? profFile : null);
+      let cfg = null; try { cfg = fs.readFileSync(cfgFile, 'base64'); } catch (e) { /* absent */ }
+      return { list, key: JSON.stringify([state, list, cfg]) };
+    };
+    const shown = look();
     say('Hooks: ' + hs.state + '\nInstaller targets:\n');
-    for (const t of installerTargets(dir, hs.state, draft, cfgText !== null, newProfile ? profFile : null)) say('  target: ' + t + '\n');
+    for (const t of shown.list) say(listLine(t));
     say(kept ? 'Continue? [y/N] ' : 'Apply? [y/N] ');
     if (!/^[yY]$/.test(readLine(tty.r).trim())) { say('\n'); console.log('not applied'); return 1; }
     // step 6
     const again = () => { const b = unsafeDir(dir); if (b) { say('\n'); console.log(b); return false; } return true; };
+    if (!again()) return 1;
+    if (look().key !== shown.key) { say('\n'); console.log('changed since shown: not applied'); return 1; }
     if (cfgText !== null) {
       if (!again()) return 1;
       try {
@@ -455,7 +512,15 @@ function cmdOnboard(args) {
       console.log(settingsLine(dir)); console.log('hooks: present'); console.log('onboard: done'); return 0;
     }
     if (hs.state === 'present' && r.status === 1 && after.state === 'present') {
-      console.log(settingsLine(dir)); console.log(after.other ? 'hooks: present, ' + after.other + ' other' : 'hooks: present'); console.log('onboard: done'); return 0;
+      // the installer's lines up to its merge list; no merge line means its link step failed
+      const lines = (r.stdout || '').split('\n');
+      const merge = path.join(dir, '.claude', 'settings.json') + ' exists: merge the hooks by hand';
+      const at = lines.findIndex((l) => l.startsWith(merge));
+      for (const t of [(at < 0 ? lines : lines.slice(0, at)).join('\n'), r.stderr || '']) {
+        if (t) process.stdout.write(clean(t, '\n\t') + (t.endsWith('\n') ? '' : '\n'));
+      }
+      console.log(settingsLine(dir)); console.log(after.other ? 'hooks: present, ' + after.other + ' other' : 'hooks: present');
+      console.log(at < 0 ? 'onboard: links failed' : 'onboard: done'); return at < 0 ? 1 : 0;
     }
     if (hs.state === 'other' && r.status === 1) {
       process.stdout.write(r.stdout || ''); console.log('hooks: merge by hand'); return 1;
