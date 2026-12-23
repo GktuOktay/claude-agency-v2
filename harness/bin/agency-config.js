@@ -448,6 +448,8 @@ function kindOf(file, root) {
   const b = path.basename(file);
   if (b === 'core.yml') return 'core';
   if (b === 'onboarding.yml') return 'onboarding';
+  if (b === 'modes.yml') return 'modes';
+  if (b === 'user-profile.yml') return 'userprofile';
   if (path.dirname(path.resolve(file)) === path.resolve(root, 'profiles')) return 'profile';
   return 'project';
 }
@@ -491,7 +493,186 @@ function validateFile(file, root) {
     for (const id of ONBOARDING_IDS) if (!(id in v)) throw rej('missing_key', file, 1);
     return { kind };
   }
+  if (kind === 'modes') { loadModes(root, path.resolve(file)); return { kind }; }
+  if (kind === 'userprofile') { assertSafeFile(path.resolve(file)); validateUserProfileText(fs.readFileSync(file, 'utf8'), root, file); return { kind }; }
   return { kind, eff: effectiveOf(file, kind, root) };
+}
+
+// ---------------------------------------------------------------- modes and user model layer (spec 0042, ADR 0010)
+// Read-only: nothing here writes the profile or a config. Precedence, low to high:
+// unit frontmatter < mode (modes.yml; `custom` adds the user's models) < named profile `models:` < project `models:`.
+
+const MODES = ['economic', 'balanced', 'maximum', 'custom'];
+const PLANS = ['pro', 'max', 'ultra', 'api'];
+const MODEL_VALS = ['haiku', 'sonnet', 'opus'];
+const MODEL_ENUM = { t: 'enum', vals: MODEL_VALS };
+
+// Every verifying (gate) unit in `models` must be at least the floor model.
+function floorModels(models, file, lines, prefix) {
+  if (!models) return;
+  for (const [u, m] of Object.entries(models)) {
+    if (FLOOR.VERIFYING_UNITS.includes(u) && FLOOR.MODEL_RANK[m] < FLOOR.MODEL_RANK[FLOOR.VERIFIER_MODEL_FLOOR]) {
+      throw rej('verifier_model_floor', file, lines[prefix + '.' + u] || 1);
+    }
+  }
+}
+
+function modelMap(core) {
+  return {
+    t: 'custom',
+    fn: (node, file, lines, p) => {
+      check(node, { t: 'dyn', key: inSet(core.units), val: MODEL_ENUM }, file, lines, p);
+      floorModels(node, file, lines, p);
+    },
+  };
+}
+
+function modesSchema(core) {
+  const mode = { t: 'map', keys: { main: { t: 'enum', vals: ['sonnet', 'opus'] }, lane2: modelMap(core), lane3: modelMap(core) } };
+  return { t: 'map', keys: { schema: { t: 'int', eq: 1 }, economic: mode, balanced: mode, maximum: mode, custom: mode } };
+}
+
+function userProfileSchema(core) {
+  return {
+    t: 'custom',
+    fn: (node, file, lines, p) => {
+      check(node, { t: 'map', keys: {
+        schema: { t: 'int', eq: 1 },
+        mode: { t: 'enum', vals: MODES },
+        plan: { t: 'enum', vals: PLANS },
+        models: modelMap(core),
+      } }, file, lines, p);
+      for (const k of ['schema', 'mode']) if (!(k in node)) throw rej('missing_key', file, 1);
+      if (node.models !== undefined && node.mode !== 'custom') throw rej('bad_value', file, lines.models || 1);
+    },
+  };
+}
+
+// A regular file in a real directory: no symlink, no FIFO (no read is started before this check).
+function assertSafeFile(file) {
+  let st;
+  try { st = fs.lstatSync(path.dirname(file)); } catch (e) { throw rej('unreadable', file, 1); }
+  if (!st.isDirectory()) throw rej('unsafe_file', file, 1);
+  try { st = fs.lstatSync(file); } catch (e) { throw rej('unreadable', file, 1); }
+  if (!st.isFile()) throw rej('unsafe_file', file, 1);
+}
+
+function loadModes(root, override) {
+  const core = loadCore(root);
+  const file = override || path.join(root, 'harness', 'agency', 'modes.yml');
+  const { value: v, lines } = readParsed(file);
+  check(v, modesSchema(core), file, lines, '');
+  for (const k of ['schema', ...MODES]) if (!(k in v)) throw rej('missing_key', file, 1);
+  return v;
+}
+
+function validateUserProfileText(text, root, file) {
+  const core = loadCore(root);
+  const f = file || 'user-profile.yml';
+  const { value: v, lines } = parse(Buffer.from(text, 'utf8'), f);
+  check(v, userProfileSchema(core), f, lines, '');
+  return v;
+}
+
+function userProfilePath(home) { return path.join(home || require('os').homedir(), '.config', 'agency', 'user-profile.yml'); }
+
+// One checked open (spec 0042 section 7.4): regular file, owned by the user, not group/other-writable, at most 4 KB,
+// opened O_NOFOLLOW|O_NONBLOCK, and read from the fd that was checked. null when absent; throws Reject when unsafe.
+function readUserProfileText(file) {
+  const okStat = (st) => st.isFile() && (typeof process.getuid !== 'function' || st.uid === process.getuid()) && (st.mode & 0o022) === 0 && st.size <= MAX_BYTES;
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) { if (e.code === 'ENOENT') return null; throw rej('unreadable', file, 1); }
+  if (!okStat(st)) throw rej('unsafe_file', file, 1);
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    if (!okStat(fs.fstatSync(fd))) throw rej('unsafe_file', file, 1);
+    const buf = Buffer.alloc(MAX_BYTES + 1);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (n > MAX_BYTES) throw rej('too_large', file, 1);
+    return buf.toString('utf8', 0, n);
+  } catch (e) {
+    if (e instanceof Reject) throw e;
+    throw rej('unreadable', file, 1);
+  } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (e) { /* ignore */ } }
+}
+
+// null when absent; throws Reject when unsafe or invalid.
+function readUserProfile(file, root) {
+  const text = readUserProfileText(file);
+  return text === null ? null : validateUserProfileText(text, root, file);
+}
+
+function suggestMode(plan) { return plan === 'pro' ? 'economic' : 'balanced'; }
+
+function frontmatterModel(root, unit) {
+  const file = path.join(root, '.claude', 'agents', unit + '.md');
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return null; }
+  const head = text.split('\n').slice(0, 40);
+  if (head[0] !== '---') return null;
+  for (let i = 1; i < head.length && head[i] !== '---'; i++) {
+    const m = /^model:\s*(haiku|sonnet|opus)\s*$/.exec(head[i]);
+    if (m) {
+      if (FLOOR.VERIFYING_UNITS.includes(unit) && FLOOR.MODEL_RANK[m[1]] < FLOOR.MODEL_RANK[FLOOR.VERIFIER_MODEL_FLOOR]) throw rej('verifier_model_floor', file, i + 1);
+      return m[1];
+    }
+  }
+  return null;
+}
+
+// o: { root, home, projectFile, profileText }. `profileText` (a string, or null = no profile) is text the caller already read with
+// readUserProfileText: the resolver then never opens the profile by path. Returns { mode, plan, main, userInvalid, projectInvalid, profileName, units: { unit: { 1|2|3: { model, source } } } }.
+function resolveModels(o) {
+  const root = o.root || DEFAULT_ROOT;
+  const core = loadCore(root);
+  const modes = loadModes(root);
+  const out = { mode: 'balanced', plan: null, userInvalid: false, projectInvalid: false, profileName: null, units: {} };
+  let user = null;
+  try {
+    if (o.profileText !== undefined) user = o.profileText === null ? null : validateUserProfileText(o.profileText, root, 'user-profile.yml');
+    else user = readUserProfile(userProfilePath(o.home), root);
+  } catch (e) { if (!(e instanceof Reject)) throw e; out.userInvalid = true; }
+  if (user) { out.mode = user.mode; out.plan = user.plan || null; }
+  let profile = null; let project = null;
+  if (o.projectFile) {
+    try {
+      let present = true;
+      try { fs.lstatSync(o.projectFile); } catch (e) { if (e.code === 'ENOENT') present = false; else throw rej('unreadable', o.projectFile, 1); }
+      if (present) {
+        assertSafeFile(o.projectFile);
+        const pl = loadLayer(o.projectFile, 'project', core);
+        floorModels(pl.v.models, pl.file, pl.lines, 'models');
+        let pr = null;
+        if (pl.v.profile) {
+          const pf = profilePath(root, pl.v.profile);
+          assertSafeFile(pf);
+          pr = loadLayer(pf, 'profile', core);
+          floorModels(pr.v.models, pr.file, pr.lines, 'models');
+          out.profileName = pl.v.profile;
+        }
+        project = pl; profile = pr;
+      }
+    } catch (e) { if (!(e instanceof Reject)) throw e; out.projectInvalid = true; profile = null; project = null; out.profileName = null; }
+  }
+  const baseName = out.mode === 'custom' ? 'balanced' : out.mode;
+  out.main = modes[out.mode].main;
+  for (const u of [...core.units].sort()) {
+    const fm = frontmatterModel(root, u);
+    if (fm === null) continue;
+    out.units[u] = {};
+    for (const lane of [1, 2, 3]) {
+      let model = fm; let source = 'frontmatter';
+      const base = modes[baseName]['lane' + lane];
+      if (base && base[u]) { model = base[u]; source = 'mode ' + out.mode; }
+      if (out.mode === 'custom' && user && user.models && user.models[u]) { model = user.models[u]; source = 'mode custom'; }
+      if (profile && profile.v.models && profile.v.models[u]) { model = profile.v.models[u]; source = 'profile ' + out.profileName; }
+      if (project && project.v.models && project.v.models[u]) { model = project.v.models[u]; source = 'project'; }
+      if (FLOOR.VERIFYING_UNITS.includes(u) && FLOOR.MODEL_RANK[model] < FLOOR.MODEL_RANK[FLOOR.VERIFIER_MODEL_FLOOR]) throw rej('verifier_model_floor', u, 1);
+      out.units[u][lane] = { model, source, frontmatter: fm };
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- init / answers
@@ -649,7 +830,7 @@ function readLine(fd) {
 function deskHoldsRecords(repoRoot, currentBackend) {
   if (currentBackend === 'tabtab') return true; // cannot be inspected offline: fail closed
   try {
-    const r = require('child_process').execFileSync('git', ['-C', repoRoot, 'ls-tree', '-r', '--name-only', 'agency/desk', '--', 'events'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const r = require('child_process').execFileSync('git', ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '--no-pager', '-C', repoRoot, 'ls-tree', '-r', '--name-only', 'agency/desk', '--', 'events'], { stdio: ['ignore', 'pipe', 'ignore'], env: {} });
     return r.toString().trim() !== '';
   } catch (e) { return false; }
 }
@@ -672,8 +853,15 @@ function cmdApply(draft, target, root, opener) {
   const ans = readLine(tty.r);
   if (!/^[yY]$/.test(ans.trim())) { say('\n'); console.log('not applied'); return 1; }
   fs.mkdirSync(path.dirname(target), { recursive: true });
+  for (const x of [path.dirname(target), target]) { // a symlink is never written through
+    let st = null;
+    try { st = fs.lstatSync(x); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (st && st.isSymbolicLink()) { say('\n'); console.log('unsafe_file ' + x + ':0'); return 1; }
+  }
   const tmp = target + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, newText, { mode: 0o644 });
+  let fd;
+  try { fd = fs.openSync(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o644); } catch (e) { say('\n'); console.log('exists ' + tmp + ':0'); return 1; }
+  try { fs.writeSync(fd, newText); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, target);
   say('\n');
   console.log('applied ' + target);
@@ -880,7 +1068,9 @@ function main(argv, mo) {
   }
 }
 
-module.exports = { validPathCode, recommendDesign, parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply };
+module.exports = { validPathCode, recommendDesign, parse, loadCore, validateFile, effectiveOf, buildInit, answersOf, deriveCode, canon, sha12, Reject, NeedsMapping, main, cmdApply,
+  MODES, PLANS, loadModes, readUserProfile, readUserProfileText, userProfilePath, validateUserProfileText, resolveModels, suggestMode, lineDiff, assertSafeFile,
+  loadOnboarding, deskHoldsRecords, ONBOARDING_IDS };
 // add is async: failures print the same lines as the sync path and fail closed
 function asyncFail(e, tgt) {
   if (e instanceof Reject) { console.log(e.code + ' ' + e.file + ':' + e.line); return 1; }

@@ -121,12 +121,12 @@ const GROUP = { u1: "Ürün hattı", u2: "Üretim ve teslim", u3: "Gate'ler ve y
 // script -> what it is; tests are counted from the test files (a `t "..."` line is one test)
 const HOOK_META = {
   "gate.js": { role: "İmza yoksa kod yazımını, korumalı yolları ve çalışma alanı dışını engeller.", decision: "çıkış kodu 2 = engel", fail: "fail-closed", tests: ["test/run.sh", /^t "/] },
-  "guard.js": { role: "Envelope action'larını (main, deploy, yayın, silme, imza, zorlama dosyaları) Approver onayına çevirir; CI yeşil değilse merge'ü reddeder.", decision: "JSON ask (onay penceresi) veya çıkış kodu 2", fail: "fail-closed", tests: ["test/guard.sh", /^t "/] },
+  "guard.js": { role: "Envelope action'larını (main, deploy, yayın, silme, imza, zorlama dosyaları) Approver onayına çevirir; CI yeşil değilse merge'ü reddeder; agency.js'in yalnız CEO komutlarını (mode, plan, onboard) ajana kapatır.", decision: "JSON ask (onay penceresi) veya çıkış kodu 2", fail: "fail-closed", tests: ["test/guard.sh", /^t "/] },
   "stop.js": { role: "Kod değişti ve sonrasında derleme/test/check çalışmadıysa turu bir kez geri çevirir.", decision: "decision: block (bir kez)", fail: "fail-open", tests: ["test/stop.sh", /^t "/] },
   "loop.js": { role: "Aynı çağrıyı 5 kez veya kısa bir döngüyü 3 tur tekrarlayan ajanı durdurur.", decision: "çıkış kodu 2", fail: "fail-open", tests: ["test/loop.sh", /^t "/] },
   "notify.js": { role: "Approver'ın dikkati gerekince masaüstü bildirimi gönderir.", decision: "yalnızca bildirim", fail: "fail-open", tests: ["test/tools.sh", /^t "notify:/] },
   "desk-hook.js": { role: "Alt agent bitince DESK satırlarını masa portuna uygular (soru, rapor, kapı sonucu); zemin kodda, tablo yalnızca daraltır.", decision: "yalnızca yazma; çıkış her zaman 0", fail: "fail-open", tests: ["test/fixtures/desk/hook.test.js", /^\s*t\(/] },
-  "session-start.js": { role: "Oturum açılırken proje yapılandırması, masa özeti ve engelli hat satırını (en çok 6 satır) basar.", decision: "yalnızca çıktı; hata durumunda sessiz", fail: "fail-open", tests: ["test/fixtures/desk/detector.test.js", /^\s*t\(/] },
+  "session-start.js": { role: "Oturum açılırken proje yapılandırması, masa özeti, engelli hat satırı ve modeller için 'models:' satırını (en çok 6 satır) basar.", decision: "yalnızca çıktı; hata durumunda sessiz", fail: "fail-open", tests: ["test/fixtures/desk/detector.test.js", /^\s*t\(/] },
 };
 
 // level: Enforced (a tool blocks) | Validated (a script/CI detects) | Documented (instruction only). evidence: files that must exist.
