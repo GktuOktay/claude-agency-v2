@@ -316,12 +316,17 @@ function onboard() {
   r = cli(['init', '--accept-all', '--repo-name', 'x-y', '--out', out]); say(r.status === 1 && /^exists /.test(r.stdout), 'AC-38 init --out refuses to overwrite', r.stdout.trim());
 }
 
-// exhaustive: every combination of the closed options (lang is cosmetic, tested once per option above)
+// every combination of the closed options (lang is cosmetic, tested once per option above); stack subsets (spec 0048 CB-7):
+// all of the first six options, each later one alone, every pair holding a later one, and the set of all
 function matrix() {
   const ob = fs.readFileSync(path.join(REPO, 'harness', 'agency', 'onboarding.yml'), 'utf8');
   const opts = {}; let cur = null;
   ob.split('\n').forEach((l) => { let m = /^([a-z_]+):$/.exec(l); if (m) cur = m[1]; m = /^ {2}options: \[(.*)\]$/.exec(l); if (m) opts[cur] = m[1].split(', '); });
-  const subsets = []; for (let m = 0; m < 1 << opts.stacks.length; m++) subsets.push(opts.stacks.filter((_, i) => m & (1 << i)));
+  const st = opts.stacks;
+  const subsets = []; for (let m = 0; m < 1 << 6; m++) subsets.push(st.slice(0, 6).filter((_, i) => m & (1 << i)));
+  for (let j = 6; j < st.length; j++) { subsets.push([st[j]]); for (let i = 0; i < j; i++) subsets.push([st[i], st[j]]); }
+  if (st.length > 6) subsets.push(st);
+  const possible = 2 ** st.length;
   const root = tmpRoot();
   const f = path.join(root, 'm.yml');
   let n = 0; let bad = 0; let firstBad = '';
@@ -339,7 +344,7 @@ function matrix() {
       if (!okFloor) throw new Error('floor');
     } catch (e) { bad++; if (!firstBad) firstBad = JSON.stringify(ans) + ' -> ' + (e.code || e.message); }
   }
-  say(bad === 0, 'AC-38 exhaustive: ' + n + ' option combinations, no floor violation', firstBad);
+  say(bad === 0, 'AC-38 ' + (subsets.length === possible ? 'exhaustive' : 'sampled') + ': ' + n + ' option combinations (' + subsets.length + ' of ' + possible + ' stack subsets), no floor violation', firstBad);
   // a restored round trip for a sample of the matrix
   let rt = 0;
   for (const profile of opts.profile) for (const strictness of opts.strictness) for (const budget of opts.budget) {

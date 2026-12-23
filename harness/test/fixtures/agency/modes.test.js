@@ -468,24 +468,42 @@ function pins() {
   const SS_NONE_43FD998 = "agency: no project config -> onboarding (harness/agency/onboarding.yml) defaults: en tabtab dotnet, react web\n";
   const SS_PROFILE_43FD998 = "agency: SOL local lanes 0-3 units 21 sha12 5188a3bb8667\ndesk: answers 0 · open S 0 · open B 0 · queue 0 · rejected 0\n";
   const SS_MODELS_43FD998 = "agency: SOL local lanes 0-3 units 25 sha12 964c7f8eb86d\ndesk: answers 0 · open S 0 · open B 0 · queue 0 · rejected 0\nmodels: ops-steward=sonnet\n";
-  say(fs.readFileSync(path.join(REPO, 'harness', 'agency', 'onboarding.yml'), 'utf8') === ONB_43FD998, 'AC-3 pin: onboarding.yml equals the 43fd998 literal');
+  // byte for byte, except that names may be appended to the stacks options line (spec 0048 CB-4)
+  const onb = fs.readFileSync(path.join(REPO, 'harness', 'agency', 'onboarding.yml'), 'utf8').split('\n');
+  const lit = ONB_43FD998.split('\n');
+  const at = lit.indexOf('  options: [dotnet, react, rn, flutter, swift, python]');
+  const opt = /^ {2}options: \[(dotnet, react, rn, flutter, swift, python(?:, [a-z0-9-]{1,30})*)\]$/.exec(onb[at] || '');
+  const names = opt ? opt[1].split(', ') : [];
+  say(!!opt && new Set(names).size === names.length && onb.length === lit.length && onb.every((l, i) => i === at || l === lit[i]), 'AC-3 pin: onboarding.yml equals the 43fd998 literal, appended stacks options aside');
   say(fs.readFileSync(path.join(REPO, '.agency', 'project.yml'), 'utf8') === PROJ_43FD998, 'AC-3 pin: .agency/project.yml equals the 43fd998 literal');
   const sd = spawnSync('node', [path.join(REPO, 'harness', 'bin', 'site-data.js'), path.join(REPO, 'harness', 'agency') + '/'], { encoding: 'utf8', cwd: REPO, env: cleanEnv(mk('home')) });
   say(sd.status === SITE_DATA_43FD998.status && sd.stdout === SITE_DATA_43FD998.stdout && sd.stderr === SITE_DATA_43FD998.stderr, 'AC-3 pin: site-data answer equals the 43fd998 literal', sd.status + ' ' + sd.stdout + sd.stderr);
-  const SS = path.join(REPO, 'harness', 'session-start.js');
-  const startOut = (extra) => { // a git repo, no user profile; extra === null: no .agency/project.yml
+  const startOut = (extra, root = REPO) => { // a git repo, no user profile; extra === null: no .agency/project.yml
     const p = extra === null ? { dir: mk('proj') } : projectWith(extra);
     execFileSync('git', ['init', '-q', p.dir]);
-    const r = spawnSync('node', [SS], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: p.dir }), encoding: 'utf8', cwd: p.dir, env: cleanEnv(mk('home')), timeout: 15000 });
+    const r = spawnSync('node', [path.join(root, 'harness', 'session-start.js')], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: p.dir }), encoding: 'utf8', cwd: p.dir, env: cleanEnv(mk('home')), timeout: 15000 });
     return r.status + '|' + r.stdout + '|' + r.stderr;
   };
   const a = startOut(null);
   // The desk word in "defaults:" depends on the host: tabtab where the literal was captured, local on the CI runner.
   say(a === '0|' + SS_NONE_43FD998 + '|' || a === '0|' + SS_NONE_43FD998.replace('en tabtab dotnet', 'en local dotnet') + '|', 'AC-6 pin: no profile, no project config equals the 43fd998 output', a);
-  const b = startOut('profile: mobile-studio\n');
-  say(b === '0|' + SS_PROFILE_43FD998 + '|', 'AC-6 pin: no profile, project config equals the 43fd998 output', b);
-  const m = startOut('models:\n  ops-steward: sonnet\n');
-  say(m === '0|' + SS_MODELS_43FD998 + '|', 'AC-6 pin: no profile, project models: equals the 43fd998 output', m);
+  // spec 0048: the two roster pins run a copy of the live code on the 43fd998 roster; the live roster is checked with computed figures
+  const frozen = mk('root');
+  const roster = path.join(__dirname, 'roster-43fd998');
+  fs.cpSync(path.join(REPO, 'harness'), path.join(frozen, 'harness'), { recursive: true, filter: (s) => s !== path.join(REPO, 'harness', 'test') });
+  fs.mkdirSync(path.join(frozen, 'profiles'));
+  fs.copyFileSync(path.join(roster, 'core.yml'), path.join(frozen, 'harness', 'agency', 'core.yml'));
+  fs.copyFileSync(path.join(roster, 'profiles', 'mobile-studio.yml'), path.join(frozen, 'profiles', 'mobile-studio.yml'));
+  const onLive = (literal, extra) => {
+    const eff = C.effectiveOf(projectWith(extra).file, 'project', REPO);
+    return literal.replace(/units \d+ sha12 [0-9a-f]{12}/, 'units ' + eff.units.length + ' sha12 ' + C.sha12(C.canon(eff)));
+  };
+  [['project config', 'profile: mobile-studio\n', SS_PROFILE_43FD998], ['project models:', 'models:\n  ops-steward: sonnet\n', SS_MODELS_43FD998]].forEach(([what, extra, literal]) => {
+    const old = startOut(extra, frozen);
+    say(old === '0|' + literal + '|', 'AC-6 pin: no profile, ' + what + ' equals the 43fd998 output', old);
+    const now = startOut(extra);
+    say(now === '0|' + onLive(literal, extra) + '|', 'AC-6 pin: no profile, ' + what + ' on the live roster', now);
+  });
   // QA-R1-05 item 3: extra words after models are a usage error; nothing is written, the mode does not change
   const hm = homeWith('schema: 1\nmode: economic\n');
   const before = fs.readFileSync(profFile(hm), 'utf8');
