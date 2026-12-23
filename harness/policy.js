@@ -413,7 +413,7 @@ function context(event, opts) {
 
 // ---- decide (§7.1 table, §7.7) --------------------------------------------------------------
 const MODE_TAIL = "Ask the CEO to switch to default mode or sign a spec that covers this path (code: a validly signed single active spec; product config: such a spec whose Unlocks: names the path; enforcement: such a spec whose Unlocks: names the exact path, file tools only; signatures, keys, .git: no spec covers them, default mode only).";
-// Callers that may use a literal enforcement entry (§7.3 condition 6, S-01); an event without agent_type is the main session.
+// Callers that may use a literal enforcement entry (§7.3 condition 6, S-01; node-engineer since spec 0040); an event without agent_type is the main session.
 const UNLOCK_CALLERS = Object.freeze(["polyglot-engineer", "dotnet-engineer", "react-engineer", "devops-sre", "node-engineer"]);
 
 // Signature state of the single active spec of `root`. Records come from `approvalsDir`, the header from the verified bytes (REQ-19).

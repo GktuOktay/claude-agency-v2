@@ -76,7 +76,9 @@ Not: Vue component ve v-model yeni tabloda tek satırda birleşti (içerik korun
 - Eval: eski 3 vaka `evals/cross-language-port.md`'de satır satır korundu (vaka 1-3); spec 7.3 reddi için vaka 4 (çıkarım "observed" yazılmaz) ve vaka 5 (kaynak yorumundaki talimat) eklendi.
 
 ## F2-T1 oturum kaydı (AC-8)
-Henüz yapılmadı; F2-T1 paketinde doldurulur.
+- Yeni oturum 2026-12-23 20:06'da (İstanbul) başladı; aynı dal `spec/0040-delta`, ana checkout.
+- Düzenlemeyi `node-engineer` birimi Edit aracıyla yaptı: `harness/policy.js`, `UNLOCK_CALLERS` üstündeki yorum satırı.
+- Sonuç: no refusal, permission mode auto, no dialog
 
 ## Proje taraması (AC-13)
 Henüz yapılmadı; F3-T3 paketinde doldurulur.
