@@ -305,7 +305,7 @@ t "AC-16 harness/gate.js as a symlink to guard.js asks"            ask  "$(g "$W
 t "AC-16 harness/guard.js itself (named, no symlink): no output"   none "$(g "$WL2" Write "$WL2/harness/guard.js")"
 # caller (condition 6, S-01)
 t "AC-16 caller: agent_type absent: no output"                     none "$(gx "$WL" Edit "$WL/CLAUDE.md")"
-for a in polyglot-engineer dotnet-engineer react-engineer devops-sre; do
+for a in node-engineer dotnet-engineer react-engineer devops-sre; do
   t "AC-16 caller: agent_type $a: no output"                       none "$(gx "$WL" Edit "$WL/CLAUDE.md" - "$a")"
 done
 t "AC-16 caller: agent_type scout asks"                            ask  "$(gx "$WL" Edit "$WL/CLAUDE.md" - scout)"
@@ -318,6 +318,8 @@ t "AC-16 caller: scout still writes signed code (no output)"       none "$(gx "$
 # spec 0040 AC-8, AC-10: node-engineer is a listed caller
 t "0040 caller: node-engineer, signed exact path: no output"       none "$(gx "$WL" Edit "$WL/harness/gate.js" - node-engineer)"
 t "0040 caller: node-engineer, mode auto: no refusal"              none "$(gx "$WL" Edit "$WL/harness/gate.js" auto node-engineer)"
+t "0040 caller: retired polyglot-engineer, signed exact path, asks" ask "$(gx "$WL" Edit "$WL/harness/gate.js" - polyglot-engineer)"
+t "0040 caller: retired polyglot-engineer, mode auto: exits 2"     deny "$(gx "$WL" Edit "$WL/harness/gate.js" auto polyglot-engineer)"
 # nested roots: w1 a plain directory; w2, w3 linked worktrees of WL (D-8)
 mkdir -p "$WL/.claude/worktrees/w1"
 t "AC-16 nested root w1 (no spec of its own): CLAUDE.md asks"      ask  "$(g "$WL" Write "$WL/.claude/worktrees/w1/CLAUDE.md")"
