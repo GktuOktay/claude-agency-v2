@@ -1,0 +1,34 @@
+# harness/agency/modes.yml: model modes (spec 0042, section 7.1; ADR 0010).
+# Names only units of core.yml. Per mode: the lanes in which a unit gets `opus`, and the advised
+# main-session model. Units not named keep their frontmatter model. `custom` starts from `balanced`
+# and applies the user's own `models:` on top, in every lane. Only the resolver loads this file.
+# Gate units never go below sonnet (verifier_model_floor).
+schema: 1
+economic:
+  main: sonnet
+  lane3:
+    software-architect: opus
+    appsec: opus
+balanced:
+  main: opus
+  lane3:
+    software-architect: opus
+    business-analyst: opus
+    appsec: opus
+    internal-auditor: opus
+maximum:
+  main: opus
+  lane2:
+    software-architect: opus
+    business-analyst: opus
+    appsec: opus
+    internal-auditor: opus
+    spec-critic: opus
+  lane3:
+    software-architect: opus
+    business-analyst: opus
+    appsec: opus
+    internal-auditor: opus
+    spec-critic: opus
+custom:
+  main: opus
