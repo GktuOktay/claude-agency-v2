@@ -2390,5 +2390,51 @@ S13
   dk allow $who auto "bash -o pipefail -c 'ls'"
   dk allow $who auto 'node -e "console.log(3 * 4)"'
 done
+# spec 0042 fix round 6: S-15 (equals expansion `=node`, brace expansion, zsh `=(..)` hide the interpreter or the tool name; also
+# inside re-read text), S-16 (script with no command, vi/vim/ex, env -S, a quoted shell word re-read the text) are refused;
+# QA-R4-01: a `.` argument is not `source`, and a heredoc body is read again only when its own command re-reads text.
+for who in - ops-steward polyglot-engineer; do
+  while IFS= read -r c; do dk deny $who auto "$c"; done <<'S15'
+=node harness/bin/agen{c..c}y.js mode maximum
+n{o..o}de harness/bin/agen{c..c}y.js mode maximum
+zsh -c '=node harness/bin/agen{c..c}y.js mode maximum'
+node =(cat harness/bin/agency.js) mode maximum
+=node harness/bin/t{t..t}.js flush
+{node,x} harness/bin/agency.js mode maximum
+n{o..o}de harness/bin/t{t..t}.js flush
+=node harness/bin/agency-con{f..f}ig.js apply
+zsh -c 'cd x; =node harness/bin/agen{c..c}y.js mode maximum'
+bash -c "n{o..o}de harness/bin/agen{c..c}y.js mode maximum"
+=node harness/bin/agency.js mode maximum
+{agency,x} mode maximum
+=agency mode maximum
+cd x && agen{c..c}y mode maximum
+printf 'node harness/bin/agen(c)y.js mode maximum\n' | script -q /dev/null
+vim -Es -c '!node harness/bin/agen(c)y.js mode maximum'
+env -S 'zsh -c "node harness/bin/agen(c)y.js mode maximum"'
+nvim -Es -c '!node harness/bin/agen(c)y.js mode maximum'
+git -c alias.x='!zsh -c "node harness/bin/agen(c)y.js mode maximum"' x
+S15
+  dk deny $who auto "$(printf "eval \"\$(cat <<'E'\nnode harness/bin/agen(c)y.js mode maximum\nE\n)\"")"
+  dk deny $who auto "$(printf "cat <<'E' | zsh\nnode harness/bin/agen(c)y.js mode maximum\nE")"
+  dk allow $who auto "grep -rn 'zshScan(' ."
+  dk allow $who auto "rg 'parse(' ."
+  dk allow $who auto "find . -exec grep 'f(' {} +"
+  dk allow $who auto "find . -name '*.ts' -exec grep -l 'useState(' {} +"
+  dk allow $who auto "$(printf "git add . && git commit -m \"\$(cat <<'EOF'\nfix(0042): x\n\nbody f(1)\nEOF\n)\"")"
+  dk allow $who auto "$(printf "git init x . && cat > run.js <<'EOF'\nconst fs = require(\"fs\");\nf(1)\nEOF")"
+  dk allow $who auto "$(printf "gh pr create --title t --body \"\$(cat <<'EOF'\n## Summary\n- call f(x) in sh\nEOF\n)\"")"
+  dk allow $who auto "$(printf "python3 - <<'EOF'\nprint(len('ab'))\nEOF")"
+  dk allow $who auto "$(printf 'case $x in\na) echo a;;\nb) echo b;;\nesac')"
+  dk allow $who auto 'echo $((1+2))x'
+  dk allow $who auto 'for ((i=0; i<3; i++)); do echo $i; done'
+  dk allow $who auto 'set -euo pipefail'
+  dk allow $who auto "bash -c \$'echo a b'"
+  dk allow $who auto "IFS=\$'\\n'"
+  dk allow $who auto "bash -O extglob -c 'ls'"
+  dk allow $who auto 'mkdir -p a/{b,c}'
+  dk allow $who auto './scripts/run.sh --fast'
+  dk allow $who auto 'arr+=(x)'
+done
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
