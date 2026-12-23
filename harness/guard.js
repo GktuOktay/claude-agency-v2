@@ -88,6 +88,11 @@ const INTERP = /^(node(js)?|bun|deno|python[\d.]*|perl|ruby|php|tsx|ts-node)$/i;
 const isMod = (x, name) => { const b = path.basename(x).toLowerCase(); return b === name + ".js" || b === name; };
 // item 2 (S-02c-3): a guarded stem anywhere in the text of a command whose interpreter reads its program from stdin or a heredoc
 const GUARDED_STEM_ANY = /(^|[^\w-])(tt|agency-config|desk-hook|desk-floor|session-start)(\.js)?(?![\w-])/i;
+// spec 0042 7.3: agency.js and its wrapper `agency`: the name as script word, not as a path part (harness/agency/, .agency/, agency-config)
+const AGENCY_WRAPPERS = new Set(["script", "expect", "unbuffer", "env", "nohup", "timeout", "xargs", "exec", "sh", "bash", "zsh",
+  "nice", "command", "time", "caffeinate", "stdbuf", "screen", "tmux", "setsid", "sudo", "ionice", "chroot", "doas", "builtin", "eval", "watch", "parallel", "coproc", "ssh"]);
+const AGENCY_PATH_ANY = /agency\.js(?![\w-])|bin\/agency(?![\w\/.-])/i;
+const AGENCY_TOKEN_ANY = /(^|[^\w.\/-])agency(\.js)?(?![\w\/.-])|bin\/agency(\.js)?(?![\w-])/i;
 // item 4: interpreter flags whose next word is inline code (no script word follows) or a module/preload name
 const CODE_FLAG = /^(-[a-zA-Z]*[epc]|--eval|--print|--command)$/;
 const MOD_FLAG = /^(-r|--require|--import|--loader|--experimental-loader|-m)$/;
@@ -835,6 +840,160 @@ function bashBranch(ev) {
   const map = stripMap(full, HEREDOC_LINE, true);                                 // spec 0011 R-1: the heredoc's own line stays
   const views = opaque ? [map.s, full.replace(/["'`()]/g, " ").replace(/\$\s/g, " ")] : [map.s];
 
+  // spec 0042 fix round 5 (S-13): zsh reads `(`, `|` and `#` inside a word as pattern syntax (`agen(c)y.js`, `agen(cy|q).js`,
+  // `agen(c|)y.js`, `lint.js(:s/lint/agenX/:s/X/cy/)`, `(#q...)`, `(e:...:)`), so such a word can turn into any file name. For every
+  // agent and every command: an unquoted `(` glued to a word, a group glued to a word after it, or `(#` is refused, at every level a
+  // shell reads the text again (quoted text in a pipeline that runs a shell, eval, trap...; command substitutions; heredoc bodies).
+  // So are the commands and shell flags that widen globbing: setopt, unsetopt, emulate, set -o/+o <glob option>, options[...],
+  // a shell with -o/+o/-O (or a zsh option letter outside c f i l x e v u n s) or a long option naming a glob option. Fail closed.
+  const reread = [];                                                              // fix round 6 (S-15c): text a shell reads again
+  {
+    const RE_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "yash", "csh", "tcsh", "fish", "ash", "rbash", "pdksh", "oksh", "posh"]);
+    const REPARSE = new Set([...RE_SHELLS, "eval", "source", ".", "trap", "alias", "fc", "sched", "watch", "su", "runuser", "parallel", "tmux", "screen", "expect"]);
+    const OPT_CMDS = new Set(["setopt", "unsetopt", "emulate"]);
+    const PREFIX = new Set(["builtin", "command", "exec", "noglob", "nocorrect", "sudo", "doas", "env", "time", "nice", "nohup", "eval",
+      "then", "do", "else", "elif", "if", "while", "until", "!", "{", "xargs"]);
+    const READERS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "echo", "printf", "which", "type", "whereis", "man", "ls", "cat", "head", "tail", "wc", "git", "file", "stat"]);
+    const GLOB_OPT = /glob|qual|subst|ksh|extended|magic|equals|brace|emul/i;
+    // an unquoted `(` glued to the word before it, or a `)` glued to the word after it whose `(` (paired backwards, locally) does not
+    // open a substitution (`$(`, `<(`, `>(`); a `(` after a space, an operator, `(`, `$`, `<`, `>` or `name=` opens a substitution,
+    // subshell, arithmetic, array or group; `name()` followed by a space, `{`, an operator or the end is a function. Escaped
+    // parentheses are literal here (a shell that reads the text again is checked on its unescaped form by the caller).
+    const parenDyn = (s) => {
+      if (/\(#/.test(s)) return true;
+      const esc = (i) => { let n = 0; for (let j = i - 1; j >= 0 && s[j] === "\\"; j--) n++; return n % 2 === 1; };
+      for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if ((c !== "(" && c !== ")") || esc(i)) continue;
+        if (c === "(") {
+          const p = i === 0 ? " " : s[i - 1];
+          if (s[i + 1] === ")" && /[\w.-]/.test(p) && (i + 2 >= s.length || /[\s{;&|]/.test(s[i + 2]))) { i++; continue; }
+          if (/[\s(;&|`$<>]/.test(p)) continue;
+          if (p === "=" && /^[A-Za-z_]\w*(\[[^\]]*\])?\+?=$/.test(/(\S*)$/.exec(s.slice(0, i))[1])) continue;   // fix round 6: a bare `=(` is zsh process substitution (QA-R4-02)
+          return true;
+        }
+        if (i + 1 >= s.length || /[\s;&|)<>`]/.test(s[i + 1])) continue;
+        let d = 1; let j = i - 1;
+        for (; j >= 0; j--) {
+          if ((s[j] !== "(" && s[j] !== ")") || esc(j)) continue;
+          d += s[j] === ")" ? 1 : -1;
+          if (d === 0) break;
+        }
+        if (j > 0 && /[$<>]/.test(s[j - 1])) continue;
+        return true;
+      }
+      return false;
+    };
+    const wordText = (x, q) => x.replace(MARK, (_, n) => q[+n].text);
+    const optHit = (seg, q) => {
+      const ws = seg.split(/\s+/).filter(Boolean).map((x) => wordText(x, q).replace(/^[({!]+/, ""));
+      if (ws.some((x) => /^options\[/.test(x))) return true;
+      let i = 0;
+      while (i < ws.length && (ws[i] === "" || /^[A-Za-z_]\w*\+?=/.test(ws[i]) || PREFIX.has(ws[i]) || ws[i].startsWith("-"))) i++;
+      const cmd = i < ws.length ? path.basename(ws[i]) : "";
+      if (OPT_CMDS.has(cmd)) return true;
+      if (cmd === "set" && ws.slice(i + 1).some((x, j, a) => /^[-+][A-Za-z]*o$/.test(x) && GLOB_OPT.test(a[j + 1] || ""))) return true;
+      if (READERS.has(cmd)) return false;
+      for (let j = 0; j < ws.length; j++) {
+        const b = path.basename(ws[j]);
+        if (!RE_SHELLS.has(b)) continue;
+        for (let k = j + 1; k < ws.length && /^[-+]/.test(ws[k]); k++) {
+          const f = ws[k];
+          if (/^--./.test(f)) { if (GLOB_OPT.test(f)) return true; continue; }
+          if (/^[-+][A-Za-z]*o$/.test(f)) { if (GLOB_OPT.test(ws[k + 1] || "")) return true; k++; continue; }
+          if (b === "zsh" && /^[-+][A-Za-z]*[^-+cfilxevunso]/.test(f)) return true;
+        }
+      }
+      return false;
+    };
+    // `$(...)` and backquote bodies of a text (heredoc bodies kept whole), as the shell runs them
+    const HD = /<<-?\s*(['"]?)(\w+)['"]?[^\n]*\n((?:[\s\S]*?\n)?)[ \t]*\2(?=\s|$)/g;
+    const subsOf = (text) => {
+      const hd = [];
+      const t = text.replace(HD, (x) => { hd.push(x); return "\x04" + (hd.length - 1) + "\x05"; });
+      const back = (x) => x.replace(/\x04(\d+)\x05/g, (_, n) => hd[+n]);
+      const out = [];
+      for (let i = 0; i < t.length; i++) {
+        const c = t[i];
+        if (c === "\\") { i++; continue; }
+        if (c === "`") { const e = t.indexOf("`", i + 1); out.push(back(t.slice(i + 1, e < 0 ? t.length : e))); if (e < 0) break; i = e; continue; }
+        if (c === "$" && t[i + 1] === "(") {
+          let d = 0; let j = i + 1; let sq = false;
+          for (; j < t.length; j++) {
+            const x = t[j];
+            if (sq) { if (x === "'") sq = false; continue; }
+            if (x === "\\") { j++; continue; }
+            if (x === "'") { sq = true; continue; }
+            if (x === "(") d++; else if (x === ")" && --d === 0) break;
+          }
+          out.push(back(t.slice(i + 2, j))); i = j;
+        }
+      }
+      return out;
+    };
+    // fix round 6 (QA-R4-01, S-16): a simple command re-reads text when its command word (after assignments, PREFIX words and
+    // options; quotes removed, so `'zsh' -c`, `env -S 'zsh -c ..'` and `alias.x='!zsh ..'` count) is a shell, eval, `.`/`source`,
+    // `script`, vi/vim/nvim/ex, or `env -S`/`--split-string`; or, unless the command is a pure reader, when a later word is a
+    // shell or another re-reading command (`.` and `source` only in command position). Each `$(`, `(` and backquote starts a new
+    // simple command.
+    const TRIG_ANY = new Set([...REPARSE].filter((x) => x !== "." && x !== "source"));
+    const EDITORS = new Set(["vi", "vim", "nvim", "ex", "view", "rvim", "gvim"]);
+    const firstOf = (x) => path.basename((x.replace(/^[({!$"'`]+/, "").replace(/^[\w.-]+=!?/, "").split(/\s+/)[0] || "").replace(/^[({!$"'`]+/, ""));
+    const cmdTrig = (sg, q) => {
+      const raw = sg.split(/\s+/).filter(Boolean).map((x) => wordText(x, q).replace(/^[({!]+/, ""));
+      let i = 0; let env = false;
+      while (i < raw.length && (raw[i] === "" || /^[A-Za-z_]\w*\+?=/.test(raw[i]) || PREFIX.has(raw[i]) || raw[i].startsWith("-"))) {
+        if (path.basename(raw[i]) === "env") env = true;
+        if (REPARSE.has(raw[i])) return true;                                         // `eval` is a PREFIX word too
+        if (env && /^(-[A-Za-z]*S|--split-string)/.test(raw[i])) return true;
+        i++;
+      }
+      const cmd = i < raw.length ? firstOf(raw[i]) : "";
+      if (REPARSE.has(cmd) || EDITORS.has(cmd) || cmd === "script") return true;
+      if (cmd === "env" && raw.some((x) => /^(-[A-Za-z]*S|--split-string)/.test(x))) return true;
+      if (READERS.has(cmd) && !(cmd === "git" && raw.includes("-c") && raw.some((x) => /alias\.|=!/.test(x)))) return false;
+      return raw.slice(i + 1).some((x) => TRIG_ANY.has(firstOf(x)));
+    };
+    const segTrig = (sg, q) => sg.split(/\$\(|[<>]\(|[()`]/).some((x) => cmdTrig(x, q));
+    const textTrig = (s) => { const mm = stripMap(s, HEREDOC_LINE, true); return mm.s.split(/&&|\|\||;|\n|\|/).some((x) => segTrig(x, mm.q)); };
+    const zshScan = (text, depth) => {
+      if (depth > 6) return true;
+      const m = stripMap(text, HEREDOC_LINE, true);
+      if (parenDyn(m.s)) return true;
+      let anyTrig = false;
+      for (const p of m.s.split(/&&|\|\||;|\n/)) {
+        for (const sg of p.split("|")) if (optHit(sg, m.q)) return true;
+        const trig = p.split("|").some((sg) => segTrig(sg, m.q));
+        if (!trig) {
+          for (const mm of p.matchAll(/\x01(\d+)\x02/g)) { const e = m.q[+mm[1]]; if (e.k === "d") for (const b of subsOf(e.text)) if (zshScan(b, depth + 1)) return true; }
+          continue;
+        }
+        anyTrig = true;
+        // the shell or eval reads the words again after quote removal: `eval node agen\(c\)y.js`, `zsh -c $'..\x28..'`
+        if (parenDyn(p.replace(/\\(.)/g, "$1"))) return true;
+        for (const mm of p.matchAll(/\x01(\d+)\x02/g)) {
+          const e = m.q[+mm[1]];
+          if (p[mm.index - 1] === "$" && e.text.includes("\\")) return true;
+          reread.push(e.text);
+          if (zshScan(e.text, depth + 1)) return true;
+        }
+      }
+      // a heredoc body is read again only when its own command (the words before `<<` back to a separator, plus a pipe on the
+      // rest of its line) re-reads text, or it sits in a substitution of a command that does (`eval "$(cat <<E ..)"`)
+      for (const h of text.matchAll(HD)) {
+        const before = text.slice(0, h.index);
+        const st0 = Math.max(...["\n", ";", "&", "|", "(", "`"].map((c) => before.lastIndexOf(c)));
+        const owner = before.slice(st0 + 1);
+        const rest = h[0].split("\n")[0].replace(/^<<-?\s*(['"]?)\w+\1/, "");
+        const inSub = st0 >= 0 && (before[st0] === "`" || (before[st0] === "(" && before[st0 - 1] === "$"));
+        if (textTrig(owner) || (/\|/.test(rest) && textTrig(rest.slice(rest.indexOf("|") + 1))) || (anyTrig && inSub)) { reread.push(h[3]); if (zshScan(h[3], depth + 1)) return true; }
+        else if (h[1] === "") for (const b of subsOf(h[3])) if (zshScan(b, depth + 1)) return true;
+      }
+      return false;
+    };
+    if (zshScan(full, 0)) refuse("zsh desen/niteleyici sözdizimi (kelimeye bitişik `(`, kelimeye yapışık grup, `(#`) veya glob seçeneğini genişleten komut (setopt, unsetopt, emulate, set -o, kabuk -o/+o/-O) reddedildi (S-13, fail closed).");
+  }
+
   // Read-only git lookups: `git` from PATH, no hooks, no fsmonitor, 5 s each and one 10 s deadline per guard call (spec 0032 §7.4 Push 6).
   // `pre`: the -C / --git-dir / --work-tree options of the judged command (REQ-34). rc -1 = not run, killed or late. Output never reaches a reason.
   const asked = new Map(); let deadline = 0;
@@ -1280,10 +1439,26 @@ function bashBranch(ev) {
       }
       return dynModule(w);
     };
-    for (const seg of dsegs) for (const words of [wordsSplit(seg), wordsJoined(seg)]) {
+    const INTERP_NAMES = ["node", "nodejs", "bun", "deno", "python", "python3", "perl", "ruby", "php", "tsx", "ts-node"];
+    const BRACE = /\{[^{}]*(,|\.\.)[^{}]*\}/;
+    const dynInterp = (x) => {
+      const w = x.replace(/^[({;!]+/, "");
+      if (/^=[^\s=(]/.test(w)) return true;                                          // zsh equals expansion: `=node` is node's path
+      if (!BRACE.test(w)) return false;
+      const { re } = shellRe(w.split("/").pop() || w, false);
+      let rx; try { rx = new RegExp("^" + re + "$", "i"); } catch { return true; }
+      return INTERP_NAMES.some((n) => rx.test(n));
+    };
+    // fix round 6 (S-15c): the text a shell reads again (zsh block above) is judged as its own segments too
+    const rsegs = reread.flatMap((t) => { const mm = stripMap(t, HEREDOC_LINE, true); return segments(mm.s.replace(/\$\(|[<>]\(|`/g, "\n")).map((x) => mm.back(x)); });
+    for (const seg of dsegs.concat(rsegs)) for (const words of [wordsSplit(seg), wordsJoined(seg)]) {
       // S-01b-2 (item 4: the script word and preload values only): in an interpreter command, a word the shell rewrites that
       // could name a harness file or a guarded stem. Checked before the state-folder glob check so the message fits.
-      const ii = words.findIndex((x) => INTERP.test(path.basename(x)));
+      // fix round 6 (S-15): a command word the shell rewrites (`=node`, `n{o..o}de`, `{node,x}`, `$X`, a glob) may be the interpreter
+      const f0 = words.findIndex((x) => !/^[A-Za-z_]\w*\+?=/.test(x));
+      const cands = [words.findIndex((x) => INTERP.test(path.basename(x))), words.findIndex(dynInterp),
+        f0 >= 0 && (DYN.test(words[f0]) || /^=/.test(words[f0])) ? f0 : -1].filter((x) => x >= 0);
+      const ii = cands.length ? Math.min(...cands) : -1;
       const iw = ii >= 0 ? interpWords(words, ii) : null;
       if (iw && ((iw.script !== null && scriptDyn(iw.script)) || iw.mods.some(dynModule))) refuse("yorumlayıcı komutunda harness dosyasına veya korunan bir modüle çözülebilecek değişkenli/glob kelime reddedildi (fail closed).");
       // item 2 (S-02c-3): the interpreter reads its program from stdin or a heredoc and the command mentions a guarded stem
@@ -1318,6 +1493,171 @@ function bashBranch(ev) {
         if (!sub && (afterInterp(ac) || ac === 0)) refuse("agency-config.js alt komut olmadan çalıştırılamaz (alt komut stdin'den veya xargs'tan gelemez).");
         if (sub === "apply") pathless("agency-config.js apply yalnız CEO'nun kendi terminalinde çalışır.");
         if (agent === "ops-steward" && !AGENCY_STEWARD_SUBS.includes(sub)) refuse("ops-steward agency-config.js için yalnız " + AGENCY_STEWARD_SUBS.join(", ") + " alt komutlarını çalıştırabilir.");
+      }
+    }
+    // spec 0042 REQ-5 (7.3), fix round 4 (S-09, S-10): agency.js and its wrapper `agency` by ALLOWLIST, judged once on the whole
+    // command. A command names agency when any word (every segment, heredoc bodies too, both word readings, quotes stripped) has the
+    // basename `agency.js` or `agency` (a word ending in `/` does not count; `harness/agency/`, `.agency/`, `agency.sh` and
+    // `agency-config.js` do not either), a glob word in command or script position could match one of them, or the bare token
+    // appears anywhere. Such a command passes only as (1) exactly one `[node|/path/node] <path>/agency.js|<path>/bin/agency models
+    // [--lane 1|2|3] [--all]` (or the bare wrapper `agency models ...`), optionally inside one pair of parentheses, with no
+    // assignment, wrapper, interpreter option or redirect; (2) the narrow reader exemption; (3) print-only segments. Belt and braces:
+    // NODE_OPTIONS, NODE_PATH, --env-file and the preload flags are refused in such a command whatever else holds.
+    // Reader exemption (fix round 3): one segment, no separator, redirect, substitution, bracket, quote escape or heredoc; the first
+    // word a pure reader (bare or from a system bin dir), or `git diff|show|blame` with no option that runs a program or writes a
+    // file. `git log` stays refused (round-2 gate probe AGR3 line `git log -- harness/bin/agency.js`).
+    const AG_READERS = new Set(["cat", "head", "tail", "wc", "ls", "stat", "grep", "diff", "cmp", "shasum", "file"]);
+    const agReader = (() => {
+      const c = full.trim();
+      if (c === "" || /[;&|<>$`()[\]{}\\\n\r\x03]/.test(c)) return false;
+      const ws = c.split(/[ \t]+/).map((x) => x.replace(/^(["'])(.*)\1$/, "$2"));
+      if (ws.some((x) => /["']/.test(x))) return false;
+      const f = ws[0];
+      if (f.includes("/") && !/^\/(usr\/(local\/)?bin|bin|opt\/homebrew\/bin)\/[^/]+$/.test(f)) return false;
+      const b = path.basename(f);
+      if (AG_READERS.has(b)) return true;
+      if (b !== "git" || !["diff", "show", "blame"].includes(ws[1])) return false;
+      return !ws.slice(2).some((y) => /^-c/.test(y) || y === "-p" || /^--(ext-diff|textconv|output|paginate|config-env|exec-path|git-dir|work-tree)/.test(y));
+    })();
+    {
+      const AG_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "yash", "csh", "tcsh", "fish", "ash", "rbash", "pdksh", "oksh", "posh"]);
+      const AG_LEAD = new Set(["find", "xargs", "awk", "gawk", "nawk", "mawk", "git", "env", "sort", "busybox", "npx", "pnpx", "bunx", "npm", "pnpm", "yarn", "-exec", "-execdir", "-ok", "-okdir"]);
+      const AG_PURE = new Set(["grep", "egrep", "fgrep", "rg", "echo", "printf", "ls", "cat", "wc", "head", "tail"]);
+      const st = (x) => x.replace(/^[({"'`]+/, "").replace(/[)};"'`]+$/, "");
+      const bn = (x) => path.basename(st(x)).toLowerCase();
+      const leadWord = (y) => { const b = bn(y); return AGENCY_WRAPPERS.has(b) || AG_SHELLS.has(b) || INTERP.test(b) || AG_LEAD.has(b) || AG_LEAD.has(y); };
+      const readings = (t) => [wordsSplit(t), wordsJoined(t)].map((ws) => ws.map(st).filter(Boolean));
+      // A: the name as a word (its basename, also after `X=`), a glob that could match it, or the bare token in the text
+      const agName = (x) => { const s = st(x); if (s === "" || /\/$/.test(s)) return false; const b = path.basename(s).toLowerCase(); return b === "agency.js" || b === "agency"; };
+      const agGlob = (x) => {
+        const b = path.basename(st(x)); if (!/[*?[]/.test(b) && !BRACE.test(b)) return false;
+        let re = "";
+        for (let i = 0; i < b.length; i++) {
+          const ch = b[i];
+          const bm = ch === "{" ? /^\{[^{}]*(,|\.\.)[^{}]*\}/.exec(b.slice(i)) : null;   // fix round 6 (S-15): brace expansion
+          if (bm) { re += ".*"; i += bm[0].length - 1; }
+          else if (ch === "*") re += ".*";
+          else if (ch === "?") re += ".";
+          else if (ch === "[" && b.indexOf("]", i + 2) > 0) { re += "."; i = b.indexOf("]", i + 2); }
+          else re += ch.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&");
+        }
+        const r = new RegExp("^" + re + "$", "i");
+        return r.test("agency.js") || r.test("agency");
+      };
+      const tok = (t) => AGENCY_TOKEN_ANY.test(t) || AGENCY_TOKEN_ANY.test(joined(t)) || AGENCY_PATH_ANY.test(t) || AGENCY_PATH_ANY.test(joined(t));
+      // quote-aware segments (with the separator after each) plus a plain split of the raw text, so heredoc bodies are read too
+      const parts = map.s.split(/(&&|\|\||;|\||\n)/);
+      const qsegs = [];
+      for (let i = 0; i < parts.length; i += 2) { const t = parts[i].trim(); if (t) qsegs.push({ text: map.back(t), pipeOut: parts[i + 1] === "|" }); }
+      const allSegs = qsegs.map((x) => x.text).concat(full.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean), rsegs);
+      const views = [];
+      for (const t of allSegs) for (const ws of readings(t)) {
+        const firstCmd = ws.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x));
+        views.push({ ws, cmdPos: (i) => i === firstCmd || ws.slice(firstCmd < 0 ? 0 : firstCmd, i).some(leadWord) });
+      }
+      // a glob counts as the command word, or after an interpreter, shell or wrapper when it has a literal character
+      const globAt = (ws, i) => {
+        if (!agGlob(ws[i])) return false;
+        const first = ws.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x));
+        if (i === first) return true;
+        return /[^*?[\]]/.test(path.basename(st(ws[i]))) && first >= 0
+          && ws.slice(first, i).some((w) => { const b = bn(w); return INTERP.test(b) || AG_SHELLS.has(b) || AGENCY_WRAPPERS.has(b) || dynInterp(st(w)); });
+      };
+      // fix round 5 (S-13): a command word, or an interpreter's script word, that holds pattern or escape syntax after the shell's
+      // own join (`(`, `)`, `|`, `^`, a backslash, a `#` or `~` inside the word) could become the tool's name; it counts as naming
+      // the tool (fail closed). Not a name: a comment (`#...`), an arithmetic start (`((`, `$((`), pure operator punctuation, a
+      // function definition `name()`. `$` and glob forms stay with scriptDyn and agGlob above. Read on the quote-aware segments,
+      // shell join only (the plain split also holds heredoc bodies and the inside of quoted text).
+      const nonLitW = (x) => !/^#/.test(x) && !/^\$?\(\(/.test(x) && !/^[<>&|;()!{}[\]:]+$/.test(x)
+        && (/[()|^\\]/.test(x) || /.#/.test(x) || /.~|^~(?!\/|$)/.test(x));
+      // fix round 6 (S-15a): a command word (the first non-assignment word, and the word after a wrapper, shell, `!`, `{`, `if`...)
+      // that is not plain `[A-Za-z0-9_./-]` text names the tool: equals expansion `=node`, brace expansion, `$X`, a glob, quotes
+      // or escapes. Not a name: shell punctuation, `[`/`[[`, a comment, an arithmetic start, an `a<b`/`i++` arithmetic piece, a
+      // case pattern (`x)`), a function definition `name()`.
+      const CMD_PASS = new Set([...AGENCY_WRAPPERS, ...AG_SHELLS, "!", "{", "(", "if", "then", "do", "else", "elif", "while", "until", "noglob", "nocorrect", "-exec", "-execdir", "-ok", "-okdir"]);
+      const nonLitCmd = (x) => x !== "" && !/^[A-Za-z0-9_./-]+$/.test(x) && !/^#/.test(x) && !/^\$?\(\(/.test(x)
+        && !/^[<>&|;()!{}[\]:]+$/.test(x) && !/^[^=$`{}()|^\\#~*?[\]'",:%@!][\w./+<>=&@:,%-]*$/.test(x);
+      const cmdIdx = (ws) => {
+        const out = []; let i = ws.findIndex((x) => !/^[A-Za-z_]\w*\+?=/.test(x));
+        while (i >= 0 && i < ws.length) {
+          out.push(i);
+          if (!CMD_PASS.has(bn(ws[i]))) break;
+          let j = i + 1;
+          while (j < ws.length && (/^-/.test(ws[j]) || /^[A-Za-z_]\w*\+?=/.test(ws[j]) || /^\d+(\.\d+)?[smhd]?$/.test(ws[j]))) j++;
+          i = j;
+        }
+        return out;
+      };
+      const nonLit = (ws, raw) => {
+        const f = ws.findIndex((x) => !/^[A-Za-z_]\w*\+?=/.test(x));
+        if (f < 0) return false;
+        const cw = ws[f].replace(/^([A-Za-z_][\w.-]*)\(\)?\{?$/, "$1");             // `name()` / `name(` (st cut its `)`): a function
+        if (nonLitW(cw)) return true;
+        for (const i of cmdIdx(ws)) {
+          const w = ws[i].replace(/^\$'/, "").replace(/^([A-Za-z_][\w.-]*)\(\)?\{?$/, "$1");
+          if (i === f && raw && /^[^(]*\)$/.test(raw[f] || "")) continue;            // a case pattern `x)` / `*)`
+          if (i !== f && /^(\$\(|`)cat$/.test(ws[i]) && (ws[i + 1] === undefined || /^<</.test(ws[i + 1]))) continue;   // `sh -c "$(cat <<E": the body is re-read text, judged
+          if (nonLitCmd(w)) return true;
+        }
+        const ii = ws.findIndex((x) => INTERP.test(path.basename(x)) || dynInterp(x));
+        const s = ii >= 0 ? interpWords(ws, ii).script : null;
+        return s !== null && (nonLitW(s) || BRACE.test(s) || /^=/.test(s));
+      };
+      const joinedNonLit = (t0) => { const t = t0.replace(/\$'([^'\\]*)'/g, "'$1'"); return nonLit(readings(t)[1], wordsJoined(t).filter((x) => st(x))); };
+      const wsNames = (ws) => ws.some((x, i) => agName(x) || globAt(ws, i));
+      const segNames = (t) => tok(t) || readings(t).some(wsNames) || joinedNonLit(t);
+      const named = tok(full) || views.some((v) => wsNames(v.ws)) || qsegs.some((sg) => joinedNonLit(sg.text)) || rsegs.some(joinedNonLit);
+      if (named) {
+        // C: preload and environment routes that rewrite the process before agency.js runs (S-09)
+        const preload = (x) => /^(-r|--require|--import|--loader|--experimental-loader)(=|$)/.test(x);
+        if (/NODE_OPTIONS|NODE_PATH|--env-file/i.test(full) || /NODE_OPTIONS|NODE_PATH|--env-file/i.test(joined(full)) || views.some((v) => v.ws.some(preload)))
+          refuse("agency adının geçtiği komutta NODE_OPTIONS, NODE_PATH, --env-file veya ön yükleme bayrağı (-r, --require, --import, --loader) reddedildi.");
+        // B1: the one run that passes; `sub` is the parsed shape ([node] <agency path> <words...>) or null
+        const shapeOf = (cmd, parens) => {
+          let c = cmd.trim();
+          const pm = parens ? /^\(\s*([^()]*?)\s*\)$/.exec(c) : null;
+          if (pm) c = pm[1];
+          if (!/^[A-Za-z0-9_.\/ \t-]+$/.test(c)) return null;
+          const ws = c.split(/[ \t]+/);
+          const node = /^(node|\/[A-Za-z0-9_.\/-]*\/node)$/.test(ws[0]);
+          const s = ws[node ? 1 : 0] || "";
+          if (s.startsWith("-") || !(/(^|\/)agency\.js$/.test(s) || /(^|\/)bin\/agency$/.test(s) || (!node && s === "agency"))) return null;
+          return ws.slice(node ? 2 : 1);
+        };
+        const modelsShape = (sh) => sh !== null && sh[0] === "models" && (() => {
+          let lane = false; let all = false;
+          for (let k = 1; k < sh.length; k++) {
+            if (sh[k] === "--all" && !all) { all = true; continue; }
+            if (sh[k] === "--lane" && !lane && /^[123]$/.test(sh[k + 1] || "")) { lane = true; k++; continue; }
+            return false;
+          }
+          return true;
+        })();
+        const shape = shapeOf(full, true);
+        // B1 shell form (fix round 4 ruling): exactly `sh|bash|zsh -c '<S>'` (shell by basename, `-c` its only option, nothing
+        // before it, nothing after the one single-quoted argument) passes iff the literal S, parsed alone, is itself the B1 form
+        const shWrap = /^(?:\/[A-Za-z0-9_.\/-]*\/)?(?:sh|bash|zsh)[ \t]+-c[ \t]+'([^']*)'$/.exec(full.trim());
+        const agModels = modelsShape(shape) || (shWrap !== null && modelsShape(shapeOf(shWrap[1], false)));
+        // B3: every segment that names agency only prints to the terminal (a plain reader, no pipe out, no redirect, substitution,
+        // background, leading assignment or `--pre` program) and the command has no heredoc or here-string
+        const pure = (sg) => {
+          if (sg.pipeOut || /[&<>$`(){}\\]/.test(sg.text)) return false;
+          const ws = wordsSplit(sg.text);
+          return ws.length > 0 && AG_PURE.has(ws[0].toLowerCase()) && !ws.some((x) => /^--pre/.test(x));
+        };
+        // a segment that can change what a later word means in this shell (alias, function, hash, PATH, cd, source, set...)
+        const AG_STATE = new Set(["alias", "unalias", "function", "hash", "enable", "disable", "source", ".", "eval", "builtin", "command",
+          "setopt", "unsetopt", "set", "shopt", "export", "typeset", "declare", "readonly", "local", "cd", "pushd", "popd", "trap", "exec",
+          "emulate", "autoload", "zmodload", "rehash", "unhash"]);
+        const stateSeg = (t) => {
+          const ws = wordsSplit(t);
+          return /[(){}]/.test(t) || (ws.length > 0 && ws.every((x) => /^[A-Za-z_]\w*\+?=/.test(x))) || (ws.length > 0 && AG_STATE.has(ws[0].toLowerCase()));
+        };
+        const printOnly = !full.includes("<<") && qsegs.every((sg) => (segNames(sg.text) ? pure(sg) : !stateSeg(sg.text)));
+        if (!(agModels || agReader || printOnly)) {
+          if (shape !== null) pathless("agency.js onboard, mode, plan veya alt komutsuz yalnız CEO'nun kendi terminalinde çalışır (yalnız models serbest).");
+          else refuse("agency adının geçtiği komut izin listesinde değil: yalnız tek başına `[node] <yol>/agency.js models [--lane 1-3] [--all]`, salt okuyucu veya yalnız ekrana yazan komut geçer (fail closed).");
+        }
       }
     }
     // the project config file: no agent deletes, moves, truncates, overwrites or redirects into it (AC-29)
@@ -1410,3 +1750,4 @@ process.stdin.on("end", () => {
   if (ev.tool_name !== "Bash") process.exit(0);
   bashBranch(ev);
 });
+
