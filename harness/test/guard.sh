@@ -2479,6 +2479,7 @@ for who in - polyglot-engineer qa-engineer ops-steward; do
   dk deny $who auto "sh -c 'node -e \"$S1\"'"
   dk deny $who auto "node -e \"require('./harness/bin/agency-config.js').cmdApply('d','t','r',()=>0)\""
   dk deny $who auto "node -e \"x('./harness/bin/agency-config.js')\""
+  dk deny $who auto "node -e \"x('./agency-config')\""
   dk deny $who auto "node -e \"console.log('tt')\""
   dk deny $who auto "node -r ./harness/bin/agency-config.js -e 1"
   dk deny $who auto "node --import ./harness/bin/agency-config.js -e 1"
