@@ -35,4 +35,13 @@ The sessions preparing specs 0040 and 0041 supplied facts that replace the C2 an
 | The `node -e` check was refused by the session guard (it read a word as a glob that could reach the desk folders); replaced by a file read | AC-3, §9 |
 | `database-engineer` moved from disabled to enabled: 0041 REQ-2 calls it on a Lane 3 schema change and this profile keeps Lane 3; new units other than stack and UI units follow `audit-heavy` | Summary, REQ-1, AC-2, §7.1, Assumptions |
 
+## Diff read after the update
+
+`spec-critic`, diff b9c3cac to eec0126: PASS (0 HIGH, 0 MEDIUM, 1 LOW, 1 INFO).
+
+| Id | Severity | Finding | Section changed |
+|---|---|---|---|
+| D-1 | LOW | "the profile that also has Lane 3" is not unique to `audit-heavy` (`mobile-studio` has it too) | §7.1 |
+| D-2 | INFO | the profile widens what 0040 and 0041 say about where the new units are enabled, without saying so | §7.1 |
+
 AC-1 and AC-2 were tried on a scratch copy of `harness/` and `profiles/` with the §7.1 block for today's units: `validate` printed `ok`, `effective.units` and `effective.lanes.max` matched.

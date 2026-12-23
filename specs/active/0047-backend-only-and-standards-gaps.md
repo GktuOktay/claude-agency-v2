@@ -105,9 +105,9 @@ lanes:
 ```
 Expected change at implementation head: `enable` gains `node-engineer`, `go-engineer`, `rust-engineer` (0040) and `database-engineer` (0041) and loses `polyglot-engineer` (0040); `disable` gains `vue-engineer`, `angular-engineer` (0040) and `graphic-designer` (0044).
 
-Placing rule, for units added after today: a backend stack unit is enabled; a unit whose job is screens, front-end code or visual assets is disabled; any other new unit is placed as `audit-heavy` places it, the profile that also has Lane 3. A removed unit is dropped. Only units whose file exists are listed: the loader refuses an unknown name (F1). The `.md` states the same rule.
+Placing rule, for units added after today: a backend stack unit is enabled; a unit whose job is screens, front-end code or visual assets is disabled; any other new unit is placed as `audit-heavy` places it. A removed unit is dropped. Only units whose file exists are listed: the loader refuses an unknown name (F1). The `.md` states the same rule.
 
-So `database-engineer` is enabled: 0041 REQ-2 has the main session call it for a Lane 3 schema change, and this profile keeps Lane 3 open. 0041 §7.1 names `audit-heavy` as the profile that enables it; this spec, delivered later, adds `backend-only`.
+So `database-engineer` is enabled: 0041 REQ-2 has the main session call it for a Lane 3 schema change, and this profile keeps Lane 3 open. 0040 §7.1 enables `node-engineer` only in `audit-heavy` and `go-engineer`, `rust-engineer` in no profile, and 0041 §7.1 enables `database-engineer` only in `audit-heavy`; this spec, delivered later, also enables all four in `backend-only`.
 
 `profiles/backend-only.md` follows the shape of `solo-web.md`. Its block line `models: {}` counts as equal to the absent `models` key in the `.yml`. Fits: a product with a backend and API only, whose screens (if any) are built by an outside team. Under `Per-unit model overrides`: `- none (every unit keeps the model in its own file)`. Under `Default lane habit`: `Lane by risk, up to lane 3.` Lane impact: none. Trade-offs: no screens, design or store copy; F9 in plain words. `profiles/README.md` gets the row `backend-only.md | API and backend only, UI built outside, lanes 0 to 3`.
 
@@ -191,7 +191,7 @@ LOG-3 activity scope and retention under KVKK, and LOG-4 retention and scope und
 - Any change to HRD-1.
 
 ## 14. Open questions and Spec critic findings
-Open questions: none. Gates, round 1, head b9c3cac: `spec-critic` PASS (0 HIGH, 4 MEDIUM, 3 LOW); `appsec` PASS (0 HIGH, 1 MEDIUM, 4 LOW, 2 INFO). All folded; no round 2 (nothing HIGH). After the gates, the delivery order, placing rule, AC-2, F7 and AC-10 were updated with facts about specs 0040, 0041 and 0044 (replaces the C2 and C4 folds); no gate has read that update. AC-3 was also changed from a `node -e` command to a file read, because the session guard refused that command. Then `database-engineer` was moved from disabled to enabled (coordinating session's review: 0041 REQ-2). Table: `docs/kanit/0047-gates-r1.md`.
+Open questions: none. Gates, round 1, head b9c3cac: `spec-critic` PASS (0 HIGH, 4 MEDIUM, 3 LOW); `appsec` PASS (0 HIGH, 1 MEDIUM, 4 LOW, 2 INFO). All folded; no round 2 (nothing HIGH). After the gates, the delivery order, placing rule, AC-2, F7 and AC-10 were updated with facts about specs 0040, 0041 and 0044 (replaces the C2 and C4 folds); the round-1 gates did not read that update. AC-3 was also changed from a `node -e` command to a file read, because the session guard refused that command. Then `database-engineer` was moved from disabled to enabled (coordinating session's review: 0041 REQ-2). A fresh `spec-critic` then read the diff from b9c3cac to eec0126: PASS (0 HIGH, 0 MEDIUM, 1 LOW, 1 INFO), both folded. Table: `docs/kanit/0047-gates-r1.md`.
 
 ---
 ## Signature record (CEO only)
