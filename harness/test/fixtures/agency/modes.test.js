@@ -480,7 +480,8 @@ function pins() {
     return r.status + '|' + r.stdout + '|' + r.stderr;
   };
   const a = startOut(null);
-  say(a === '0|' + SS_NONE_43FD998 + '|', 'AC-6 pin: no profile, no project config equals the 43fd998 output', a);
+  // The desk word in "defaults:" depends on the host: tabtab where the literal was captured, local on the CI runner.
+  say(a === '0|' + SS_NONE_43FD998 + '|' || a === '0|' + SS_NONE_43FD998.replace('en tabtab dotnet', 'en local dotnet') + '|', 'AC-6 pin: no profile, no project config equals the 43fd998 output', a);
   const b = startOut('profile: mobile-studio\n');
   say(b === '0|' + SS_PROFILE_43FD998 + '|', 'AC-6 pin: no profile, project config equals the 43fd998 output', b);
   const m = startOut('models:\n  ops-steward: sonnet\n');
