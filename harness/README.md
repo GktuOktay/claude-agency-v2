@@ -65,7 +65,7 @@ Spec'teki adı: "an exact path may open an enforcement file, a glob never does" 
 3. Yol kilitli değildir (aşağıdaki liste).
 4. O kökün tek aktif spec'i geçerli imzalıdır. `specs/` klasörü yoksa, aktif spec sayısı 1 değilse, kayıt eksik ya da geçersizse, git ya da anahtar sorgusu başarısızsa yetki yoktur.
 5. İmzası doğrulanan baytlardaki `Unlocks:` listesinde `*` ve `?` içermeyen, köke göre yola bayt bayt eşit bir girdi vardır. Harf büyüklüğü her işletim sisteminde tam eşleşmelidir (`claude.md`, `CLAUDE.md` dosyasını açmaz).
-6. Çağıran ana oturumdur ya da şu birimlerden biridir: `polyglot-engineer`, `dotnet-engineer`, `react-engineer`, `devops-sre`. Başka bir birim için karar yine "sor" olur.
+6. Çağıran ana oturumdur ya da şu birimlerden biridir: `polyglot-engineer`, `dotnet-engineer`, `react-engineer`, `devops-sre`, `node-engineer`. Başka bir birim için karar yine "sor" olur.
 
 Koşullardan biri sağlanmazsa karar değişmez: sorar, pencerenin kanıtlanmadığı kipte reddeder. Hook'lar görüş vermediğinde düzenleme hemen geçmiş sayılmaz: `auto` kipinde son sözü uygulamanın kendi izin denetimi söyler. Uygulama reddederse görev durur ve rapor eder; `Bash` ya da yorumlayıcı ile dolanılmaz.
 

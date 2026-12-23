@@ -315,6 +315,9 @@ t "AC-16 caller: scout, mode auto: refused"                        deny "$(gx "$
 t "AC-16 caller: scout, mode auto: exactly the path text of 7.7"   0    "$(PATHTEXT 'CLAUDE.md' | cmp -s - "$T/last.err"; echo $?)"
 t "AC-16 caller: agent_type somethingNew asks"                     ask  "$(gx "$WL" Edit "$WL/CLAUDE.md" - somethingNew)"
 t "AC-16 caller: scout still writes signed code (no output)"       none "$(gx "$WL" Write "$WL/src/a.cs" - scout)"
+# spec 0040 AC-8, AC-10: node-engineer is a listed caller
+t "0040 caller: node-engineer, signed exact path: no output"       none "$(gx "$WL" Edit "$WL/harness/gate.js" - node-engineer)"
+t "0040 caller: node-engineer, mode auto: no refusal"              none "$(gx "$WL" Edit "$WL/harness/gate.js" auto node-engineer)"
 # nested roots: w1 a plain directory; w2, w3 linked worktrees of WL (D-8)
 mkdir -p "$WL/.claude/worktrees/w1"
 t "AC-16 nested root w1 (no spec of its own): CLAUDE.md asks"      ask  "$(g "$WL" Write "$WL/.claude/worktrees/w1/CLAUDE.md")"
@@ -591,6 +594,7 @@ if [ "$(uname -s)" = Darwin ]; then
     t "fold signed: $sp is not opened (asks)"                        ask  "$(g "$WFS" Write "$WFS/$sp")"
     t "fold signed: $sp in mode auto exits 2"                        deny "$(g "$WFS" Write "$WFS/$sp" auto)"
     t "fold signed: $sp by polyglot-engineer is not opened"          ask  "$(gx "$WFS" Edit "$WFS/$sp" - polyglot-engineer)"
+    t "fold signed: $sp by node-engineer is not opened"              ask  "$(gx "$WFS" Edit "$WFS/$sp" - node-engineer)"
   done
   t "fold signed: firmlink prefix with U+017F + named file asks"     ask  "$(g "$WFS" Write "/Sy${LS}tem/Volumes/Data$WFS/harness/stop.js")"
   t "fold signed: firmlink prefix in plain upper case still opens it (unchanged)" none "$(g "$WFS" Write "/SYSTEM/VOLUMES/DATA$WFS/harness/stop.js")"

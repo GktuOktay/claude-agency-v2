@@ -442,6 +442,9 @@ function literal(T) {
   t("NFD and NFC forms of the test name differ", true, NFDJS !== NFCJS);
   for (const agent of ["polyglot-engineer", "dotnet-engineer", "react-engineer", "devops-sre"]) t(`agentType ${agent} -> allow`, "allow", dec("lit1", "CLAUDE.md", { agent }));
   for (const agent of ["scout", "product-manager", "somethingNew", "", "Polyglot-Engineer", "polyglot-engineer "]) t(`agentType '${agent}' -> ask`, "ask", dec("lit1", "CLAUDE.md", { agent }));
+  // spec 0040 AC-10: node-engineer is a listed caller; a near-miss spelling and the other stack units are not
+  t("agentType node-engineer with a signed exact path -> allow", "allow", dec("lit1", "CLAUDE.md", { agent: "node-engineer" }));
+  for (const agent of ["Node-Engineer", "node-engineer ", "go-engineer", "rust-engineer", "vue-engineer", "angular-engineer"]) t(`agentType '${agent}' -> ask`, "ask", dec("lit1", "CLAUDE.md", { agent }));
   t("agentType absent (main session) -> allow", "allow", dec("lit1", "CLAUDE.md"));
   t("agentType null counts as absent -> allow", "allow", dec("lit1", "CLAUDE.md", { over: { agentType: null } }));
   // every mode: an unlocked enforcement file is allowed like signed code, an unmet condition follows §7.7
