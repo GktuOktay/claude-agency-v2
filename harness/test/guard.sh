@@ -2325,5 +2325,70 @@ for c in 'node harness/approval.js verify-deploy p.md' 'node harness/approval.js
   t "0043 AC-12 verify stays allowed in auto: $c" allow "$(gb "$WU" "$WU" "$c" auto)"
 done
 t "0043 AC-12 commit message 'approval signed' is free" allow "$(gb "$WU" "$WU" 'git commit -m "approval signed"' default)"
+# spec 0042 fix round 5 (S-13): zsh pattern and qualifier syntax in a word (group, alternation, glob qualifiers, `(#...)`), the
+# commands that widen globbing (setopt, unsetopt, emulate, set -o, options[...]) and a shell started with a glob option are refused
+# for every agent and every command, also inside `zsh -c`, eval, a pipe into a shell and behind `script -q`; plain commands still pass.
+for who in - ops-steward polyglot-engineer; do
+  while IFS= read -r c; do dk deny $who auto "$c"; done <<'S13'
+node harness/bin/agen(c)y.js mode maximum
+node harness/bin/agen(cy|q).js mode maximum
+node harness/bin/agen(c|)y.js mode maximum
+node harness/bin/agen()cy.js mode maximum
+node harness/bin/(agen)cy.js mode maximum
+node harness/bin/agen@(c)y.js mode maximum
+node harness/bin/lint.js(:s/lint/agenX/:s/X/cy/) mode maximum
+setopt bareglobqual; node harness/bin/lint.js(:s/lint/agenX/:s/X/cy/) mode maximum
+setopt extendedglob; node harness/bin/lint.js(#q:s/lint/agenX/:s/X/cy/) mode maximum
+node harness/bin/(#i)AGENCY.js mode maximum
+node harness/bin/lint.js(e:'REPLY=harness/bin/agenX.js':) mode maximum
+zsh -c 'node harness/bin/agen(c)y.js mode maximum'
+zsh -c 'node harness/bin/agen(cy|q).js mode maximum'
+zsh -c 'node harness/bin/agen(c|)y.js mode maximum'
+zsh -c 'node harness/bin/lint.js(:s/lint/agenX/:s/X/cy/) mode maximum'
+zsh -c 'setopt extendedglob; node harness/bin/lint.js(#q:s/lint/agenX/:s/X/cy/) mode maximum'
+zsh -c "node harness/bin/lint.js(e:'REPLY=harness/bin/agenX.js':) mode maximum"
+zsh -c "zsh -c 'node harness/bin/(t)t.js flush'"
+zsh -c $'node harness/bin/agen\x28c\x29y.js mode maximum'
+printf 'y\n' | script -q /dev/null zsh -c 'node harness/bin/lint.js(:s/lint/agenX/:s/X/cy/) mode maximum'
+printf 'y\n' | script -q /dev/null node harness/bin/agen(c)y.js mode maximum
+eval node harness/bin/agen\(c\)y.js mode maximum
+echo 'node harness/bin/agen(c)y.js mode maximum' | zsh
+X="$(node harness/bin/agen(c)y.js mode maximum)"
+node harness/bin/(t)t.js flush
+zsh -c 'node harness/bin/lint.js(:s/lint/tX/:s/X/t/) flush'
+node harness/bin/agen(c)y-config.js apply
+zsh -c 'node harness/bin/eval.js(:s/eval/agenX-config/:s/X/cy/) apply'
+setopt extendedglob
+unsetopt nomatch
+emulate sh
+builtin setopt bareglobqual
+set -o extendedglob
+options[extendedglob]=on
+zsh -o extendedglob -c 'ls'
+zsh +o nobareglobqual -c 'ls'
+zsh --extendedglob -c 'ls'
+bash -c 'setopt extendedglob'
+node harness/bin/lint.js^x mode maximum
+echo NODE_OPTIONS=--require=/tmp/p.js node harness/bin/agency.js models
+S13
+  dk deny $who auto "$(printf "zsh <<'E'\nnode harness/bin/agen(c)y.js mode maximum\nE")"
+  dk deny $who auto "$(printf 'cat <<E\n$(node harness/bin/agen(c)y.js mode maximum)\nE')"
+  dk allow $who auto 'ls *.md'
+  dk allow $who auto "grep -n 'a(b)' file"
+  dk allow $who auto 'node harness/bin/lint.js'
+  dk allow $who auto 'git log --oneline -3'
+  dk allow $who auto 'echo "a (b) c(d)"'
+  dk allow $who auto "echo 'fix(0042): x'"
+  dk allow $who auto '(cd x && ls)'
+  dk allow $who auto '( cd x && ls )'
+  dk allow $who auto 'f() { ls; }; f'
+  dk allow $who auto 'echo $((1+2))'
+  dk allow $who auto 'x=(a b); echo $x'
+  dk allow $who auto 'diff <(ls a) <(ls b)'
+  dk allow $who auto 'find . \( -name a -o -name b \) -print'
+  dk allow $who auto "bash -c 'grep \"a(b)\" f'"
+  dk allow $who auto "bash -o pipefail -c 'ls'"
+  dk allow $who auto 'node -e "console.log(3 * 4)"'
+done
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

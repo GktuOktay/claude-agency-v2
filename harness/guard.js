@@ -840,6 +840,127 @@ function bashBranch(ev) {
   const map = stripMap(full, HEREDOC_LINE, true);                                 // spec 0011 R-1: the heredoc's own line stays
   const views = opaque ? [map.s, full.replace(/["'`()]/g, " ").replace(/\$\s/g, " ")] : [map.s];
 
+  // spec 0042 fix round 5 (S-13): zsh reads `(`, `|` and `#` inside a word as pattern syntax (`agen(c)y.js`, `agen(cy|q).js`,
+  // `agen(c|)y.js`, `lint.js(:s/lint/agenX/:s/X/cy/)`, `(#q...)`, `(e:...:)`), so such a word can turn into any file name. For every
+  // agent and every command: an unquoted `(` glued to a word, a group glued to a word after it, or `(#` is refused, at every level a
+  // shell reads the text again (quoted text in a pipeline that runs a shell, eval, trap...; command substitutions; heredoc bodies).
+  // So are the commands and shell flags that widen globbing: setopt, unsetopt, emulate, set -o/+o <glob option>, options[...],
+  // a shell with -o/+o/-O (or a zsh option letter outside c f i l x e v u n s) or a long option naming a glob option. Fail closed.
+  {
+    const RE_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "yash", "csh", "tcsh", "fish", "ash", "rbash", "pdksh", "oksh", "posh"]);
+    const REPARSE = new Set([...RE_SHELLS, "eval", "source", ".", "trap", "alias", "fc", "sched", "watch", "su", "runuser", "parallel", "tmux", "screen", "expect"]);
+    const OPT_CMDS = new Set(["setopt", "unsetopt", "emulate"]);
+    const PREFIX = new Set(["builtin", "command", "exec", "noglob", "nocorrect", "sudo", "doas", "env", "time", "nice", "nohup", "eval",
+      "then", "do", "else", "elif", "if", "while", "until", "!", "{", "xargs"]);
+    const READERS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "echo", "printf", "which", "type", "whereis", "man", "ls", "cat", "head", "tail", "wc", "git", "file", "stat"]);
+    const GLOB_OPT = /glob|qual|subst|ksh|extended|magic|equals|brace|emul/i;
+    // an unquoted `(` glued to the word before it, or a `)` glued to the word after it whose `(` (paired backwards, locally) does not
+    // open a substitution (`$(`, `<(`, `>(`); a `(` after a space, an operator, `(`, `$`, `<`, `>` or `name=` opens a substitution,
+    // subshell, arithmetic, array or group; `name()` followed by a space, `{`, an operator or the end is a function. Escaped
+    // parentheses are literal here (a shell that reads the text again is checked on its unescaped form by the caller).
+    const parenDyn = (s) => {
+      if (/\(#/.test(s)) return true;
+      const esc = (i) => { let n = 0; for (let j = i - 1; j >= 0 && s[j] === "\\"; j--) n++; return n % 2 === 1; };
+      for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if ((c !== "(" && c !== ")") || esc(i)) continue;
+        if (c === "(") {
+          const p = i === 0 ? " " : s[i - 1];
+          if (s[i + 1] === ")" && /[\w.-]/.test(p) && (i + 2 >= s.length || /[\s{;&|]/.test(s[i + 2]))) { i++; continue; }
+          if (/[\s(;&|`$<>]/.test(p)) continue;
+          if (p === "=" && /^([A-Za-z_]\w*)?=$/.test(/(\S*)$/.exec(s.slice(0, i))[1])) continue;
+          return true;
+        }
+        if (i + 1 >= s.length || /[\s;&|)<>`]/.test(s[i + 1])) continue;
+        let d = 1; let j = i - 1;
+        for (; j >= 0; j--) {
+          if ((s[j] !== "(" && s[j] !== ")") || esc(j)) continue;
+          d += s[j] === ")" ? 1 : -1;
+          if (d === 0) break;
+        }
+        if (j > 0 && /[$<>]/.test(s[j - 1])) continue;
+        return true;
+      }
+      return false;
+    };
+    const wordText = (x, q) => x.replace(MARK, (_, n) => q[+n].text);
+    const optHit = (seg, q) => {
+      const ws = seg.split(/\s+/).filter(Boolean).map((x) => wordText(x, q).replace(/^[({!]+/, ""));
+      if (ws.some((x) => /^options\[/.test(x))) return true;
+      let i = 0;
+      while (i < ws.length && (ws[i] === "" || /^[A-Za-z_]\w*\+?=/.test(ws[i]) || PREFIX.has(ws[i]) || ws[i].startsWith("-"))) i++;
+      const cmd = i < ws.length ? path.basename(ws[i]) : "";
+      if (OPT_CMDS.has(cmd)) return true;
+      if (cmd === "set" && ws.slice(i + 1).some((x, j, a) => /^[-+][A-Za-z]*o$/.test(x) && GLOB_OPT.test(a[j + 1] || ""))) return true;
+      if (READERS.has(cmd)) return false;
+      for (let j = 0; j < ws.length; j++) {
+        const b = path.basename(ws[j]);
+        if (!RE_SHELLS.has(b)) continue;
+        for (let k = j + 1; k < ws.length && /^[-+]/.test(ws[k]); k++) {
+          const f = ws[k];
+          if (/^--./.test(f)) { if (GLOB_OPT.test(f)) return true; continue; }
+          if (/^[-+][A-Za-z]*o$/.test(f)) { if (GLOB_OPT.test(ws[k + 1] || "")) return true; k++; continue; }
+          if (b === "zsh" && /^[-+][A-Za-z]*[^-+cfilxevunso]/.test(f)) return true;
+        }
+      }
+      return false;
+    };
+    // `$(...)` and backquote bodies of a text (heredoc bodies kept whole), as the shell runs them
+    const HD = /<<-?\s*(['"]?)(\w+)['"]?[^\n]*\n((?:[\s\S]*?\n)?)[ \t]*\2(?=\s|$)/g;
+    const subsOf = (text) => {
+      const hd = [];
+      const t = text.replace(HD, (x) => { hd.push(x); return "\x04" + (hd.length - 1) + "\x05"; });
+      const back = (x) => x.replace(/\x04(\d+)\x05/g, (_, n) => hd[+n]);
+      const out = [];
+      for (let i = 0; i < t.length; i++) {
+        const c = t[i];
+        if (c === "\\") { i++; continue; }
+        if (c === "`") { const e = t.indexOf("`", i + 1); out.push(back(t.slice(i + 1, e < 0 ? t.length : e))); if (e < 0) break; i = e; continue; }
+        if (c === "$" && t[i + 1] === "(") {
+          let d = 0; let j = i + 1; let sq = false;
+          for (; j < t.length; j++) {
+            const x = t[j];
+            if (sq) { if (x === "'") sq = false; continue; }
+            if (x === "\\") { j++; continue; }
+            if (x === "'") { sq = true; continue; }
+            if (x === "(") d++; else if (x === ")" && --d === 0) break;
+          }
+          out.push(back(t.slice(i + 2, j))); i = j;
+        }
+      }
+      return out;
+    };
+    const zshScan = (text, depth) => {
+      if (depth > 6) return true;
+      const m = stripMap(text, HEREDOC_LINE, true);
+      if (parenDyn(m.s)) return true;
+      let anyTrig = false;
+      for (const p of m.s.split(/&&|\|\||;|\n/)) {
+        for (const sg of p.split("|")) if (optHit(sg, m.q)) return true;
+        const words = p.split(/[\s(){}`|&;<>]+/).filter(Boolean).map((x) => path.basename(wordText(x, m.q).replace(/^\$/, "")));
+        const trig = words.some((x) => REPARSE.has(x));
+        if (!trig) {
+          for (const mm of p.matchAll(/\x01(\d+)\x02/g)) { const e = m.q[+mm[1]]; if (e.k === "d") for (const b of subsOf(e.text)) if (zshScan(b, depth + 1)) return true; }
+          continue;
+        }
+        anyTrig = true;
+        // the shell or eval reads the words again after quote removal: `eval node agen\(c\)y.js`, `zsh -c $'..\x28..'`
+        if (parenDyn(p.replace(/\\(.)/g, "$1"))) return true;
+        for (const mm of p.matchAll(/\x01(\d+)\x02/g)) {
+          const e = m.q[+mm[1]];
+          if (p[mm.index - 1] === "$" && e.text.includes("\\")) return true;
+          if (zshScan(e.text, depth + 1)) return true;
+        }
+      }
+      for (const h of text.matchAll(HD)) {
+        if (anyTrig) { if (zshScan(h[3], depth + 1)) return true; }
+        else if (h[1] === "") for (const b of subsOf(h[3])) if (zshScan(b, depth + 1)) return true;
+      }
+      return false;
+    };
+    if (zshScan(full, 0)) refuse("zsh desen/niteleyici sözdizimi (kelimeye bitişik `(`, kelimeye yapışık grup, `(#`) veya glob seçeneğini genişleten komut (setopt, unsetopt, emulate, set -o, kabuk -o/+o/-O) reddedildi (S-13, fail closed).");
+  }
+
   // Read-only git lookups: `git` from PATH, no hooks, no fsmonitor, 5 s each and one 10 s deadline per guard call (spec 0032 §7.4 Push 6).
   // `pre`: the -C / --git-dir / --work-tree options of the judged command (REQ-34). rc -1 = not run, killed or late. Output never reaches a reason.
   const asked = new Map(); let deadline = 0;
@@ -1391,9 +1512,26 @@ function bashBranch(ev) {
         return /[^*?[\]]/.test(path.basename(st(ws[i]))) && first >= 0
           && ws.slice(first, i).some((w) => { const b = bn(w); return INTERP.test(b) || AG_SHELLS.has(b) || AGENCY_WRAPPERS.has(b); });
       };
+      // fix round 5 (S-13): a command word, or an interpreter's script word, that holds pattern or escape syntax after the shell's
+      // own join (`(`, `)`, `|`, `^`, a backslash, a `#` or `~` inside the word) could become the tool's name; it counts as naming
+      // the tool (fail closed). Not a name: a comment (`#...`), an arithmetic start (`((`, `$((`), pure operator punctuation, a
+      // function definition `name()`. `$` and glob forms stay with scriptDyn and agGlob above. Read on the quote-aware segments,
+      // shell join only (the plain split also holds heredoc bodies and the inside of quoted text).
+      const nonLitW = (x) => !/^#/.test(x) && !/^\$?\(\(/.test(x) && !/^[<>&|;()!{}[\]:]+$/.test(x)
+        && (/[()|^\\]/.test(x) || /.#/.test(x) || /.~|^~(?!\/|$)/.test(x));
+      const nonLit = (ws) => {
+        const f = ws.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x));
+        if (f < 0) return false;
+        const cw = ws[f].replace(/^([A-Za-z_][\w.-]*)\(\)?\{?$/, "$1");             // `name()` / `name(` (st cut its `)`): a function
+        if (nonLitW(cw)) return true;
+        const ii = ws.findIndex((x) => INTERP.test(path.basename(x)));
+        const s = ii >= 0 ? interpWords(ws, ii).script : null;
+        return s !== null && nonLitW(s);
+      };
+      const joinedNonLit = (t) => nonLit(readings(t)[1]);
       const wsNames = (ws) => ws.some((x, i) => agName(x) || globAt(ws, i));
-      const segNames = (t) => tok(t) || readings(t).some(wsNames);
-      const named = tok(full) || views.some((v) => wsNames(v.ws));
+      const segNames = (t) => tok(t) || readings(t).some(wsNames) || joinedNonLit(t);
+      const named = tok(full) || views.some((v) => wsNames(v.ws)) || qsegs.some((sg) => joinedNonLit(sg.text));
       if (named) {
         // C: preload and environment routes that rewrite the process before agency.js runs (S-09)
         const preload = (x) => /^(-r|--require|--import|--loader|--experimental-loader)(=|$)/.test(x);
