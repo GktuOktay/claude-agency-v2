@@ -86,6 +86,7 @@ const DESK_STATE_DIRS = /\.config\/(tabtab|agency)|\.cache\/agency/i;
 const INTERP = /^(node(js)?|bun|deno|python[\d.]*|perl|ruby|php|tsx|ts-node)$/i;
 // node's own resolution: `tt` and `tt.js` are the same module (any case)
 const isMod = (x, name) => { const b = path.basename(x).toLowerCase(); return b === name + ".js" || b === name; };
+const GUARDED_STEMS = ["tt", "agency-config", "desk-hook", "desk-floor", "session-start"];
 // item 2 (S-02c-3): a guarded stem anywhere in the text of a command whose interpreter reads its program from stdin or a heredoc
 const GUARDED_STEM_ANY = /(^|[^\w-])(tt|agency-config|desk-hook|desk-floor|session-start)(\.js)?(?![\w-])/i;
 // spec 0042 7.3: agency.js and its wrapper `agency`: the name as script word, not as a path part (harness/agency/, .agency/, agency-config)
@@ -708,6 +709,591 @@ const CONFIG_ARGS = { flags: new Set([...CONFIG_GET, ...CONFIG_SHOW, ...CONFIG_W
 const REMOTE_ARGS = { flags: new Set(), values: new Set(), f: "", v: "" };
 const GH_FIELDS = names("-f --raw-field -F --field");
 const GH_API_ARGS = { flags: new Set(names("--include --paginate --silent --slurp --verbose --help")), values: new Set(names("--header --jq --template --preview --hostname --cache --method --field --raw-field --input")), f: "i", v: "HqtpXfF", eq: true };
+
+// --- spec 0045: inline harness loads, fake terminals, fed shells (R-1..R-6, §7) ---------------------------------------------
+// Text rules only (G-44): a shell lexer per view (whole command, `-c` payloads, `eval`, a shell's heredoc body, substitutions; depth
+// 3), then the inline programs of interpreter commands are scanned for string literals and call tokens (§7.1). R-2 uses R-1's text.
+const S45_WHY = { 1: "satır içi program harness modülü veya çalışma anında kurulan kod yükleyemez (spec 0045).", 3: "sahte terminal sürücüsü çalıştırılamaz (spec 0045).",
+  4: "etkileşimli ya da borudan/dosyadan beslenen kabuk çalıştırılamaz (spec 0045).", 5: "satır içi program .agency yapılandırmasına dokunamaz (spec 0045).",
+  6: "korunan betik xargs, find ya da boruyla yorumlayıcıya verilemez (spec 0045)." };
+const S45_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish", "csh", "tcsh", "ash"]);
+const S45_DRIVERS = new Set(["script", "expect", "expectk", "unbuffer", "tmux", "screen", "socat", "tclsh", "wish", "zpty"]);
+const S45_RUNNERS = new Set([...WRAPPERS, "timeout", "stdbuf", "caffeinate", "coproc", "xargs", "parallel", "find", "arch", "doas", "watch", "flock", "sandbox-exec", "ionice", "taskset"]);
+const S45_VAL = { sudo: "ugCDhpTrtRU", doas: "uC", env: "uSCP", nice: "n", timeout: "sk", xargs: "IndPLsEaJRS", parallel: "jSIaPnNLdE", ionice: "cnpPu", watch: "n", flock: "wE", "sandbox-exec": "fpDn", stdbuf: "ioe", caffeinate: "tw", exec: "a", npx: "p", bunx: "p", time: "fo" };
+// long runner options known to take a separate value, and those known to take none; after any other one both readings count (run.maybe)
+const S45_LONG = new Set(("--arg-file --delimiter --eof --max-args --max-chars --max-lines --max-procs --process-slot-var --jobs --colsep --joblog --results --timeout --delay --sshlogin --workdir --retries --load --memfree --nice "
+  + "--user --group --host --prompt --close-from --chroot --chdir --role --type --command-timeout --other-user --unset --split-string --signal --kill-after --adjustment --class --classdata --pid --pgid --uid --input --output --error --interval --wait --conflict-exit-code --package --format -arch").split(" "));
+const S45_FLAGS = new Set(("--null --no-run-if-empty --interactive --verbose --exit --open-tty --show-limits --askpass --background --preserve-env --edit --set-home --login --remove-timestamp --reset-timestamp --list --non-interactive --preserve-groups --stdin --shell --validate "
+  + "--foreground --preserve-status --ignore-environment --debug --ignore --shared --exclusive --unlock --nonblock --nb --close --no-fork --all-tasks --cpu-list --yes --no --quiet --differences --no-title --beep --errexit --chgexit --color --exec --precise --append --portability").split(" "));
+// an interpreter option that takes no value; after any other `--option`, or one of S45_SOFT, the next word may be its value (both readings)
+const S45_BOOL = /^--(no-|trace-(?!event-)|experimental-(?!config-file|default-type|sea-config)|harmony|allow-|deny-|enable-|preserve-symlinks|inspect(-brk|-wait)?$|(test|watch|check|interactive|expose-gc|throw-deprecation|pending-deprecation|test-only|test-force-exit|hot|smol|bun|quiet|unstable|version|help|transpile-only|files|swc|esm|verbose|disable-gems|yjit|jit)$)/;
+const S45_SOFT = { php: /^-[dztSfBFR]$/, js: /^-[POID]$/ };
+const S45_POS = { timeout: 1, flock: 1, taskset: 1 };
+const S45_STEMS = [...GUARDED_STEMS, "agency"];
+const S45_PTY = ["pty", "openpty", "forkpty", "node-pty", "pexpect", "expect"];
+// fold F-1: the text attached to a code or preload flag (`-c'…'`, `-e'…'`, `-rpty`), per language
+const S45_ATTACHED = {
+  py: { code: /^-[bBdEhiIOPqsSuvx]*c([\s\S]+)$/, pre: /^-[bBdEhiIOPqsSuvx]*m([\s\S]+)$/ },
+  perl: { code: /^-[acnplswWtTX0-9]*[eE]([\s\S]+)$/, pre: /^-[mM]([\s\S]+)$/ },
+  ruby: { code: /^-[acnplswWdv0-9]*e([\s\S]+)$/, pre: /^-r([\s\S]+)$/ },
+  php: { code: /^-r([\s\S]+)$/ },
+  js: { code: /^-(?:pe|e|p)([\s\S]+)$/, pre: /^-r([\s\S]+)$/ },
+};
+const s45b = (x) => path.basename(String(x)).toLowerCase();
+const s45Words = (t) => (t.match(/[A-Za-z0-9_-]+/g) || []).map((x) => x.toLowerCase());
+const s45Seg = (t, seg) => t.split(/[\/\s'"`=]/).some((x) => x.toLowerCase() === seg);
+const s45Inside = (p) => p.split("/").some((x) => x.toLowerCase() === "harness");
+// the command word after leading assignments and command runners (with their options); busybox <shell> is the shell
+// run: launched = passed xargs, parallel or find -exec; further = a runner came after that (R-6); text = index of a shell string
+// (`flock f -c`); watch = first word of the line `watch` hands to a shell; maybe = the other command words (both readings)
+const S45_EXEC = /^-(exec|execdir|ok|okdir)$/;
+function s45Cmd(ws, run = {}) {
+  let i = 0;
+  while (i < ws.length) {
+    if (ws[i] === "case" && ws[i + 2] === "in") i += 3;
+    while (i < ws.length && (/^[A-Za-z_]\w*\+?=/.test(ws[i]) || LEX_RESERVED.has(ws[i]) || /^[^()]*(\(\))?\)?$/.test(ws[i]) && ws[i].endsWith(")"))) { if (run.launched && ws[i] === "time") run.further = true; i++; }
+    if (i >= ws.length) return -1;
+    const b = s45b(ws[i]);
+    if (b === "busybox" && S45_SHELLS.has(s45b(ws[i + 1] || ""))) return i + 1;
+    if (!S45_RUNNERS.has(b)) return i;
+    if (run.launched) run.further = true;
+    if (b === "find") { let k = i + 1; while (k < ws.length && !S45_EXEC.test(ws[k])) k++; if (k >= ws.length) return -1; run.launched = true; i = k + 1; continue; }
+    if (b === "xargs" || b === "parallel") run.launched = true;
+    let j = i + 1; let pos = S45_POS[b] || 0; const val = S45_VAL[b] || "";
+    while (j < ws.length) {
+      const w = ws[j];
+      if (w === "--") { j++; break; }
+      if (b === "env" && /^[A-Za-z_]\w*=/.test(w)) { j++; continue; }
+      if (/^-./.test(w)) {
+        // `flock f -c <text>`, `npx -c <text>`: a shell string
+        if ((b === "flock" || b === "npx") && /^(-c|--command|--call)$/.test(w)) { run.text = j + 1; return -1; }
+        // the first value letter of a cluster ends it: last = separate value (`-nu bob`), else attached (`-n5`)
+        const v = /^-\w/.test(w) && !S45_LONG.has(w) ? w.slice(1).search(new RegExp("[" + (val || "-") + "]")) : -1;
+        if (S45_LONG.has(w) || v >= 0 && v === w.length - 2 && (b !== "xargs" || /^-[0optrx]*.$/.test(w))) j++;
+        j++; continue;
+      }
+      // after an unlisted long option this word is noted as the command word and also skipped as its value
+      if (run.maybe && /^--[^=]+$/.test(ws[j - 1]) && !S45_LONG.has(ws[j - 1]) && !S45_FLAGS.has(ws[j - 1])) {
+        if (pos === 0) run.maybe.push(j);
+        if (pos > 0 || !S45_RUNNERS.has(s45b(w))) { j++; continue; }
+      }
+      if (pos > 0) { pos--; j++; continue; }
+      break;
+    }
+    if (b === "watch") run.watch = j;
+    i = j;
+  }
+  return -1;
+}
+// where the text opened just before `from` ends: the index of `close`, or -1. One pass with a stack. kind: c = commands (comments,
+// heredocs and `case` patterns count), w = word text or arithmetic, or the quote itself; dq = a `${…}` inside "…", where ' is text
+const s45Paren = (src, j) => (src[j] === "(" ? "w" : "c");            // src[j - 1] is `(`: `((` is arithmetic
+// a heredoc terminator without quote or backslash: the shell runs the substitutions of the body and joins its `\` + newline lines
+const s45Exp = (raw) => !/['"\\]/.test(raw.replace(/\\\n/g, ""));
+function s45Line(src, j, exp) {
+  const n = src.length; const o = [];
+  for (;;) {
+    const e = src.indexOf("\n", j); const t = src.slice(j, e < 0 ? n : e); j = e < 0 ? n : e + 1;
+    let b = t.length; while (b > 0 && t[b - 1] === "\\") b--;
+    if (!exp || e < 0 || (t.length - b) % 2 === 0) return { line: o.join("") + t, next: j };
+    o.push(t.slice(0, -1));
+  }
+}
+function s45End(src, from, close, kind) {
+  const n = src.length; const st = []; let j = from; let f;
+  const push = (c, k, dq) => { f = { close: c, kind: k, dq: !!dq, start: j, cases: 0, pend: [] }; st.push(f); };
+  const cmdPos = () => !/[\w-]/.test(src[j - 1] || "") && /(?:^|[;&|()\n{!`]|\b(?:do|then|else|elif|if|while|until|in))\s*$/.test(src.slice(Math.max(f.start, j - 16), j));
+  push(close, kind);
+  while (j < n) {
+    const c = src[j]; const c2 = src[j + 1];
+    if (c === "\\") { j += 2; continue; }
+    let end = c === f.close;
+    if (f.close === "]]") end = c === "]" && c2 === "]" && /\s/.test(src[j - 1]) && /^[\s;&|)]?$/.test(src[j + 2] || "");
+    else if (end && f.kind === "c") end = c === ")" ? !f.cases : /[\s;&)]/.test(src[j - 1]);
+    if (end) {
+      const p = st.pop().pend; if (!st.length) return j;
+      f = st[st.length - 1]; f.pend.push(...p); j++; continue;
+    }
+    if (f.kind === "`") { j++; continue; }
+    if (c === "$" && (c2 === "(" || c2 === "{")) { const dq = f.kind === '"' || f.dq; j += 2; if (c2 === "(") push(")", s45Paren(src, j)); else push("}", "w", dq); continue; }
+    if (c === "`") { j++; push("`", "`"); continue; }
+    if (f.kind === '"') { j++; continue; }
+    if (c === '"') { j++; push('"', '"'); continue; }
+    if (c === "$" && c2 === "'" && !f.dq) { j += 2; while (j < n && src[j] !== "'") j += src[j] === "\\" ? 2 : 1; j++; continue; }
+    if (c === "'" && !f.dq) { j = src.indexOf("'", j + 1); if (j < 0) return -1; j++; continue; }
+    if (c === "(" && (f.kind === "c" || f.close === ")")) { j++; push(")", f.kind === "w" ? "w" : s45Paren(src, j)); continue; }
+    if (f.kind === "w") { j++; continue; }
+    if (c === "{" && f.close === "}" && /\s/.test(c2 || "") && cmdPos()) { j++; push("}", "c"); continue; }
+    if (c === "#" && (j === f.start || /[\s;&|()]/.test(src[j - 1]))) { j = src.indexOf("\n", j); if (j < 0) return -1; continue; }
+    if (c === "c" && /^case\s$/.test(src.slice(j, j + 5)) && cmdPos()) { f.cases++; j += 4; continue; }
+    if (c === "e" && f.cases && /^esac(?![\w-])/.test(src.slice(j, j + 5)) && cmdPos()) { f.cases--; j += 4; continue; }
+    if (c === "<" && c2 === "<") {
+      if (src[j + 2] === "<") { j += 3; continue; }
+      const re = /<<(-?)[ \t]*((?:\\[\s\S]|'[^']*'|"[^"]*"|[^\s;&|<>()'"\\])+)/y; re.lastIndex = j; const m = re.exec(src);
+      if (m) f.pend.push({ dash: m[1] === "-", d: m[2].replace(/['"\\]/g, ""), exp: s45Exp(m[2]) });
+      j = m ? re.lastIndex : j + 2; continue;
+    }
+    j++;
+    if (c !== "\n") continue;
+    for (const p of f.pend.splice(0)) for (;;) {                       // heredoc bodies; `E)` also ends one inside `$(…)`
+      if (j >= n) return -1;
+      if (p.dash) while (src[j] === "\t") j++;
+      if (f.close === ")" && src.startsWith(p.d + ")", j)) { j += p.d.length; break; }
+      const l = s45Line(src, j, p.exp); j = l.next;
+      if (l.line === p.d) break;
+    }
+  }
+  return -1;
+}
+// may a group, `[[`, `case` or function body start after these first k raw words?
+function s45Lead(raws, k = raws.length) {
+  let i = 0; const res = () => { while (i < k && LEX_RESERVED.has(raws[i])) i++; };
+  res(); if (raws[i] === "function") i += 2; else if (raws[i + 1] === "()") i += 2; else if (/\(\)$/.test(raws[i] || "")) i++;
+  res(); return i >= k;
+}
+// shell lexer: commands with unquoted words, pipe/stdin feed, heredoc body, here-string, substitutions, `>(…)`, groups. Where no end is
+// found, the rest is also read as commands (a substitution of its own), so unbalanced text hides nothing and is no hit by itself
+function s45Lex(src) {
+  const cmds = []; const n = src.length; let cur = null; let w = null; let fedNext = false; let redir = null; const pend = []; let i = 0;
+  let at = 0;                                                                            // where the current word starts in src
+  const cases = []; let pat = false;                                                     // open `case` commands; a pattern list is next
+  const newCmd = () => { cur = { ws: [], raws: [], redirs: [], skip: new Set(), fed: fedNext, inRedir: false, here: null, hstr: null, subs: [], procOut: [], group: null }; fedNext = false; cmds.push(cur); };
+  const dead = new Set();                                                                // closers not found once are not searched again
+  const seek = (j, close, kind, key = close + kind) => { const e = dead.has(key) ? -1 : s45End(src, j, close, kind); if (e < 0) dead.add(key); return e; };
+  // the substitutions in word text go to cur.subs; returns the text, inside "…" without its escapes
+  // here: a heredoc body, where `\"` in backticks is read both ways
+  const flat = (t, dq, here) => {
+    let o = "";
+    for (let j = 0; j < t.length; j++) {
+      const c = t[j];
+      if (c === "\\") { const x = t[++j] || ""; o += dq && /["\\$`\n]/.test(x) ? (x === "\n" ? "" : x) : c + x; continue; }
+      const p = t[j + 1] === "(" && (c === "$" || !dq && (c === "<" || c === ">"));
+      if (!p && c !== "`") { o += c; continue; }
+      const s = j + (p ? 2 : 1); const e = s45End(t, s, p ? ")" : "`", p ? s45Paren(t, s) : "`"); const x = t.slice(s, e < 0 ? t.length : e);
+      sub(p ? x : x.replace(dq ? /\\([`\\$"])/g : /\\([`\\$])/g, "$1"));
+      if (here && !p && x.includes('\\"')) sub(x.replace(/\\([`\\$])/g, "$1"));
+      if (e < 0) return o + t.slice(j);
+      o += t.slice(j, e + 1); j = e;
+    }
+    return o;
+  };
+  const patterns = () => {
+    pat = false; const re = /(?:\s|#.*)*/y; re.lastIndex = i; re.test(src); const j = re.lastIndex;
+    if (/^esac(?![\w-])/.test(src.slice(j, j + 5))) { i = j; return; }
+    const s = src[j] === "(" ? j + 1 : j; const e = seek(s, ")", "w", "case");
+    if (e < 0) { cases.length = 0; return; }
+    cur = cases[cases.length - 1]; cur.redirs.push(src.slice(s, e)); flat(src.slice(s, e), false); cur = null; i = e + 1;
+  };
+  const endWord = () => {
+    if (w === null) return;
+    if (!cur) newCmd();
+    if (redir) {
+      if (redir === "in") cur.inRedir = true; else if (redir === "hstr") cur.hstr = w; else if (redir === "here" || redir === "here-") { pend.push({ c: cur, d: w, dash: redir === "here-", exp: s45Exp(src.slice(at, i)) }); cur.here = ""; }
+      if (redir === "in" || redir === "out") cur.redirs.push(w, src.slice(at, i).replace(/["'`]/g, " "));
+      redir = null;
+    } else {
+      const raw = src.slice(at, i); const r = cur.raws; cur.ws.push(w); r.push(raw);
+      if (raw === "in" && r[r.length - 3] === "case" && s45Lead(r, r.length - 3)) { cases.push(cur); cur = null; pat = true; }
+      else if (raw === "esac" && r.length === 1) cases.pop();
+    }
+    w = null;
+  };
+  const endCmd = (pipe) => { endWord(); cur = null; fedNext = pipe; };
+  const add = (s) => { if (w === null) at = i; w = (w || "") + s; };
+  const sub = (t) => { if (!cur) newCmd(); cur.subs.push(t); };
+  while (i < n) {
+    if (pat && !pend.length) { patterns(); continue; }
+    const c = src[i];
+    if (c === "\\") { if (src[i + 1] !== "\n") add(src[i + 1] || ""); i += 2; continue; }
+    if (c === "$" && src[i + 1] === '"') { i++; continue; }
+    if (c === "$" && src[i + 1] === "'") { let j = i + 2; while (j < n && src[j] !== "'") j += src[j] === "\\" ? 2 : 1; if (j >= n) sub(src.slice(i + 2)); add(src.slice(i + 2, j).replace(/\\n/g, "\n").replace(/\\(['"\\])/g, "$1")); i = j + 1; continue; }
+    if (c === "'" || c === '"') {
+      const e = c === "'" ? src.indexOf("'", i + 1) : seek(i + 1, c, c); const t = src.slice(i + 1, e < 0 ? n : e);
+      if (e < 0) sub(t);
+      add(c === "'" ? t : flat(t, true)); i = e < 0 ? n : e + 1; continue;
+    }
+    if (c === "`" || (c === "$" || c === "<" || c === ">") && src[i + 1] === "(") {
+      const s = i + (c === "`" ? 1 : 2); const e = seek(s, c === "`" ? c : ")", c === "`" ? c : s45Paren(src, s)); const t = src.slice(s, e < 0 ? n : e);
+      sub(c === "`" ? t.replace(/\\([`\\$])/g, "$1") : t); if (c === ">") cur.procOut.push(t);
+      add(src.slice(i, e < 0 ? n : e + 1)); i = e < 0 ? n : e + 1; continue;
+    }
+    if (c === "$" && src[i + 1] === "{") {
+      const e = seek(i + 2, "}", "w"); if (e < 0) { add(c); i++; continue; }
+      flat(src.slice(i + 2, e), true); add(src.slice(i, e + 1)); i = e + 1; continue;
+    }
+    if (c === "(" && w !== null && w.endsWith("=") && /^[A-Za-z_]\w*(\[[^\]]*\])?\+?=$/.test(w)) {       // an array body: words, no commands
+      const e = seek(i + 1, ")", "c"); const t = src.slice(i + 1, e < 0 ? n : e);
+      if (e < 0) sub(t); else flat(t, false);
+      add(src.slice(i, e < 0 ? n : e + 1)); i = e < 0 ? n : e + 1; continue;
+    }
+    if (c === "[" && w === null && /^\[\[\s$/.test(src.slice(i, i + 3)) && (!cur || s45Lead(cur.raws))) {   // `|`, `<`, `(` are operators in it
+      const e = seek(i + 2, "]]", "w");
+      if (e >= 0) { if (!cur) newCmd(); const t = src.slice(i + 2, e); flat(t, false); for (const x of ["[[", t, "]]"]) { cur.ws.push(x); cur.raws.push(x); } i = e + 2; continue; }
+    }
+    if (w === null && c === "#") { const e = src.indexOf("\n", i); i = e < 0 ? n : e; continue; }
+    if (c === " " || c === "\t") { endWord(); i++; continue; }
+    if (c === "\n") {
+      endWord(); if (cur) endCmd(false);                               // after `|` no command has begun: the pipe goes on
+      i++;
+      for (const p of pend.splice(0)) {
+        const body = []; const text = []; let found = false;                // as written, and with its lines joined
+        while (i < n && !found) {
+          const { line, next } = s45Line(src, i, p.exp);
+          found = (p.dash ? line.replace(/^\t+/, "") : line) === p.d;
+          if (!found) { body.push(src.slice(i, src[next - 1] === "\n" ? next - 1 : next)); text.push(line); }
+          i = next;
+        }
+        p.c.here = body.join("\n");
+        if (!found) p.c.subs.push(p.c.here);
+        if (p.exp) { cur = p.c; flat(text.join("\n"), true, true); cur = null; }      // read like the text of "…"
+      }
+      continue;
+    }
+    if (c === ";" && cases.length) { const m = /^;(;&?|&|\|)/.exec(src.slice(i, i + 3)); if (m) { endCmd(false); i += m[0].length; pat = cases.length > 0; continue; } }
+    if (c === "|") { if (src[i + 1] === "|") { endCmd(false); i += 2; } else { endCmd(true); i += src[i + 1] === "&" ? 2 : 1; } continue; }
+    if (c === "&" && src[i + 1] === ">") { endWord(); redir = "out"; i += src[i + 2] === ">" ? 3 : 2; continue; }
+    if (c === "&" || c === ";") { endCmd(false); i += src[i + 1] === c ? 2 : 1; continue; }
+    if ((c === "(" || (c === "{" && /\s/.test(src[i + 1] || ""))) && w === null && (!cur || s45Lead(cur.raws))) {
+      const e = c === "(" ? seek(i + 1, ")", s45Paren(src, i + 1)) : seek(i + 1, "}", "c");
+      if (!cur) newCmd(); if (cur.group !== null) sub(cur.group);
+      cur.group = src.slice(i + 1, e < 0 ? n : e); i = e < 0 ? n : e + 1; continue;
+    }
+    if (c === "<" || c === ">") {
+      let fd = null; if (w !== null && /^\d+$/.test(w)) { fd = w; w = null; }
+      endWord();
+      const op = /^(<<<|<<-|<<|<&|<>|<|>>|>&|>\||>)/.exec(src.slice(i, i + 3))[1]; i += op.length;
+      if (op === "<<<") redir = "hstr"; else if (op === "<<-") redir = "here-"; else if (op === "<<") redir = "here";
+      else if (op[0] === "<" && (fd === null || fd === "0")) redir = "in"; else redir = "out";
+      if (op.endsWith("&") && src[i] === "-") { redir = null; i++; }                    // a closed descriptor takes no target
+      continue;
+    }
+    add(c); i++;
+  }
+  endWord();
+  return cmds;
+}
+// string literals of an inline program (§7.1): code holds the rest with \x01<n>\x02 per literal; interpolation regions are code
+// clean: the second reading, where comments, JS regex literals and Python """…""" are what the language says they are
+function s45Scan(P, lang, clean) {
+  const lits = []; let code = ""; let i = 0; let noRe = 0;             // no regex literal starts before noRe (none ends on that line)
+  const word = new RegExp((lang === "js" || lang === "php" ? "\\/\\/.*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)" : "#.*") + (lang === "php" ? "|#.*" : ""), "y");
+  const comment = () => {
+    if (!clean || P[i] !== "#" && P[i] !== "/") return 0;
+    if (P[i] === "#" && lang === "perl" && /[\w$\\]/.test(P[i - 1] || "")) return 0;           // Perl `$#a`, `s#a#b#`
+    word.lastIndex = i; if (word.test(P)) return word.lastIndex - i;
+    if (lang !== "js" || P[i] !== "/" || i < noRe) return 0;
+    if (!/(?:^|[(,=:[!&|?{};+\-*%<>~^\n]|\b(?:return|typeof|case|in|of|do|else|void|delete|throw|await|yield))\s*$/.test(P.slice(Math.max(0, i - 16), i))) return 0;
+    const re = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^[\\\/\n])+\/\w*/y; re.lastIndex = i;
+    if (re.test(P)) return re.lastIndex - i;
+    const e = P.indexOf("\n", i); noRe = e < 0 ? P.length : e; return 0;
+  };
+  const region = (body, at) => { let d = 0; for (let k = at; k < body.length; k++) { if (body[k] === "{") d++; else if (body[k] === "}" && --d === 0) return k; } return body.length; };
+  while (i < P.length) {
+    const ch = P[i]; let q = null; let proc = false; let open = ch;
+    const gap = comment(); if (gap) { code += " "; i += gap; continue; }
+    const tri = clean && lang === "py" && (ch === "'" || ch === '"') && P[i + 1] === ch && P[i + 2] === ch;
+    if (ch === "'" || ch === '"' || ch === "`") { q = ch; proc = ch === "`" && lang !== "js"; }
+    else if ((lang === "perl" || lang === "ruby") && /^(qx|%x)[^\w\s]/.test(P.slice(i, i + 3)) && !/[\w$.]/.test(P[i - 1] || "")) {
+      open = P[i + 2]; q = { "(": ")", "[": "]", "{": "}", "<": ">" }[open] || open; proc = true; i += 2;
+    }
+    if (q === null) { code += ch; i++; continue; }
+    const at = i + (tri ? 3 : 1);
+    let j = at; while (j < P.length && (P[j] !== q || tri && !(P[j + 1] === q && P[j + 2] === q))) { if (P[j] === "\\") j++; j++; }
+    const body = P.slice(at, j); let interp = false;
+    const fstr = lang === "py" && /(^|[^\w])([fF][rR]?|[rR][fF])$/.test(P.slice(Math.max(0, i - 3), i));
+    const dq = open === '"' || proc;
+    for (let k = 0; k < body.length; k++) {
+      let s = -1;
+      if (lang === "js" && q === "`" && body.startsWith("${", k)) s = k + 1;
+      else if (fstr && body[k] === "{") { if (body[k + 1] === "{") { k++; continue; } s = k; }
+      else if (lang === "ruby" && dq && body.startsWith("#{", k)) s = k + 1;
+      else if ((lang === "perl" || lang === "php") && dq && (body.startsWith("${", k) || body.startsWith("@{", k))) s = k + 1;
+      else if ((lang === "perl" || lang === "php") && dq && /^\$[A-Za-z_]/.test(body.slice(k, k + 2))) { interp = true; code += " " + /^\$\w+/.exec(body.slice(k))[0] + " "; continue; }
+      if (s < 0) continue;
+      const e = region(body, s); interp = true; code += " " + body.slice(s + 1, e) + " "; k = e;
+    }
+    lits.push({ q, t: body, proc, interp }); code += "\x01" + (lits.length - 1) + "\x02"; i = j + (tri ? 3 : 1);
+  }
+  return { code, lits };
+}
+const S45_L = "\\x01(\\d+)\\x02";
+const s45Call = (code, tok) => new RegExp("(?<![A-Za-z0-9_.$])" + tok.replace(/\./g, "\\.") + "\\s*\\(").test(code);
+// one inline program: R-1, R-2, R-3 (inline), R-5; both readings, union of hits
+function s45Prog(text, lang, inside, fedOther, hits) {
+  const P = text.replace(/[\x01\x02]/g, " "); const a = s45Scan(P, lang, false); const b = s45Scan(P, lang, true);
+  s45Read(P, a, lang, inside, fedOther, hits);
+  if (b.code !== a.code || b.lits.length !== a.lits.length) s45Read(P, b, lang, inside, fedOther, hits);
+}
+function s45Read(P, { code, lits }, lang, inside, fedOther, hits) {
+  const lit = (n) => lits[+n];
+  const toScript = (t) => /\.(m?js|cjs|ts|py|sh)$/i.test(t) || /(^|\/)harness\/bin\//i.test(t);
+  for (const l of lits) {
+    if (s45Seg(l.t, "harness") && toScript(l.t)) hits.add(1);
+    if (s45Words(l.t).some((x) => S45_STEMS.includes(x))) hits.add(1);
+    if (l.t.split("/").some((x) => x.toLowerCase() === ".agency")) hits.add(5);
+  }
+  if (/(^|[\/\s'"`])\.agency(?=$|[\/\s'"`])/i.test(P)) hits.add(5);
+  if (s45Words(P).some((x) => S45_PTY.includes(x))) hits.add(3);
+  if ([...code.matchAll(new RegExp("(?<![A-Za-z0-9_.$])(?:process|os)\\.chdir\\s*\\(\\s*" + S45_L, "g"))].some((m) => s45Seg(lit(m[1]).t, "harness"))) inside = true;
+  // `import … from '<lit>'`: the search stops at the next `import`, so many of them on one line stay linear
+  const FROM = "import(?![\\w(]|\\s*\\()(?:(?!(?<![\\w$])import(?![\\w$]))[^;\\n])*?\\bfrom\\s*" + S45_L;
+  const loads = [...code.matchAll(new RegExp("(?:(?<![A-Za-z0-9_.$])(?:require|import)|(?<![A-Za-z0-9_$])createRequire)\\s*\\(\\s*" + S45_L + "|(?<![A-Za-z0-9_.$])import\\s*" + S45_L + "|(?<![A-Za-z0-9_.$])" + FROM, "g"))]
+    .map((m) => lit(m[1] || m[2] || m[3]).t);
+  for (const t of loads) { if (s45Seg(t, "harness")) hits.add(1); if (inside && /^\.\.?(\/|$)/.test(t)) hits.add(1); }
+  if (lang === "js") {
+    const ok = new RegExp("^(?:(?:require|import)\\s*\\(\\s*" + S45_L + "\\s*\\)|import\\s*" + S45_L + "|" + FROM + ")");
+    for (const m of code.matchAll(/(?<![A-Za-z0-9_-])(require|module|import)(?![A-Za-z0-9_-])/g)) {
+      const mm = m[1] === "module" ? null : ok.exec(code.slice(m.index));
+      const l = mm && lit(mm[1] || mm[2] || mm[3] || mm[4]);
+      if (!l || l.q === "`" || !/^[A-Za-z0-9@._\/:-]+$/.test(l.t)) hits.add(2);
+    }
+    if (new RegExp("(?<![A-Za-z0-9_$])createRequire\\s*\\((?!\\s*" + S45_L + "\\s*\\))").test(code)) hits.add(2);
+    if (s45Call(code, "eval") || s45Call(code, "Function") || /(?<![A-Za-z0-9_$])(_load|_compile|mainModule)(?![A-Za-z0-9_$])/.test(code) || loads.some((t) => t === "vm" || t === "node:vm")) hits.add(2);
+  }
+  if (lang === "py" && (["exec", "eval", "compile", "importlib.import_module"].some((t) => s45Call(code, t)) || /(?<![A-Za-z0-9_])__import__|(?<![A-Za-z0-9_.$])importlib\.util\.spec_from_|(?<![A-Za-z0-9_-])runpy(?![A-Za-z0-9_-])/.test(code))) hits.add(2);
+  // process calls (R-2): the command argument must be string literals only, and nothing else may point at a harness, shell or prompt
+  const PROC = /(?<![A-Za-z0-9_$])(?:child_process|execSync|execFileSync|spawnSync|spawn|Worker|subprocess)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_.$])(?:(?:fork|system|popen|passthru|proc_open|shell_exec|pcntl_exec)(?=\s*\()|os\.(?:system|popen|exec\w*|spawn\w*)|Deno\.(?:run|Command))(?![A-Za-z0-9_])/g;
+  const calls = [...code.matchAll(PROC)];
+  if (lang === "perl" || lang === "ruby") calls.push(...code.matchAll(/(?<![A-Za-z0-9_.$])(?:exec|system)(?=\s*\(|\s+\x01)/g));
+  if (lang === "php") calls.push(...code.matchAll(/(?<![A-Za-z0-9_.$>:])exec(?=\s*\()/g));      // fold F-2
+  const litCalls = lits.filter((l) => l.proc);
+  const childLit = loads.filter((t) => /^(node:)?child_process$/.test(t));
+  const childReq = [...code.matchAll(new RegExp("(?<![A-Za-z0-9_.$])require\\s*\\(\\s*" + S45_L + "\\s*\\)", "g"))].filter((m) => /^(node:)?child_process$/.test(lit(m[1]).t));
+  if (!calls.length && !litCalls.length && !childLit.length) return;
+  const named = s45Words(P).some((x) => x === "harness" || S45_STEMS.includes(x))
+    || lits.some((l) => s45Words(l.t).some((x) => S45_SHELLS.has(x) || S45_DRIVERS.has(x) || S45_RUNNERS.has(x)));
+  const argAt = (k) => {                                            // the first argument from index k (after `(`): only literals?
+    let d = 0; let some = false;                                     // stops at the first other character: linear over all calls
+    for (; k < code.length; k++) {
+      const c = code[k];
+      if (c === "\x01") { const e = code.indexOf("\x02", k); if (lit(code.slice(k + 1, e)).interp) return false; some = true; k = e; }
+      else if (c === "[") { d++; some = true; }
+      else if (c === "]" && d > 0) d--;
+      else if (d === 0 && /[\]),;}\n]/.test(c)) break;
+      else if (!/[\s,]/.test(c)) return false;
+    }
+    return some;
+  };
+  let bad = named || fedOther || litCalls.some((l) => l.interp);
+  const after = (end) => {
+    const rest = code.slice(end);
+    let m = /^\s*\(/.exec(rest); if (m) return argAt(end + m[0].length);
+    m = new RegExp("^\\s+" + S45_L).exec(rest); if (m) return !lit(m[1]).interp;
+    m = new RegExp("^\\s*\\.\\s*\\w+\\s*\\(").exec(rest); if (m) return argAt(end + m[0].length);
+    return false;
+  };
+  // a Python `import subprocess` line holds no command: the later `subprocess.<name>(` does; an alias or `from` import has none (fail closed)
+  const plainAt = new Set();
+  if (lang === "py") for (const m of code.matchAll(/(?:^|[;\n])[^\S\n]*import[^\S\n]+([\w., \t]+)(?=[;\n]|$)/g)) {
+    let k = m.index + m[0].length - m[1].length;
+    for (const x of m[1].split(",")) { if (!/^\s*[\w.]+\s*$/.test(x)) break; if (x.trim() === "subprocess") plainAt.add(k + x.indexOf("s")); k += x.length + 1; }
+  }
+  const plain = (m) => plainAt.has(m.index);
+  if (calls.some((m) => !plain(m) && !after(m.index + m[0].length)) || (calls.length > 0 && calls.every(plain))) bad = true;
+  if (childLit.length !== childReq.length || childReq.some((m) => !after(m.index + m[0].length))) bad = true;
+  if (bad) hits.add(2);
+}
+// R-6 stem word: the path base name is a guarded stem, or could expand to one. One pass over the word, then a bit set over the
+// short candidate, so the cost is linear in the word.
+const S45_CANDS = S45_STEMS.flatMap((s) => [s, s + ".js"]);
+const S45_ANY = 1; const S45_EXP = 2; const S45_ONE = 3;
+function s45Glob(t) {
+  const open = []; const close = new Map();
+  for (let i = 0; i < t.length; i++) if (t[i] === "(") open.push(i); else if (t[i] === ")" && open.length) close.set(open.pop(), i);
+  const lastBrace = t.lastIndexOf("}"); const lastBracket = t.lastIndexOf("]");
+  let part = []; let last = [];
+  for (let i = 0; i < t.length;) {
+    const c = t[i];
+    if (c === "\\") { if (i + 1 < t.length) part.push(t[i + 1]); i += 2; continue; }
+    if (c === "(") { const e = close.get(i); if (e === undefined) { i++; continue; } if (e > i + 1) part.push(S45_ANY); i = e + 1; continue; }
+    if (c === ")") { i++; continue; }
+    if (c === "$") {
+      let j = i + 1; while (t[j] === "(" && !close.has(j)) j++;
+      if (close.has(j)) j = close.get(j) + 1;
+      else if (t[j] === "{" && lastBrace > j) j = t.indexOf("}", j) + 1;
+      else { const re = /\w+|[@*#?$!-]/y; re.lastIndex = j; if (re.test(t)) j = re.lastIndex; }
+      part.push(j > i + 1 ? S45_EXP : "$"); i = j; continue;
+    }
+    if (c === "`") { const e = t.indexOf("`", i + 1); if (e > 0) { part.push(S45_EXP); i = e + 1; } else i++; continue; }
+    if (c === "*") part.push(S45_ANY);
+    else if (c === "?") part.push(S45_ONE);
+    else if (c === "[" && lastBracket > i + 1) { const e = t.indexOf("]", i + 2); part.push(S45_ONE); i = e + 1; continue; }
+    else if (c === "{") {
+      let k = i + 1; while (k < t.length && t[k] !== "{" && t[k] !== "}") k++;
+      if (t[k] === "}" && /,|\.\./.test(t.slice(i + 1, k))) { part.push(S45_ANY); i = k + 1; continue; }
+      part.push(c);
+    } else if (c === "/") { if (part.length) last = part; part = []; }
+    else part.push(c);
+    i++;
+  }
+  if (part.length) last = part;
+  // §7.1: an expansion is any text only beside literal text; with wildcards or nothing beside it, it adds nothing
+  if (!last.some((x) => typeof x === "string")) last = last.filter((x) => x !== S45_EXP);
+  return S45_CANDS.some((cand) => {
+    const full = (2 << cand.length) - 1; let reach = 1;
+    for (const tok of last) {
+      if (tok === S45_ANY || tok === S45_EXP) reach = full & ~((reach & -reach) - 1);
+      else if (tok === S45_ONE) reach = (reach << 1) & full;
+      else { let next = 0; for (let i = 0; i < cand.length; i++) if (reach >> i & 1 && cand[i] === tok) next |= 2 << i; reach = next; }
+      if (!reach) return false;
+    }
+    return (reach >> cand.length & 1) === 1;
+  });
+}
+const s45Bare = (x) => { let a = 0; let b = x.length; while (a < b && "\"'`".includes(x[a])) a++; while (b > a && "\"'`".includes(x[b - 1])) b--; return x.slice(a, b); };
+const s45Stem = (text) => text.toLowerCase().split(/[\s|&;<>]+/).some((x) => {
+  const t = s45Bare(s45Bare(x).replace(/^(--[\w-]+=|[a-z_]\w*\+?=)/, ""));
+  return t !== "" && s45Glob(t);
+});
+// R-6 (a): is the word that xargs, parallel or find -exec starts an interpreter, a shell, the replace string or not plain text?
+function s45Launch(ws, ci, run) {
+  if (!run.launched) return false;
+  const x = ci < 0 || ws[ci] === ";" || ws[ci] === "+" ? undefined : ws[ci];
+  if (x === undefined) return !!run.further;                          // nothing left after a further runner: the replace string
+  if (!run.repl) {
+    run.repl = new Set();
+    ws.forEach((w, j) => { const m = /^-[0optrx]*[IJ]([\s\S]*)$/.exec(w) || /^(?:-i|--replace=)([\s\S]+)$/.exec(w); if (m) run.repl.add(m[1] || ws[j + 1]); });
+  }
+  return run.repl.has(x) || INTERP.test(s45b(x)) || S45_SHELLS.has(s45b(x)) || !/^[A-Za-z0-9_.\/-]+$/.test(x);
+}
+// a pipe or `<` feed of while, until, for, select, if and case reaches the commands up to the closing word: c.body
+function s45Bodies(cmds) {
+  const open = []; const all = [];
+  for (const c of cmds) {
+    for (const x of c.raws) {
+      if (/^(while|until|for|select|if|case)$/.test(x)) { const o = { fed: c.fed, up: open[open.length - 1] }; open.push(o); all.push(o); if (/^[fsc]/.test(x)) break; }
+      else if (/^(done|fi|esac)$/.test(x)) { const o = open.pop(); if (o && c.inRedir) o.fed = true; } else if (!LEX_RESERVED.has(x)) break;
+    }
+    c.in = open[open.length - 1];
+  }
+  for (const o of all) if (o.up && o.up.fed) o.fed = true;               // outer ones come first
+  for (const c of cmds) c.body = !!(c.in && c.in.fed);
+}
+// every `-exec` of one find is a command of its own
+function s45Split(c) {
+  const ci = s45Cmd(c.ws); const fi = c.ws.findIndex((x, j) => j < ci && s45b(x) === "find");
+  const ex = []; if (fi >= 0) for (let j = fi + 1; j < c.ws.length; j++) if (S45_EXEC.test(c.ws[j])) ex.push(j);
+  if (ex.length < 2) return [c];
+  return ex.map((x, q) => Object.assign({}, c, q ? { ws: ["find", ...c.ws.slice(x, ex[q + 1])], subs: [], procOut: [], base: c, off: x - 1 } : { ws: c.ws.slice(0, ex[1]), base: c }));
+}
+// one view of a command line; ctx = { cwd, inside, fedAll, body }. fedAll: a pipe or `<` feeds the whole view; body: it feeds a loop, `if` or
+// `case` around it, so only a shell or interpreter without a program of its own reads it (`while read f; do sh -n "$f"; done < list` does not)
+function s45View(src, ctx, depth, hits) {
+  if (depth > 3) return;
+  const nest = (ctx.nest || 0) + 1; if (nest > 30) { hits.add(4); return; }
+  // the rest of unbalanced text is reached on several ways: read it once
+  const key = [depth, ctx.inside, !!ctx.fedAll, !!ctx.body, hits.preload.length, ctx.cwd, src].join("\0"); if (hits.seen.has(key)) return; hits.seen.add(key);
+  const all = s45Lex(src); let cwd = ctx.cwd; let lost = ctx.inside && !s45Inside(cwd); let inside = ctx.inside;
+  s45Bodies(all); const cmds = all.flatMap(s45Split);
+  for (let k = 0; k < cmds.length; k++) {
+    const c = cmds[k]; const fed = c.fed || c.inRedir || ctx.fedAll; const body = c.body || ctx.body; const base = c.base || c;
+    for (const s of c.subs) s45View(s, { cwd, inside, fedAll: false, nest }, depth, hits);
+    for (const s of c.procOut) { const pc = s45Lex(s).find((x) => x.ws.length); const pi = pc ? s45Cmd(pc.ws) : -1; if (pi >= 0 && S45_SHELLS.has(s45b(pc.ws[pi]))) hits.add(4); }
+    if (c.group !== null) { s45View(c.group, { cwd, inside, fedAll: fed, body, nest }, depth, hits); continue; }
+    const ws = c.ws; const run = {}; const one = s45Cmd(ws, run); if (s45Launch(ws, one, run)) hits.r6.feed = true;
+    const two = { maybe: [] }; const c2 = s45Cmd(ws, two);              // the other reading of an unlisted long runner option
+    const cands = new Set([one]); if (two.maybe.length) for (const j of [c2, ...two.maybe]) { cands.add(j); if (s45Launch(ws, j, two)) hits.r6.feed = true; }
+    const sure = cands.size === 1; const skip = (j) => { if (sure) base.skip.add(j + (c.off || 0)); };      // a word judged elsewhere, or inline program text
+    for (const r of [run, two]) {
+      if (r.text !== undefined && ws[r.text] !== undefined) { if (depth < 3) skip(r.text); s45View(ws[r.text], { cwd, inside, fedAll: fed, body }, depth + 1, hits); }
+      if (r.watch !== undefined) s45View(ws.slice(r.watch).join(" "), { cwd, inside, fedAll: false }, depth + 1, hits);
+    }
+    // NODE_OPTIONS set by an earlier command of the text is a preload of the next JS interpreter
+    if (one < 0 || /^(export|declare|typeset|readonly|local)$/.test(ws[one])) for (const x of ws) { const m = /^NODE_OPTIONS\+?=([\s\S]*)$/.exec(x); if (m) hits.preload.push(m[1]); }
+    for (const ci of cands) {                                           // body not indented again, to keep the diff readable
+    if (ci < 0) continue;
+    const b = s45b(ws[ci]); const args = ws.slice(ci + 1);
+    if (b === "cd" || b === "pushd") {
+      const t = args.find((x) => !/^-./.test(x));
+      if (t === undefined || /[$`*?[~{]/.test(t) || t === "-") lost = true;
+      else { cwd = path.resolve(cwd, t); if (t.startsWith("/")) lost = false; if (cwd.length > 4096) { cwd = "/"; lost = true; } }      // longer than PATH_MAX: cannot be resolved
+      inside = lost || s45Inside(cwd);
+      continue;
+    }
+    if (b === "eval") { if (depth < 3) args.forEach((_, j) => skip(ci + 1 + j)); s45View(args.join(" "), { cwd, inside, fedAll: fed }, depth + 1, hits); continue; }
+    if (b === "zmodload" && args.some((x) => /zpty/i.test(x))) hits.add(3);
+    if (S45_DRIVERS.has(b)) { hits.add(3); continue; }
+    if (S45_SHELLS.has(b) || b === "source" || b === ".") {
+      let j = 0; let payload = false;
+      if (S45_SHELLS.has(b)) for (; j < args.length; j++) {
+        const a = args[j];
+        if (a === "--") { j++; break; }
+        if (/^--/.test(a)) { if (a.slice(2).toLowerCase().replace(/_/g, "") === "interactive") hits.add(4); if (/^--(rcfile|init-file)$/.test(a)) j++; continue; }
+        if (!/^[-+][A-Za-z]+$/.test(a)) break;
+        if (a[0] === "-" && a.includes("i")) hits.add(4);
+        if (a.includes("c")) payload = true;
+        if (/[oO]$/.test(a)) { if (/o$/.test(a) && (args[j + 1] || "").toLowerCase().replace(/_/g, "") === "interactive") hits.add(4); j++; }
+      }
+      const op = args[j];
+      const own = c.here !== null ? c.here : c.hstr;
+      if (own !== null) { if (depth < 3 && sure) base.noHere = true; s45View(own, { cwd, inside, fedAll: false }, depth + 1, hits); }
+      else if (fed || body && !payload && op === undefined) hits.add(4);
+      if (payload) { if (op !== undefined) { if (depth < 3) skip(ci + 1 + j); s45View(op, { cwd, inside, fedAll: false }, depth + 1, hits); } continue; }
+      if (c.here === null && op !== undefined && /^(-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/[^/]+\/fd\/\d+|<\([\s\S]*)$/.test(op)) hits.add(4);
+      continue;
+    }
+    if (!INTERP.test(b)) continue;
+    const lang = /^(node(js)?|bun|deno|tsx|ts-node)$/.test(b) ? "js" : /^python/.test(b) ? "py" : b;
+    const progs = []; const pre = lang === "js" ? hits.preload.splice(0) : []; let script = null; let own = false; let evalSub = false;
+    for (const x of ws.slice(0, ci)) { const m = /^NODE_OPTIONS=([\s\S]*)$/.exec(x); if (m) pre.push(m[1]); }
+    const prog = (text, j) => { progs.push(text); skip(ci + 1 + j); };
+    for (let j = 0; j < args.length; j++) {
+      const a = args[j];
+      if (!a.startsWith("-") && b === "deno" && a === "eval" && !evalSub) { evalSub = true; continue; }
+      // the word after an unlisted option: its value in one reading, the script (or the `deno eval` text) in the other
+      if (evalSub && !a.startsWith("-")) prog(a, j);
+      const opt = args[j - 1] || "";
+      if (!a.startsWith("-") && (/^--[^=]+$/.test(opt) && !S45_BOOL.test(opt) || S45_SOFT[lang] && S45_SOFT[lang].test(opt))) continue;
+      const eq = /^--(eval|print)=([\s\S]*)$/.exec(a); if (eq) { prog(eq[2], j); continue; }
+      const peq = /^--(require|import|loader|experimental-loader)=([\s\S]*)$/.exec(a); if (peq) { pre.push(peq[2]); continue; }
+      // fold F-1: the program or the preload name attached to its flag
+      const at = S45_ATTACHED[lang];
+      const load = at && at.pre && at.pre.exec(a); if (load) { pre.push(load[1]); if (lang === "py") { script = a; break; } continue; }
+      const code = at && !(lang === "js" && /^-[a-zA-Z]+$/.test(a)) && at.code.exec(a); if (code) { prog(code[1], j); if (lang === "py") break; continue; }
+      if ((CODE_FLAG.test(a) || /^-[a-zA-Z]*E$/.test(a) && lang !== "py" || (lang === "php" && a === "-r"))) { if (args[j + 1] !== undefined) { prog(args[j + 1], j + 1); j++; } if (lang === "py") break; continue; }
+      if (lang === "py" && a === "-m") { if (args[j + 1] !== undefined) pre.push(args[j + 1]); script = a; break; }
+      if ((lang === "py" ? /^-[WX]$/ : lang === "js" ? /^(-C|--conditions|--input-type|--title|--env-file)$/ : /^-[IC]$/).test(a)) { j++; continue; }
+      if (MOD_FLAG.test(a)) { if (args[j + 1] !== undefined) pre.push(args[++j]); continue; }
+      if (a.startsWith("-") && a !== "-") continue;
+      script = a; break;
+    }
+    // R-6 (b): the program comes from a pipe or a redirect
+    if ((fed || body) && !progs.length && (script === null || /^(-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/[^/]+\/fd\/\d+)$/.test(script))) hits.r6.feed = true;
+    if (!progs.length && (script === null || script === "-")) {
+      const prev = cmds[k - 1];
+      // behind xargs or parallel the text feeds the launcher, not the interpreter: its words stay stem words
+      if (c.here !== null) { progs.push(c.here); own = true; if (!run.launched && sure) base.noHere = true; }
+      else if (c.hstr !== null) { progs.push(c.hstr); own = true; if (!run.launched && sure) base.noHere = true; }
+      else if (c.fed && prev && prev.group === null && ["echo", "printf"].includes(s45b(prev.ws[0] || "")) && !prev.ws.some((x) => /[$`]/.test(x))) {
+        progs.push(prev.ws.slice(1).join(" ")); own = true;
+        if (!run.launched && sure) prev.ws.forEach((_, j) => { if (j) (prev.base || prev).skip.add(j + (prev.off || 0)); });
+      }
+    }
+    for (const v of pre) {
+      if ((s45Seg(v, "harness") && /\.(m?js|cjs|ts|py|sh)(\s|$)|harness\/bin\//i.test(v)) || s45Words(v).some((x) => S45_STEMS.includes(x))) hits.add(1);
+      if (s45Words(v).some((x) => S45_PTY.includes(x))) hits.add(3);                        // fold F-1: a preload is inline program text
+      if (v.split("/").some((x) => x.toLowerCase() === ".agency")) hits.add(5);
+    }
+    for (const p of progs) s45Prog(p, lang, inside, (c.fed || c.inRedir || ctx.fedAll) && !own, hits);
+    }
+  }
+  // R-6: every other shell word of this view, both readings; heredoc and here-string text that is no program; find -regex operands
+  for (const c of all) {
+    const find = c.ws.some((x) => s45b(x) === "find");
+    c.ws.forEach((x, j) => {
+      if (!c.skip.has(j)) hits.r6.words.push(x, c.raws[j].replace(/["'`]/g, " "));
+      if (find && /^-i?regex$/.test(x) && j + 1 < c.ws.length) hits.r6.regex = true;
+    });
+    for (const x of c.redirs) hits.r6.words.push(x);
+    if (!c.noHere) for (const x of [c.here, c.hstr]) if (x !== null) hits.r6.words.push(x);
+  }
+}
+function s45Hits(full, cwd) {
+  const hits = new Set(); hits.r6 = { feed: false, regex: false, words: [] }; hits.seen = new Set(); hits.preload = [];
+  s45View(full, { cwd, inside: s45Inside(cwd), fedAll: false }, 0, hits);
+  if (hits.r6.feed && (hits.r6.regex || hits.r6.words.some(s45Stem))) hits.add(6);
+  return hits;
+}
 
 function bashBranch(ev) {
   if (REPAIR_SHAPE.test(String((ev.tool_input && ev.tool_input.command) || ""))) process.exit(0);
@@ -1431,7 +2017,6 @@ function bashBranch(ev) {
     // read elsewhere stays fully dynamic (fail closed)
     const forVars = new Map();
     for (const m of envText0.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)[;\n]/g)) forVars.set(m[1], m[2].split(/\s+/).filter(Boolean).map((x) => x.replace(/["']/g, "")));
-    const GUARDED_STEMS = ["tt", "agency-config", "desk-hook", "desk-floor", "session-start"];
     const scriptDyn = (w) => {
       const m = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(w);
       if (m && forVars.has(m[1]) && !new RegExp("(^|[^\\w])" + m[1] + "\\+?=|\\bread\\b").test(envText0)) {
@@ -1521,11 +2106,9 @@ function bashBranch(ev) {
     })();
     {
       const AG_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "yash", "csh", "tcsh", "fish", "ash", "rbash", "pdksh", "oksh", "posh"]);
-      const AG_LEAD = new Set(["find", "xargs", "awk", "gawk", "nawk", "mawk", "git", "env", "sort", "busybox", "npx", "pnpx", "bunx", "npm", "pnpm", "yarn", "-exec", "-execdir", "-ok", "-okdir"]);
       const AG_PURE = new Set(["grep", "egrep", "fgrep", "rg", "echo", "printf", "ls", "cat", "wc", "head", "tail"]);
       const st = (x) => x.replace(/^[({"'`]+/, "").replace(/[)};"'`]+$/, "");
       const bn = (x) => path.basename(st(x)).toLowerCase();
-      const leadWord = (y) => { const b = bn(y); return AGENCY_WRAPPERS.has(b) || AG_SHELLS.has(b) || INTERP.test(b) || AG_LEAD.has(b) || AG_LEAD.has(y); };
       const readings = (t) => [wordsSplit(t), wordsJoined(t)].map((ws) => ws.map(st).filter(Boolean));
       // A: the name as a word (its basename, also after `X=`), a glob that could match it, or the bare token in the text
       const agName = (x) => { const s = st(x); if (s === "" || /\/$/.test(s)) return false; const b = path.basename(s).toLowerCase(); return b === "agency.js" || b === "agency"; };
@@ -1551,10 +2134,7 @@ function bashBranch(ev) {
       for (let i = 0; i < parts.length; i += 2) { const t = parts[i].trim(); if (t) qsegs.push({ text: map.back(t), pipeOut: parts[i + 1] === "|" }); }
       const allSegs = qsegs.map((x) => x.text).concat(full.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean), rsegs);
       const views = [];
-      for (const t of allSegs) for (const ws of readings(t)) {
-        const firstCmd = ws.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x));
-        views.push({ ws, cmdPos: (i) => i === firstCmd || ws.slice(firstCmd < 0 ? 0 : firstCmd, i).some(leadWord) });
-      }
+      for (const t of allSegs) for (const ws of readings(t)) views.push({ ws });
       // a glob counts as the command word, or after an interpreter, shell or wrapper when it has a literal character
       const globAt = (ws, i) => {
         if (!agGlob(ws[i])) return false;
@@ -1656,6 +2236,8 @@ function bashBranch(ev) {
         const printOnly = !full.includes("<<") && qsegs.every((sg) => (segNames(sg.text) ? pure(sg) : !stateSeg(sg.text)));
         if (!(agModels || agReader || printOnly)) {
           if (shape !== null) pathless("agency.js onboard, mode, plan veya alt komutsuz yalnız CEO'nun kendi terminalinde çalışır (yalnız models serbest).");
+          // spec 0045 S-19: only a non-literal command or script word fired the rule, so say that (the verdict is unchanged)
+          else if (!tok(full) && !views.some((v) => wsNames(v.ws))) refuse("komut ya da betik sözcüğü düz metin değil (fail closed).");
           else refuse("agency adının geçtiği komut izin listesinde değil: yalnız tek başına `[node] <yol>/agency.js models [--lane 1-3] [--all]`, salt okuyucu veya yalnız ekrana yazan komut geçer (fail closed).");
         }
       }
@@ -1729,6 +2311,9 @@ function bashBranch(ev) {
       }
     }
   }
+
+  // --- spec 0045 R-1..R-6: `pathless` (ask in ask modes, refused elsewhere) ---------------------------------------------
+  for (const r of s45Hits(full, cwd)) pathless(S45_WHY[r === 2 ? 1 : r]);
 
   // --- one decision: deny > ask > none; the reason names every rule that produced it (REQ-33) -----
   const whys = (d) => found.filter((x) => x.d === d).map((x) => x.why);
