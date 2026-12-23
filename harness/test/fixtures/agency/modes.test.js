@@ -495,6 +495,49 @@ function pins() {
   say(rm.status === 2 && fs.readFileSync(profFile(hm), 'utf8') === before && r0.status === 2 && !fs.existsSync(path.dirname(profFile(h0))), 'AC-1 models with extra words "mode maximum" exits 2 and writes no profile', rm.status + ' ' + r0.status);
 }
 
+// ------------------------------------------------------------------ spec 0046 CB-5 (QA-R6-01): the desk word of the no-config line
+function deskWord() {
+  const line = (port) => {
+    const home = mk('home');
+    fs.mkdirSync(path.join(home, '.config', 'tabtab'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.config', 'tabtab', 'claude-code.url'), 'http://127.0.0.1:' + port);
+    const dir = mk('proj');
+    execFileSync('git', ['init', '-q', dir]);
+    const r = spawnSync('node', [path.join(REPO, 'harness', 'session-start.js')], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: dir }), encoding: 'utf8', cwd: dir, env: { PATH: process.env.PATH, HOME: home, LANG: process.env.LANG || 'C' }, timeout: 15000 });
+    return String(r.stdout || '').split('\n')[0];
+  };
+  const closed = spawnSync(process.execPath, ['-e', 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { process.stdout.write(String(s.address().port)); s.close(); });'], { encoding: 'utf8' }).stdout;
+  const none = line(closed);
+  say(/^\d+$/.test(closed) && none.includes('en local dotnet'), '0046 CB-5 closed port: defaults say en local dotnet', none);
+  const portFile = path.join(mk('stub'), 'port');
+  const stub = CP.spawn(process.execPath, ['-e', 'const fs = require("fs"); const s = require("http").createServer((q, r) => r.end("{}")).listen(0, "127.0.0.1", () => { fs.writeFileSync(process.argv[1] + ".tmp", String(s.address().port)); fs.renameSync(process.argv[1] + ".tmp", process.argv[1]); }); setTimeout(() => process.exit(), 60000);', portFile], { stdio: 'ignore', detached: true });
+  try {
+    for (let i = 0; i < 200 && !fs.existsSync(portFile); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const up = line(fs.readFileSync(portFile, 'utf8'));
+    say(up.includes('en tabtab dotnet'), '0046 CB-5 stub server: defaults say en tabtab dotnet', up);
+  } finally { stub.kill(); }
+}
+
+// ------------------------------------------------------------------ spec 0046 CB-6 (A-04): economic and maximum, from the table of 0042 section 7.1
+function modeTable() {
+  const sorted = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : x));
+  const five = { 'software-architect': 'opus', 'business-analyst': 'opus', appsec: 'opus', 'internal-auditor': 'opus', 'spec-critic': 'opus' };
+  const table = {
+    economic: { main: 'sonnet', lane3: { 'software-architect': 'opus', appsec: 'opus' } },
+    maximum: { main: 'opus', lane2: five, lane3: five },
+  };
+  for (const [m, want] of Object.entries(table)) say(sorted(modes[m]) === sorted(want), '0046 CB-6 modes.yml ' + m + ' equals the 0042 table, every lane and unit', sorted(modes[m]));
+}
+
+// ------------------------------------------------------------------ spec 0046 CB-7 (A-05): a test HOME is never the real one; else nothing runs
+{
+  const h = mk('home');
+  const fresh = fs.realpathSync(h) !== fs.realpathSync(os.homedir()) && fs.realpathSync(h).startsWith(fs.realpathSync(os.tmpdir()) + path.sep) && fs.readdirSync(h).length === 0;
+  say(fresh, '0046 CB-7 a test HOME is a fresh temporary directory, not os.homedir()', h);
+  if (!fresh) process.exit(1);
+}
+
 ac1(); ac2(); ac4(); ac5(); ac6(); pins();
+modeTable(); deskWord();
 console.log(fails === 0 ? 'modes: all passed' : 'modes: ' + fails + ' failed');
 process.exitCode = fails === 0 ? 0 : 1;
