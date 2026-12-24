@@ -5,7 +5,7 @@ Status: Draft
 Fits: A small studio shipping iOS and Android apps (React Native, Flutter or Swift) where store release, secure storage, push and permissions make most first jobs lane 3.
 
 ```
-units.enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, flutter-engineer, internal-auditor, marketing, ops-steward, product-designer, product-manager, qa-engineer, quality-office, react-engineer, rn-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, ux-writer]
+units.enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, flutter-engineer, graphic-designer, internal-auditor, marketing, ops-steward, product-designer, product-manager, qa-engineer, quality-office, react-engineer, rn-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, ux-writer]
 units.disable: [angular-engineer, database-engineer, dotnet-engineer, go-engineer, node-engineer, python-engineer, rust-engineer, tech-comms, vue-engineer]
 models: {}
 lanes.max: 3
@@ -19,6 +19,7 @@ lanes.max: 3
 - delivery-manager
 - devops-sre
 - flutter-engineer
+- graphic-designer
 - internal-auditor
 - marketing
 - ops-steward
