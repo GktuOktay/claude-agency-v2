@@ -75,3 +75,25 @@ Fold: A41-13 (INFO) — `docs/kanit/0041-appsec.md` (Round 2) — search for `Ma
 Ruling: a commit that changes only `docs/kanit/` after 5a6bb96 does not void the round 2 reports, and no gate runs again for it — those files are the gates' own output, not their input — cost if wrong: one more gate round. CI does run again and must be green on the head that holds that commit.
 
 Ruling: the round 2 texts of qa and appsec stand at the end of 0041-qa.md and 0041-appsec.md, not in files of their own — the signed work-packet row F3-T1 is a closed list (IA41-1, internal audit) — cost if wrong: none, text only.
+
+## Internal audit and quality office (2026-12-24)
+
+The two reports named below are not part of this delivery; they go to `main` in a separate documents pull request. "Correction" marks a point where the reports contradict the wording first proposed for a line, or each other.
+
+Fold: IA41-1 (MEDIUM) — `docs/kanit/0041-audit.md` — closed by commit 482a18d: the round 2 texts moved into the two signed report files; `docs/kanit/0041-quality.md` confirms it. The diff against `main` stays open (Q41-8) — AC-14
+
+Fold: IA41-2, QO41-1 (INFO) — `docs/kanit/0041-audit.md`, `docs/kanit/0041-quality.md` — open, no carrier for A41-07 to A41-13, Q41-4, Q41-7, PREP-1, PREP-2 and the REL-5 wording. Carrier: a quick spec of its own after this delivery, before the first server release or data job; until `release-steps.md` is corrected, no release package with a server build is prepared. Correction: IA41-2 says draft 0044 can carry PREP-1, PREP-2, Q41-4 and A41-07, but as drafted its AC-6 (lines 3 and 22 and the no-departure list stay) and AC-7 (routing) do not allow it; and the `data-engineering` playbook is named in the `Unlocks:` of one other draft, 0033, unsigned and written to create that file, so it is no carrier — 7.3, AC-6, AC-7
+
+Fold: IA41-3 (INFO) — `docs/kanit/0041-audit.md` — the plan names `opus` for `qa-engineer` and `quality-office`, above their frontmatter; cost only; `quality-office` ran on `sonnet` — plan 0041
+
+Fold: IA41-4 (INFO) — `docs/kanit/0041-audit.md` — plan committed after the first packet, two commits for F1-T2, notes not updated during the work. Correction: not yet named anywhere else; the delivery record, still to be created, names them — plan 0041
+
+Fold: IA41-5 (INFO) — `docs/kanit/0041-audit.md` — the ruling on docs-only commits above is no basis for an automatic merge into `main` — `CLAUDE.md` rule 4
+
+Fold: QO41-2 (INFO) — `docs/kanit/0041-quality.md` — REQ-3 has no criterion and is unproven as behaviour; REQ-2 is only partly tied: its triggers are in the agent description (AC-4), "otherwise it shall not" is in no delivered text, and the order is only in the unit's playbook. Carried with Q41-4 into the next spec that opens `routing.md` — REQ-2, REQ-3
+
+Fold: QO41-3 (INFO) — `docs/kanit/0041-quality.md` — open: the page card of the five units keeps the badge "hazır" beside "doğrulanmadı", and README row 79 (`database-engineer`) lacks the "doğrulanmadı" mark; next spec that opens these files — AC-8
+
+Fold: QO41-4 (INFO) — `docs/kanit/0041-quality.md` — open: question for the lawyer on backups, log retention, the erasure list and off-server backups at an outside provider, through `quality-compliance`, before the first project that stores personal data relies on these rules — section 11
+
+Fold: QO41-5 (INFO) — `docs/kanit/0041-quality.md` — the two reports are kept by the separate documents pull request; the result of the AC-13 script goes into the delivery record. Correction: neither step is done yet, and the script itself stays in the session scratchpad only, so a cleanup loses it — AC-13
