@@ -41,7 +41,7 @@ Open questions: ...
 - [ ] Each SVG and Lottie file is inside the limits of points 3 and 4.
 - [ ] SVG: no `style` or `class` attribute, no processing instruction; every `url()` and `href` is `#id`; each `id` starts with the file name.
 - [ ] Lottie: no URL anywhere in the file, font entries included; no `data:` image; no string in an `x` expression field; text is drawn as shapes.
-- [ ] Store sizes, and licence terms where used, come from the brief with page and day read (for example by `scout`); without them the report says "sizes not verified". Text appears as copy keys.
+- [ ] Store sizes, and licence terms where used, were read on the day of use and come from the brief with page and day read (for example by `scout`); without them, or with an older day, the report says "sizes not verified" or "terms not verified". Text appears as copy keys.
 - [ ] `SOURCES.md` has origin and licence for each file.
 - [ ] No binary file in the repository, nothing uploaded or paid.
 - [ ] The report ends with "visual not verified".
