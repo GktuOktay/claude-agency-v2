@@ -3,7 +3,7 @@
 Read this when the spec has a CI, load, concurrency or rollback criterion. It is a reference for QA, not a rule that overrides a signed spec; the file is read only for the signal named in the packet, and nothing here is evidence that a product meets any outside standard.
 
 ## Rules
-- TST-1: Speed 1, each edit: unit, lint, types, tests of changed files; under 30 s (starting value). Speed 2, pull request and `dev` to `test`: integration on real dependencies, contract, affected end-to-end, static and secret scan; 2 to 5 min (starting value). Speed 3, once on the release head: concurrency, load, fuzz, mutation, failure injection, rollback drill.
+- TST-1: Speed 1, each edit: unit, lint, types, tests of changed files; under 30 s (starting value). Speed 2, pull request and `dev` to `test`: integration on real dependencies, contract, affected end-to-end, static and secret scan; 2 to 5 min (starting value). Speed 3, once on the release head: concurrency, load, soak, fuzz (monkey testing counts as fuzz), property-based, mutation, failure injection, rollback drill.
 - TST-2: The spec selects speed 3 layers by risk; others are reported `not selected: <reason>`, never passed.
 - TST-3: A missed time target is reported; no test is dropped or weakened for it.
 - TST-4: Money, stock, quota and uniqueness have a test with parallel writers.
