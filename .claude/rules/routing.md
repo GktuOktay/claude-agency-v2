@@ -15,7 +15,8 @@ When the CEO describes a job, start the matching unit without asking. The main s
 | "ready?", "done?" | [`qa-engineer` ‖ `appsec`] → `internal-auditor` → `quality-office` (as the lane requires) |
 | release, server, Docker, CI | `devops-sre` (prepares; CEO releases) |
 | store copy, brand, manual | `marketing`, `tech-comms` |
-| new screens, flows, design system, icons/assets | `product-designer` |
+| new screens, flows, design system | `product-designer` |
+| icons, animation, store visuals | `graphic-designer` |
 | in-product text, translation, a11y labels | `ux-writer` |
 | React Native/Expo app | `rn-engineer` |
 | Flutter app | `flutter-engineer` |
