@@ -6,6 +6,8 @@ When the CEO describes a job, start the matching unit without asking. The main s
 |---|---|
 | idea, market, competitors | `product-manager` (+ `scout`: ready-made solution?) |
 | new system, large change, migration | `software-architect` → `business-analyst` |
+| Lane 3 schema, heavy data work | `database-engineer` |
+| where a cache, queue or search engine helps | `software-architect` (ADV-1) |
 | small job, bug | `business-analyst` (quick spec) |
 | Node.js, Go, Rust; Vue/Nuxt, Angular | `node-engineer`, `go-engineer`, `rust-engineer`; `vue-engineer`, `angular-engineer`; design: `software-architect` |
 | port from another language (PHP, Java, any) | target stack's engineer + `software-architecture/refs/cross-language-port.md`; design: `software-architect`. Target not chosen yet: `dotnet-engineer` writes the inventory. A job that stays in an unlisted stack: stop, ask the CEO (port, or open a unit) |
