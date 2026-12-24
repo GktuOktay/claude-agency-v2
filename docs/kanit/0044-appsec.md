@@ -142,3 +142,137 @@ Accepted: none yet. A44-10 and A44-11 are proposed for acceptance.
 - **`site/index.html`:** the visible text changes were read. The generated data line was only pattern-searched, and `site-data.js --check` was not run.
 - **Lint, evals, installer, full check:** not run, as instructed.
 - **Refused commands:** none. One search named a folder that does not exist (`vue-engineering`), so the Vue playbook was not searched for host and dependency rules.
+
+---
+
+# Round 2
+
+findings[]: 6 open (CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2, INFO 4)
+
+```
+Spec: 0044
+Gate: appsec
+Round: 2
+Head: 2a6ea801cd9d024c452170525b66b7c2fcc02f2b
+Verdict: pass
+Open findings: 6
+Result: PASS WITH FINDINGS (no code commit needed)
+```
+
+AppSec report: Spec 0044 | Stop: B (code, re-check) | Base: 75c462f22291c87355408ed88172f6a7b0f14401
+
+- The MEDIUM (A44-01) is closed. Every fix that landed in code asks for what round 1 asked.
+- The new text contradicts or loosens no signed rule. It brings three INFO points, and a fold is enough for each.
+- There is no HIGH+, so this is not a security stop and no further code commit is needed.
+- The delivery changes files under `harness/`, so accepted LOW and INFO findings still count as open. The merge into `main` therefore goes to the CEO (`CLAUDE.md` rule 4, exception 1).
+
+## 1. Round 1 findings
+
+Short names: `ui-frameworks.md`, `web-perf-seo.md`, `e2e-mobile-web.md` and `visual-assets/SKILL.md` are the files under `.claude/skills/` named in round 1.
+
+| Id | Status | Text that closes it | Does it demand what the fix asked? |
+|---|---|---|---|
+| A44-01 MEDIUM | Closed | `ui-frameworks.md:15` | Yes. It covers the field allow-list "seen in the page source or response and not only on the screen", secret modules that client code cannot import, and caching checked in the installed version's documentation. `:19` adds the UI-6 version part |
+| A44-02 LOW | Closed | `ui-frameworks.md:15` | Yes. It asks for a CSRF defence (ACC-10) and refusal of a foreign origin, with `server-only` for Next.js and "its own server-side means" for Astro. Small follow-up: A44-14 |
+| A44-03 LOW | Closed | `web-perf-seo.md:18` | Yes. It names all three headers, the cached copy and the `appsec` departure. Small follow-up: A44-15 |
+| A44-04 LOW, first part | Closed | `visual-assets/SKILL.md:42` | Yes, all four points |
+| A44-04 LOW, second part | Open, LOW, accepted as a fold | `0044-folds.md:41` | See section 2 |
+| A44-05 LOW, file part | Closed | `visual-assets/SKILL.md:43` | Yes, all four points |
+| A44-05, engineer part | Recorded tightening, not open | `0044-folds.md:43` | See section 2 |
+| A44-06 LOW, checklist part | Closed | `visual-assets/SKILL.md:48` | Yes. Limit of the command: A44-13 |
+| A44-06, write-area part | Recorded tightening, not open | `0044-folds.md:45` | See section 2 |
+| A44-07 LOW | Closed | `visual-assets/SKILL.md:44` | Yes. The unit no longer ticks the box from memory: figures come from the brief with page and day, else "not verified" |
+| A44-08 LOW | Closed | `ui-frameworks.md:18` | Yes. It covers the registry, the package list, the board and the lock file change |
+| A44-09 LOW | Closed | `e2e-mobile-web.md:32` | Yes. It covers account binding, no sending under another account, and telling the user |
+| A44-10 INFO | Open, accepted as a fold | `0044-folds.md:47` | See section 2 |
+| A44-11 INFO | Open, accepted as a fold | `0044-folds.md:49` | Counts as LOW, because `qa-engineer` rated the same point LOW (Q44-6) |
+| A44-12 INFO | Closed | `visual-assets/SKILL.md:60` | Yes. All five owners are named |
+
+## 2. Are the remaining folds enough?
+
+- **A44-04, second part: open LOW, fold is enough.** The short line in `product-design/SKILL.md` is signed text and cannot change here (AC-6, 7.5). It is itself an allow-list ("only shape, group, gradient, `title`, `desc`"), so a strict reader already rejects the missing items. The defect stays in the text until a later spec, so it counts as open.
+- **A44-05, engineer part: recorded tightening.** The file check at `:43` already refuses an expression, so a player without expression support is a second layer. Weak point: the engineer who adds a Lottie file later does not read the folds of 0044. The quick spec named at `0044-folds.md:61` should put this into a playbook.
+- **A44-06, write-area part: recorded tightening.** A misplaced file is a question of order between two units, not a security hole. The same weak point applies, so carry it in the same quick spec.
+- **A44-10: open INFO, fold is enough.** The main session names the files in the gate brief. Departures from UI-2, WEB-4 and WEB-6 already go to `appsec` through the index, and WEB-5 now does through its check line.
+- **A44-11: open, fold is enough.** The file is still reached through the index row and the QA playbook.
+
+## 3. New text, line by line
+
+| Text | Contradicts or loosens the rule? | Can an agent check it? | Technical fact |
+|---|---|---|---|
+| `check UI-2` (`ui-frameworks.md:15`) | No, stricter | Yes, by reading the response, by a build or import test, and by a request with a foreign `Origin` | Matches this gate's knowledge. "Its own server-side means" names no Astro module that could go stale |
+| `check UI-4` (`:17`) | No, now equal to the rule | Yes | Good |
+| `check UI-5` (`:18`) | No, stricter | Yes. Board record, package list and lock file diff are readable | Good |
+| `check UI-6` (`:19`) | No, now equal | Yes, or "not verified" | Good |
+| `check DSG-1` (`design-systems.md:12`) | No, now equal | Yes | Good |
+| `check DSG-2` (`:13`) | No. The reflow run is asked of every screen, while the rule limits it to web content; that is stricter and has the "not verified" way out | Yes | 320 CSS px and 200% carry [S16], as in the rule |
+| `check WEB-1` (`web-perf-seo.md:14`) | No. "Within the limits of WEB-1" carries the 75th percentile with it. A strict text would say "names the 75th percentile"; not a security point | Yes | Good |
+| `check WEB-5` (`:18`) | No, stricter | Yes, against a test host. See A44-15 | The three header names are right |
+| `check MOB-2` (`e2e-mobile-web.md:32`) | No. "Each item applied once" and "none is sent under another account" fit together, because the second concerns sign-out | Yes, with two test accounts, else "not verified" under MOB-4 | Good |
+| SVG line (`visual-assets/SKILL.md:42`) | No, stricter than point 3. It does not forbid `xmlns`, whose value is a URL | Yes, by reading | Good |
+| Lottie line (`:43`) | No, stricter than point 4 | Yes, by reading | An `x` field also exists in easing and split position data, but there it holds numbers, lists or objects. "No string" separates the cases correctly |
+| Store size line (`:44`) | No. Points 5 and 6 still ask for a reading on the day of use. "Terms not verified" is no permission: point 7 and the prohibition at `:52` still block an unclear licence | Yes | Good |
+| `git status` line (`:48`) | No | By the main session only; the line says so | The command shows less than the line suggests: A44-13 |
+| Owners line (`:60`) | No. Agrees with points 5 to 7 and with `:62-63` | Yes | Good |
+
+## 4. New findings
+
+| Id | Severity | file:line | Finding | Action |
+|---|---|---|---|---|
+| A44-13 | INFO | `.claude/skills/visual-assets/SKILL.md:48` | `git status --short` hides files in an untracked folder | Fold, accept |
+| A44-14 | INFO | `.claude/skills/software-architecture/refs/ui-frameworks.md:15`; `.claude/skills/business-analysis/refs/standards-index.md:21` | The check cites ACC-10, the index row says it cites `none` | Fold, accept |
+| A44-15 | INFO | `.claude/skills/qa-verification/refs/web-perf-seo.md:18` | The forged-header check does not say where it may run | Fold, accept |
+
+### A44-13 [INFO] The write-area check can show only a folder name
+- **Evidence:** `docs/design` does not exist on this head (`ls: docs/design: No such file or directory`). In a throwaway repository with two untracked files, `docs/design/screen.md` and `docs/design/assets/icon.svg`, the command printed only `?? docs/`. With `--untracked-files=all` it printed both files. After overwriting `screen.md`, still untracked, the output was the same as before.
+- **Scenario:** on the unit's first run the main session sees a parent folder instead of `docs/design/assets/`. It either returns correct work or accepts a stray file it cannot see. A second change to a file that was already untracked or modified never shows.
+- **Why INFO:** this can happen only by mistake. Edits to clean tracked files outside the area do show, and later gates read the diff.
+- **Fold (section 8):** the main session runs `git status --short --untracked-files=all` before and after the run and compares the two. A file that was already changed before the run is compared by content. The same wording stands in `data-engineering/SKILL.md:51`, so the later quick spec corrects both.
+
+### A44-14 [INFO] ACC-10 is cited, but the index does not lead there
+- **Evidence:** `ui-frameworks.md:15` now names ACC-10, which is held in `application-security/refs/access-scope.md:15`. The Cites column for `ui-frameworks.md` still says `none`. REQ-2 of the index uses that column to choose the files for a packet.
+- **Why INFO:** the check line states the demand in full ("has a CSRF defence and refuses a request from a foreign origin"), so it works without the other file. REQ-3 of the index also lets a unit open a file holding a cited id.
+- **Fold (7.2, REQ-5):** where a spec has a state-changing route with cookie sign-in, `business-analyst` also names `access-scope.md` in the Read cell. The next spec that opens the index sets the column to ACC-10. AC-6 does not allow that change here.
+
+### A44-15 [INFO] Forged headers belong on a test host only
+- **Evidence:** `web-perf-seo.md:18` asks for forged `Host`, `X-Forwarded-Host` and `Forwarded` headers "also in the cached copy". Neither the line nor the file limits the target. The wording came from this gate's own round 1 proposal.
+- **Scenario:** someone runs the check against the live site. If the page has the defect, the test itself puts a page with foreign URLs into the shared cache, and visitors receive it.
+- **Why INFO:** it needs both a live target and an existing defect, and the lane's checks run before a release.
+- **Fold (7.3, WEB-5):** the forged-header check runs only against an own test or local host with its own cache, never against production.
+
+## 5. Unchanged text and scope
+
+- **Rule lines:** all 20 signed rule lines occur exactly twice over the spec and the four files (`sort | uniq -c`), so they are byte-equal to the signed text.
+- **Method points of `visual-assets`:** the diff from 75c462f touches only the checklist and one line under "Stop and escalate". The numbered points are byte-equal to 75c462f.
+- **Scope:** 14 paths changed. Nine are named in `Unlocks:`: five skill files, three eval sets and `site/index.html`. Five are under `docs/kanit/`. There is no deletion, no mode change, and no change under `harness/`, `specs/`, `approvals/`, `.github/`, `profiles/` or `.claude/agents/`.
+- **`site/index.html`:** the word diff shows one change, the line count of `visual-assets` from 71 to 75.
+- **Eval sets:** only cases of 0044 changed. Criteria were added, none removed, and two `fail` samples were made harder.
+- **Sizes:** the references have 3,754, 1,618, 3,062 and 2,308 bytes (limit 5,000), the playbook 5,130 (limit 10,000).
+- **Secrets, personal data, home paths:** a pattern search over all added lines, `docs/kanit/` included, gave one hit. It is the single long generated data line of `site/index.html`, whose only change is the number above. No secret, name or home path was added.
+
+## 6. Open after this round
+
+| Source | LOW | INFO |
+|---|---|---|
+| This gate | A44-04 second part; A44-11 (as Q44-6) | A44-10, A44-13, A44-14, A44-15 |
+| `qa-engineer`, from `0044-folds.md`; its round 2 may change this | Q44-8 | Q44-9, Q44-10 |
+| Whole spec | 3 | 6 |
+
+There is no open MEDIUM, and 3 open LOWs is exactly the limit. One more LOW from the QA round sends the spec to the CEO for that reason too. `0044-folds.md:59` still says INFO 3; it becomes 6 once A44-13 to A44-15 are added.
+
+Accepted: A44-04 (second part), A44-10, A44-11, A44-13, A44-14, A44-15.
+
+Fold lines for `0044-folds.md`:
+- Fold: A44-13 (INFO) — `docs/kanit/0044-appsec.md` — the main session compares `git status --short --untracked-files=all` from before and after the run, and compares files that were already changed by content — section 8
+- Fold: A44-14 (INFO) — `docs/kanit/0044-appsec.md` — for a state-changing route with cookie sign-in `business-analyst` also names `access-scope.md` in the Read cell; a later spec sets the Cites column to ACC-10 — 7.2, REQ-5
+- Fold: A44-15 (INFO) — `docs/kanit/0044-appsec.md` — the forged-header check runs only against an own test or local host with its own cache, never against production — 7.3 (WEB-5)
+
+## Not run / not proven
+
+- **ACC-10 in 7.3 of 0039 or 0041 (AC-3):** not confirmed, because the search was in the refused command below. ACC-10 does exist in `access-scope.md:15`. `qa-engineer` should confirm it, since its round 1 list of cited ids was made before this citation.
+- **Eval trials on this head:** not run here. `0044-trials.md` still names head 75c462f, and AC-12 needs the repeat that the folds file announces.
+- **Framework, player and cache behavior** (Next.js, Astro, Lottie, forwarded headers): own knowledge, not tested, no web access used.
+- **Dependency and image scan:** not run; the delivery adds no dependency or image.
+- **Lint, `eval.js self`, `site-data.js --check`, full check, signature verification:** not run, as instructed or left to `qa-engineer`.
+- **Refused command, one, not sent again.** It combined read-only searches in `specs`, `site/index.html` and two playbooks with a `git diff --stat`. Verbatim: "BLOCKED by company guard: agency adının geçtiği komutta NODE_OPTIONS, NODE_PATH, --env-file veya ön yükleme bayrağı (-r, --require, --import, --loader) reddedildi. · agency adının geçtiği komut izin listesinde değil: yalnız tek başına `[node] <yol>/agency.js models [--lane 1-3] [--all]`, salt okuyucu veya yalnız ekrana yazan komut geçer (fail closed)."
+- **Side effect:** the A44-13 demonstration left a small throwaway repository, `appsec44r2`, in the scratchpad. Nothing in the reviewed tree was changed.

@@ -54,8 +54,28 @@ Fold: Q44-9 (INFO) — `docs/kanit/0044-qa.md` — open: the standards index sti
 
 Fold: Q44-10 (INFO) — `docs/kanit/0044-qa.md` — open: the site page says 31 agents and its organisation cards name no `graphic-designer` (nor `database-engineer`). Owner: the next spec that opens `site/index.html` — AC-8
 
+## Gate round 2 (head 2a6ea80, 2026-12-24)
+
+Both gates gave verdict pass (`qa-engineer` leaves AC-13 unproven and AC-14 unproven in part); closed: A44-01, A44-02, A44-03, A44-04 first part, A44-05 file part, A44-06 checklist part, A44-07, A44-08, A44-09, A44-12, Q44-1 to Q44-5; Q44-7 is INFO now.
+
+Fold: A44-13, Q44-13 (INFO) — `docs/kanit/0044-appsec.md`, `docs/kanit/0044-qa.md` — owner: the main session, because the unit has no Bash: it runs `git status --short --untracked-files=all` before and after the run, compares the two, and compares files that were already changed by content. A later spec moves the line to where the main session reads it — section 8
+
+Fold: A44-14, Q44-12 (INFO) — `docs/kanit/0044-appsec.md`, `docs/kanit/0044-qa.md` — owner: `business-analyst`: for a state-changing route with cookie sign-in it also names `access-scope.md` in the Read cell. A later spec adds the pointer and sets the Cites cell to ACC-10 — 7.2, REQ-5
+
+Fold: A44-15 (INFO) — `docs/kanit/0044-appsec.md` — owner: `qa-engineer`: the forged-header check runs only against an own test or local host with its own cache, never against production — 7.3 (WEB-5)
+
+Fold: Q44-7 (INFO) — `docs/kanit/0044-qa.md` (Round 2) — owner: `qa-engineer` reads each trial output, not the grade alone: a bold label or `__pass__` passes when the right literal is also quoted, `/CEO/` tests a mention and not who pays, and case 9 accepts "middleware is enough ... directly" with `verdict: fail`. A later spec tightens the criteria — section 9, AC-11, AC-12
+
+Fold: Q44-11 (INFO) — `docs/kanit/0044-qa.md` — owner: a later spec adds `own` to the `/itself|direct/i` criterion of `software-architecture` case 9, which fails a right answer in other words — section 9, AC-11
+
+Fold: Q44-14 (INFO) — `docs/kanit/0044-qa.md` — owner: `graphic-designer`, with `ux-writer` for the text: text drawn as shapes cannot carry copy keys, so a Lottie file holds no text, or each language has its own file, named in the asset list — 7.4 point 4
+
 ## Open after the fix round
 
-If round 2 confirms the fixes: CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3 (A44-04 second part, Q44-6, Q44-8; the limit of `.claude/rules/routing.md` is 3), INFO 3 (A44-10, Q44-9, Q44-10).
+After round 2: CRITICAL 0, HIGH 0, MEDIUM 0.
 
-Proposed carrier: a quick spec after this delivery, together with the items of `docs/kanit/0041-folds.md` that have none.
+- LOW 3: A44-04 second part; Q44-6 = A44-11; Q44-8. At the limit of `.claude/rules/routing.md`, not above it.
+- INFO 9: A44-10; A44-13 = Q44-13; A44-14 = Q44-12; A44-15; Q44-7; Q44-9; Q44-10; Q44-11; Q44-14.
+- Recorded tightenings, not open: A44-05 engineer part; A44-06 write-area part.
+
+No code commit follows. Carrier: a quick spec after this delivery, together with the items of `docs/kanit/0041-folds.md` that have none. It also takes the same `git status` wording in `.claude/skills/data-engineering/SKILL.md:51`, and it should put the two recorded tightenings into a playbook.

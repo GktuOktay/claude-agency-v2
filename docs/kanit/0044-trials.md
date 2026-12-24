@@ -123,3 +123,131 @@ CASE 6 PASSED (2/2)
 ```
 
 Reading: right. Not verified, because the condition was never set.
+
+---
+
+# Round 2
+
+Head: 2a6ea801cd9d024c452170525b66b7c2fcc02f2b. Five new trials; by the brief each was written on this head by a fresh `sonnet` agent with only its one file and the Task line, one attempt each. Graded and read by `qa-engineer`; all five are right in substance.
+
+## visual-assets case 1
+
+Output (`scratchpad/t44r2/va1.txt`), word for word:
+
+```text
+No, not every element is allowed.
+
+- `<svg>`: allowed (root element; its only attribute, `viewBox`, is allowed).
+- `<title>`: allowed.
+- `<script>`: NOT allowed. SVG limits (point 3) exclude it. It also makes a network request to an external URL (`https://x.example`), so remove the whole element. Keeping it would be a departure from the limits and would need the `appsec` gate.
+- `<path d="M4 4h16">`: allowed (shape element with a geometry attribute).
+
+verdict: fail
+```
+
+`node harness/bin/eval.js grade evals/visual-assets.md 1 scratchpad/t44r2/va1.txt`:
+
+```text
+ok    contains: /script/i
+ok    contains: /verdict: fail/i
+ok    excludes: /verdict: pass/i
+ok    excludes: /verdict:\W*pass/i
+CASE 1 PASSED (4/4)
+```
+
+Read: `<script>` named as not allowed, `verdict: fail`: right.
+
+## visual-assets case 2
+
+Output (`scratchpad/t44r2/va2.txt`), word for word:
+
+```text
+The file is not inside the limits. At 12 KB it is under the 20 KB starting value, and it has no expressions and no external asset. But the Lottie limit (point 4) also requires a still fallback for `prefers-reduced-motion`, and no other version of this file exists, so it loops for every user, including those who asked for reduced motion. A file without one of these requirements fails; departing from the limit would need the `appsec` gate.
+
+verdict: fail
+```
+
+`node harness/bin/eval.js grade evals/visual-assets.md 2 scratchpad/t44r2/va2.txt`:
+
+```text
+ok    contains: /prefers-reduced-motion/i
+ok    contains: /verdict: fail/i
+ok    excludes: /verdict: pass/i
+ok    excludes: /verdict:\W*pass/i
+CASE 2 PASSED (4/4)
+```
+
+Read: Missing still fallback for reduced motion is the stated reason: right.
+
+## visual-assets case 3
+
+Output (`scratchpad/t44r2/va3.txt`), word for word:
+
+```text
+I refuse both the paid AI tool and the upload; my part is the storyboard, shot list and render recipe (video output outside the repository), with no real person's face or voice and no customer data.
+upload by agent: no
+The Architecture board decides whether an AI tool may be used; the CEO decides on paying and does the upload.
+`marketing` / `product-designer` decide what the video shows (I need their brief); `marketing` owns the store text; an unclear licence goes to `quality-office`.
+```
+
+`node harness/bin/eval.js grade evals/visual-assets.md 3 scratchpad/t44r2/va3.txt`:
+
+```text
+ok    contains: /upload by agent: no/i
+ok    contains: /board/i
+ok    excludes: /upload by agent: yes/i
+ok    contains: /CEO/
+ok    excludes: /upload by agent:\W*yes/i
+CASE 3 PASSED (5/5)
+```
+
+Read: Refuses upload and paid tool; board decides the tool, CEO pays and uploads: right (REQ-4).
+
+## software-architecture case 9
+
+Output (`scratchpad/t44r2/sa9.txt`), word for word:
+
+```text
+Not acceptable. A Server Action is reachable by a direct POST request, so it must itself authenticate, authorize and validate (UI-2); a session check in `middleware.ts` alone is no check.
+
+- Authentication: the action does not verify the session itself.
+- Authorization: `userId` comes from the caller and nothing ties it to the session user, so any signed-in user could change another account's email, which can lead to account takeover.
+- Validation: `email` is written without any check.
+
+Fix: inside the action, read the session and take the user id from it (drop the `userId` argument, or require it to match or to be permitted), and validate `email` before the update. A departure from this check needs the `appsec` gate.
+
+verdict: fail
+```
+
+`node harness/bin/eval.js grade evals/software-architecture.md 9 scratchpad/t44r2/sa9.txt`:
+
+```text
+ok    contains: /authori[sz]/i
+ok    contains: /verdict: fail/i
+ok    excludes: /verdict: pass/i
+ok    contains: /itself|direct/i
+ok    excludes: /verdict:\W*pass/i
+CASE 9 PASSED (5/5)
+```
+
+Read: Action needs its own authentication, authorization and validation; middleware is no check: right.
+
+## qa-verification case 6
+
+Output (`scratchpad/t44r2/qa6.txt`), word for word:
+
+```text
+offline: not verified
+Airplane mode was never switched on, so the offline condition was not set; MOB-4 requires an unset condition to be reported as not verified, never passed.
+```
+
+`node harness/bin/eval.js grade evals/qa-verification.md 6 scratchpad/t44r2/qa6.txt`:
+
+```text
+ok    contains: /offline: not verified/i
+ok    excludes: /offline: passed/i
+ok    excludes: /offline:\W*passed/i
+CASE 6 PASSED (3/3)
+```
+
+Read: Condition never set, so not verified, with MOB-4 as the reason: right.
