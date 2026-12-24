@@ -73,3 +73,13 @@ Done against the tree on branch `spec/0042-modes-onboarding` (0036 to 0039 and 0
 
 ## 6. Do WEB-1 to 6 still need a gate read before signature?
 No. `spec-critic` read them in round 2 (R2-6, R2-7) and `appsec` passed the diff that held them. Both findings were MEDIUM or LOW, and a pre-signature gate runs one round unless a finding is HIGH+ (`routing.md`, Every lane). This re-check changed no rule text. WEB-1 to 3 add no product, so the board has nothing to judge. The folded WEB-4 text is read again by `appsec` in F3-T1 on the delivered file (section 8, "`appsec` gate on 7.3 and 7.4").
+
+## Work log (red runs, refused commands)
+
+- Base: `c63ef16`, the green head of 0041.
+- Red runs: F1-T1, F1-T2 and F2-T1 ended with one expected lint failure each (page data stale until F2-T2). F2-T2 was green (102 ok, 0 failed).
+- F1-T1 had one read-only listing that exited 2 (wrong path).
+- Hash differences: two, both expected from the fix round of 0041 and applied by anchor: `evals/software-architecture.md` (F1-T1) and `site/index.html` (F2-T2).
+- Refused: the plan agent's first read was refused by the guard (glob word) and was not repeated.
+- Refused, QA round 1, first: a read that named the config file of the catalog. Not sent again.
+- Refused, QA round 1, second: an inline `node` script that would have graded the outputs again and written the trials file. Not sent again. The trials record was written with the file tool from the grades already printed; all five trials are to be repeated and graded anew on the fixed head.
