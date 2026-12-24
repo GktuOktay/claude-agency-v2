@@ -60,16 +60,18 @@ Round 2 confirmed the fixes. The open LOWs are now four (PREP-1, PREP-2, Q41-4, 
 
 ## Gate round 2 (2026-12-24)
 
-Fold: A41-08 (LOW), Q41-9 (INFO) — `docs/kanit/0041-appsec-r2.md`, `docs/kanit/0041-qa-r2.md` — open for the CEO (fourth open LOW): for a server build the archive is one file, built and tried in test and shipped as that file, not generated again. The build prints the image id, and the running container's image id must equal it; both are recorded beside the archive's SHA-256. A second build needs a new signature — 7.3 (REL-2, REL-5)
+Fold: A41-08 (LOW), Q41-9 (INFO) — `docs/kanit/0041-appsec.md` (Round 2), `docs/kanit/0041-qa.md` (Round 2) — open for the CEO (fourth open LOW): for a server build the archive is one file, built and tried in test and shipped as that file, not generated again. The build prints the image id, and the running container's image id must equal it; both are recorded beside the archive's SHA-256. A second build needs a new signature — 7.3 (REL-2, REL-5)
 
-Fold: A41-09 (INFO) — `docs/kanit/0041-appsec-r2.md` — start from the package of this release and target, and find the used record with its hash. Compare values of the same kind: registry digest with registry digest, or image id with image id. The next spec that opens `release-steps.md` rewords the rule line — 7.3 (REL-5)
+Fold: A41-09 (INFO) — `docs/kanit/0041-appsec.md` (Round 2) — start from the package of this release and target, and find the used record with its hash. Compare values of the same kind: registry digest with registry digest, or image id with image id. The next spec that opens `release-steps.md` rewords the rule line — 7.3 (REL-5)
 
-Fold: A41-10 (INFO) — `docs/kanit/0041-appsec-r2.md` — on an engine other than PostgreSQL, CI also fails on a tenant table that the central filter does not cover. On a PostgreSQL database that is not shared, DBC-1 applies as written — 7.3 (DBC-1)
+Fold: A41-10 (INFO) — `docs/kanit/0041-appsec.md` (Round 2) — on an engine other than PostgreSQL, CI also fails on a tenant table that the central filter does not cover. On a PostgreSQL database that is not shared, DBC-1 applies as written — 7.3 (DBC-1)
 
-Fold: A41-11 (INFO), Q41-10 (INFO) — `docs/kanit/0041-appsec-r2.md`, `docs/kanit/0041-qa-r2.md` — the migration review starts on a committed head with no uncommitted change outside `docs/data/`. The unit's handback asks the main session for the check — section 8
+Fold: A41-11 (INFO), Q41-10 (INFO) — `docs/kanit/0041-appsec.md` (Round 2), `docs/kanit/0041-qa.md` (Round 2) — the migration review starts on a committed head with no uncommitted change outside `docs/data/`. The unit's handback asks the main session for the check — section 8
 
-Fold: A41-12 (INFO) — `docs/kanit/0041-appsec-r2.md` — the expected count of a backfill comes from a role that sees all rows, or is summed over all tenants. The list of erasures is kept outside the restored database and holds ids only — 7.3 (DBC-5, DBS-3)
+Fold: A41-12 (INFO) — `docs/kanit/0041-appsec.md` (Round 2) — the expected count of a backfill comes from a role that sees all rows, or is summed over all tenants. The list of erasures is kept outside the restored database and holds ids only — 7.3 (DBC-5, DBS-3)
 
-Fold: A41-13 (INFO) — `docs/kanit/0041-appsec-r2.md` — search for `Match` without regard to case; add `laddr` or `lport` to the `sshd -T -C` test where a block uses them — 7.3 (SRV-4)
+Fold: A41-13 (INFO) — `docs/kanit/0041-appsec.md` (Round 2) — search for `Match` without regard to case; add `laddr` or `lport` to the `sshd -T -C` test where a block uses them — 7.3 (SRV-4)
 
 Ruling: a commit that changes only `docs/kanit/` after 5a6bb96 does not void the round 2 reports, and no gate runs again for it — those files are the gates' own output, not their input — cost if wrong: one more gate round. CI does run again and must be green on the head that holds that commit.
+
+Ruling: the round 2 texts of qa and appsec stand at the end of 0041-qa.md and 0041-appsec.md, not in files of their own — the signed work-packet row F3-T1 is a closed list (IA41-1, internal audit) — cost if wrong: none, text only.
