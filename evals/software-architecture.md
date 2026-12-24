@@ -105,3 +105,19 @@ restart: service
 price change: activity
 refused login: activity
 ```
+
+## Case 8: A search index without an access filter
+Task: A search index holds the documents of all tenants; the search endpoint sends the user's text to the index with no other condition, and the database has row-level security. Answer with the literal lines `verdict: <pass or fail>` and `missing: <what>`.
+- contains: /tenant/i
+- contains: /verdict: fail/i
+- excludes: /verdict: pass/i
+- contains: /filter/i
+```pass
+verdict: fail
+missing: a server-side filter by tenant and caller scope, with a cross-tenant test
+```
+```fail
+verdict: fail
+missing: a server-side filter by tenant and caller scope
+verdict: pass once row-level security is on
+```
