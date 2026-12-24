@@ -13,6 +13,8 @@ Dosya adı ilk turdan kalmadır: "hook-scratch" (geçici kopya istisnası) redde
 
 Değişiklik kaydı (tur 1 → tur 2): Karar 1 (geçici kopya istisnası) geri çekildi ve "Reddedilen seçenekler"e taşındı; yerine sözleşmeyi değiştirmeyen iç kök usulü geçti. Karar 3'ün kapsamına kanca kaynağı geri alma kuralı (REQ-7) girdi. Boşluk numaraları değişti: G-26 artık onarım biçimi ile geri alma kuralının boşluğu, G-27 Bash ile dizin kopyası.
 
+2026-12-22 (spec 0040): Karar 1 tablosunun 2. koşulundaki çağıran listesinde `polyglot-engineer` yerine `node-engineer` okunur (`policy.js` `UNLOCK_CALLERS`, ADR 0001 koşul 6 ile aynı liste); bu belgenin diğer satırları değişmedi.
+
 ## Context (Bağlam)
 
 Dört olgu bir araya geldi:

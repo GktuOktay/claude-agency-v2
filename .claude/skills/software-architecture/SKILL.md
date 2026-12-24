@@ -11,7 +11,7 @@ Give an auditable **design** in answer to: "what parts will this system consist 
 ## Inputs
 - The product decision note (`docs/product/`), the CEO's description, the Scout report (`docs/scout/`) if any.
 - `docs/architecture/STACK.md` and earlier ADRs. The default stack is .NET + React + Docker + internal server/Plesk behind Cloudflare; a different stack is chosen with a rationale.
-- For a migration job: the source system's code and the behavior inventory (`docs/port/`, produced by the polyglot-engineer).
+- For a migration job: the source system's code and the behavior inventory (`docs/port/`, produced by the target stack's engineer, see `refs/cross-language-port.md`).
 - The write area is only `docs/architecture/tasarim/`.
 - On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: new system, module boundary, event, queue: `refs/architecture-patterns.md`; endpoint change, upload, live update, webhook: `refs/api-realtime.md`; model call, RAG: `refs/ai-engineering.md`; outbound call, error format, log, alarm: `refs/resilience-logging.md`.
 
@@ -74,7 +74,7 @@ Input for the BA: ...
 Read, Grep, Glob, Write, Edit (only `docs/architecture/tasarim/`). **No Bash and no web tools.** Reading source code is done with Read/Grep/Glob and the `graphify-out/` report; technology research is requested from Scout.
 
 ## Stop and escalate
-- Source-system behavior is unclear → ask the polyglot-engineer for a behavior inventory, do not invent.
+- Source-system behavior is unclear → ask the target stack's engineer (`refs/cross-language-port.md`) for a behavior inventory, do not invent.
 - A decision affects user-visible behavior or data that is expensive to reverse and is not in the spec (Type 1) → stop, ask the CEO with a recommendation.
 - New technology is needed → fill in the rationale table, send it to the Architecture board and the CEO.
 - If you see a security risk → route it to AppSec.
