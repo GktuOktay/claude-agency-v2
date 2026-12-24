@@ -27,3 +27,33 @@ Fold: F1T2-1 (LOW) — maker report of packet F1-T2, no gate report — section 
 Fold: F2T2-1 (INFO) — maker report of packet F2-T2 — a project config without a `profile:` key enables every catalog unit, `database-engineer` included; "Enabled in: audit-heavy" (7.1) holds for the three profiles. Same behavior as recorded for 0040 (A40-05). No change — 7.1
 
 Fold: F2T3-1 (INFO) — maker report of packet F2-T3 — on the site page `database-engineer` appears in the generated map data marked "Doğrulanmadı", with no card or drawing entry of its own; the spec does not ask for one. No change — AC-8
+
+## Gate round 1 (2026-12-24)
+
+Fold: A41-01, Q41-1 (MEDIUM) — `docs/kanit/0041-appsec.md`, `docs/kanit/0041-qa.md` — fixed in the fix round of round 1: the REL-5 rule line stays byte-equal; `check REL-5` in `release-steps.md` says that the approved digest is the `Release digest:` line of the package whose file SHA-256 equals `packageSha256` in the used record, and that the `sha256:` printed by `verify-deploy` is the hash of the package file. The next spec that opens `release-steps.md` corrects the wording of the rule line itself — 7.3 (REL-5), AC-2
+
+Fold: A41-06, Q41-2 (LOW) — `docs/kanit/0041-appsec.md`, `docs/kanit/0041-qa.md` — fixed in the fix round of round 1: `check REL-2`: the artifact is built and tried in test before the signature and shipped by that digest, `Build checkout: none`; a server build names the SHA-256 of the source archive that was built and tried in test — 7.3 (REL-2)
+
+Fold: A41-05 (LOW) — `docs/kanit/0041-appsec.md` — fixed in the fix round of round 1: `check SRV-4` covers `Match` blocks with `sshd -T -C`, and a password-only login is refused — 7.3 (SRV-4)
+
+Fold: Q41-3 (LOW) — `docs/kanit/0041-qa.md` — fixed in the fix round of round 1: `check DBC-1` asks for the forced policy on shared PostgreSQL and elsewhere for the central filter of ACC-4; the DBC-1 rule line stays byte-equal and is read with DBC-6 (`row-level security` follows ACC-4) — 7.3 (DBC-1)
+
+Fold: A41-03 (LOW) — `docs/kanit/0041-appsec.md` — fixed in the fix round of round 1: `check DBC-5`: a backfill sets the tenant per batch or runs under a migration-only role; the policy is never switched off; rows expected and rows changed are compared before the contract step — 7.3 (DBC-5)
+
+Fold: A41-04 (LOW) — `docs/kanit/0041-appsec.md` — fixed in the fix round of round 1: `check DBS-3`: a backup lifetime is written, and erasures made after the backup are applied again before a restored database is used; `check DBS-4`: a delete is a versioned event, and an older update does not bring the document back — 7.3 (DBS-3, DBS-4)
+
+Fold: A41-02 (LOW) — `docs/kanit/0041-appsec.md` — fixed in the fix round of round 1: the known limit of spec section 8 also covers code under a signed spec; a checklist item in the `data-engineering` playbook: after each run of the unit the main session checks that new changes are only under `docs/data/`, else the review is void. A technical limit needs its own spec with `harness/policy.js` — section 8
+
+Fold: Q41-5 (LOW) — `docs/kanit/0041-qa.md` — fixed in the fix round of round 1: two eval cases (`data-engineering` case 3, `software-architecture` case 8) get one criterion more; the affected trials are run and graded again — section 9, AC-11, AC-12
+
+Fold: Q41-4 (LOW) — `docs/kanit/0041-qa.md` — open, not fixed here: the fallback of REQ-3 (unit not enabled: `software-architect` designs with `data-core.md`, the stack engineer writes) is in no delivered text, and `routing.md` has 4 bytes left of the AC-7 limit. The rule holds through this fold; the text goes into the next spec that opens `routing.md` — REQ-3, AC-7
+
+Fold: A41-07 (INFO) — `docs/kanit/0041-appsec.md` — open, not fixed here: DBI-5 and DBS-3 belong on the no-departure list of the standards index; to be added with PREP-1 and PREP-2 in a later spec. Until then no departure from them is taken; their agent-access part is already absolute by REQ-8 — REQ-8, AC-6
+
+Fold: Q41-6 (INFO) — `docs/kanit/0041-qa.md` — open, later spec: lint does not see a unit missing from a profile, a lost README roster row or a changed rule text (the profile case has a test in the full run, `harness/test/fixtures/agency/helper.js`, which QA read and did not run) — AC-8
+
+Fold: Q41-7 (INFO) — `docs/kanit/0041-qa.md` — open: whether each routine partition drop needs its own decision under DBC-5 is not settled; until a later spec settles it, DBC-5 applies in full — 7.3 (DBS-1, DBC-5)
+
+Fold: Q41-8 (INFO) — `docs/kanit/0041-qa.md` — open: the `main...HEAD` diff of AC-14 is taken again once 0040 is on `main` — AC-14
+
+If round 2 confirms the fixes, the open LOWs after this round are PREP-1, PREP-2 and Q41-4 (three, the limit) and no MEDIUM is open.
