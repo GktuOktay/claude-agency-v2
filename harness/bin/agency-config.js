@@ -262,7 +262,7 @@ function validPathCode(c) { return typeof c === 'string' && /^[a-z0-9][a-z0-9-]{
 
 // Spec 0019 CB-9: recommended design answer (used by "Accept all"; an unanswered question stays none).
 function recommendDesign(surface, stacks) {
-  const ui = ['web', 'mobile', 'both'].includes(surface) || (stacks || []).some((s) => ['react', 'rn', 'flutter', 'swift'].includes(s));
+  const ui = ['web', 'mobile', 'both'].includes(surface) || (stacks || []).some((s) => ['react', 'rn', 'flutter', 'swift', 'vue', 'angular'].includes(s));
   return ui ? 'penpot' : 'none';
 }
 
@@ -677,7 +677,7 @@ function resolveModels(o) {
 
 // ---------------------------------------------------------------- init / answers
 
-const STACK_UNIT = { dotnet: 'dotnet-engineer', react: 'react-engineer', rn: 'rn-engineer', flutter: 'flutter-engineer', swift: 'swift-engineer', python: 'python-engineer' };
+const STACK_UNIT = { dotnet: 'dotnet-engineer', react: 'react-engineer', rn: 'rn-engineer', flutter: 'flutter-engineer', swift: 'swift-engineer', python: 'python-engineer', node: 'node-engineer', go: 'go-engineer', rust: 'rust-engineer', vue: 'vue-engineer', angular: 'angular-engineer' };
 const MOBILE_UNITS = ['flutter-engineer', 'rn-engineer', 'swift-engineer'];
 
 function loadOnboarding(root) {

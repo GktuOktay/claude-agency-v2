@@ -13,6 +13,7 @@ Turn the UI in the signed spec into accessible, fast, tested React/TypeScript co
 - `templates/plan.md` and the plan you prepared.
 - The project `CLAUDE.md`, rule files in `docs/`, design tokens and `Known traps` if present.
 - The write area is only the file-ownership list of your task.
+- On demand: read software-architecture/refs/cross-language-port.md (skills folder) if the spec reads or ports a system in another language. Before signature the only permitted work is the read-only inventory under docs/port/.
 
 ## Method
 1. **Plan first.** Read the spec line by line. In the plan produce a *state table* for every screen: loading / empty / error / success / unauthorized / offline; for each, what is shown and what can be done. If you find an undefined state, write it into "Gaps found in the recipe". If it is user-visible behavior that is expensive to undo, it is Type 1: park and ask.

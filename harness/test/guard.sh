@@ -556,6 +556,7 @@ t "AC-6 broken policy, auto: repair shape, one file, no opinion"   allow "$(gbb 
 t "AC-6 broken policy, auto: repair shape, two files, no opinion"  allow "$(gbb "$WU" "$WU" "$RS2" auto)"
 t "AC-6 broken policy, no mode: repair shape, no opinion"          allow "$(gbb "$WU" "$WU" "$RS1")"
 t "AC-6 broken policy, auto, agent_type polyglot-engineer: repair shape, no opinion" allow "$(gba "$HB/guard.js" "$RS1" auto polyglot-engineer)"
+t "AC-6 broken policy, auto, agent_type node-engineer: repair shape, no opinion" allow "$(gba "$HB/guard.js" "$RS1" auto node-engineer)"
 t "AC-6 broken policy, auto: git status keeps today's refusal"      deny  "$(gbb "$WU" "$WU" 'git status' auto)"
 t "AC-6 broken policy, auto: shape with '&& x' keeps the refusal"   deny  "$(gbb "$WU" "$WU" "$RS1 && x" auto)"
 t "AC-6 broken policy, auto: --source=HEAD~1 keeps the refusal"     deny  "$(gbb "$WU" "$WU" 'git restore --source=HEAD~1 -- harness/policy.js' auto)"
@@ -780,7 +781,9 @@ while IFS='@' read -r rule hint cmd; do
     done
   done
   t "D2 AC-3 agent_type polyglot-engineer, auto: refused: $cmd" deny "$(gba "$H/guard.js" "$cmd" auto polyglot-engineer)"
+  t "D2 AC-3 agent_type node-engineer, auto: refused: $cmd" deny "$(gba "$H/guard.js" "$cmd" auto node-engineer)"
   t "D2 AC-3 agent_type polyglot-engineer, default mode: asks: $cmd" ask "$(gba "$H/guard.js" "$cmd" default polyglot-engineer)"
+  t "D2 AC-3 agent_type node-engineer, default mode: asks: $cmd" ask "$(gba "$H/guard.js" "$cmd" default node-engineer)"
 done <<'EOF'
 store upload or release signing (fastlane)@@fastlane deliver
 signing material (security)@@security dump-keychain
@@ -2476,6 +2479,7 @@ for who in - polyglot-engineer qa-engineer ops-steward; do
   dk deny $who auto "sh -c 'node -e \"$S1\"'"
   dk deny $who auto "node -e \"require('./harness/bin/agency-config.js').cmdApply('d','t','r',()=>0)\""
   dk deny $who auto "node -e \"x('./harness/bin/agency-config.js')\""
+  dk deny $who auto "node -e \"x('./agency-config')\""
   dk deny $who auto "node -e \"console.log('tt')\""
   dk deny $who auto "node -r ./harness/bin/agency-config.js -e 1"
   dk deny $who auto "node --import ./harness/bin/agency-config.js -e 1"

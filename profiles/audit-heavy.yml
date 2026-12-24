@@ -1,7 +1,7 @@
 schema: 1
 units:
-  enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, internal-auditor, ops-steward, polyglot-engineer, product-designer, product-manager, python-engineer, qa-engineer, quality-office, react-engineer, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
-  disable: [flutter-engineer, marketing, rn-engineer, scout, swift-engineer]
+  enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, dotnet-engineer, internal-auditor, node-engineer, ops-steward, product-designer, product-manager, python-engineer, qa-engineer, quality-office, react-engineer, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
+  disable: [angular-engineer, flutter-engineer, go-engineer, marketing, rn-engineer, rust-engineer, scout, swift-engineer, vue-engineer]
 models:
   appsec: opus
   internal-auditor: opus
