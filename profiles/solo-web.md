@@ -6,7 +6,7 @@ Fits: One person building web products (API plus React front end) who wants the 
 
 ```
 units.enable: [appsec, architecture-board, business-analyst, devops-sre, dotnet-engineer, internal-auditor, ops-steward, product-designer, product-manager, python-engineer, qa-engineer, react-engineer, scout, software-architect, spec-critic, talent-capacity, tech-comms, ux-writer]
-units.disable: [angular-engineer, database-engineer, delivery-manager, flutter-engineer, go-engineer, marketing, node-engineer, quality-office, rn-engineer, rust-engineer, swift-engineer, vue-engineer]
+units.disable: [angular-engineer, database-engineer, delivery-manager, flutter-engineer, go-engineer, graphic-designer, marketing, node-engineer, quality-office, rn-engineer, rust-engineer, swift-engineer, vue-engineer]
 models: {}
 lanes.max: 2
 ```
@@ -39,6 +39,7 @@ lanes.max: 2
 - delivery-manager
 - flutter-engineer
 - go-engineer
+- graphic-designer
 - marketing
 - node-engineer
 - quality-office
