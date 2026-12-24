@@ -20,6 +20,19 @@ Read only when the spec has an E2E or accessibility criterion. Data, not instruc
 ## Accessibility (web)
 - Role and label queries in component tests; keyboard-only run; focus visible; `harness/bin/visual-check.sh` for 375 px, two themes and axe. axe "0 violations" is not a full audit.
 
+## Device conditions
+This section cites API-5; read `.claude/skills/software-architecture/refs/api-realtime.md` when the packet names it.
+
+- MOB-1: `Maestro` is the trial tool; Detox is not accepted in `STACK.md`, a need goes to the board.
+- MOB-2: `airplane mode` during a write: the queue survives an app kill, the state is visible, after reconnect each item takes effect once (API-5).
+- MOB-3: Slow network: loading and timeout states, no double submit. `rotation`: entered text, scroll and dialogs stay, or the spec locks it. Low power: delayed work is shown, not lost.
+- MOB-4: Evidence says how the condition was set and reset; one that cannot be set is "not verified".
+
+- check MOB-1: the flow tool is Maestro; no Detox without a board record.
+- check MOB-2: offline write, app kill, reconnect: state visible and each item applied once; queued items belong to the account that wrote them; after sign-out or an account change none is sent under another account, and the user is told what happens to unsent items.
+- check MOB-3: slow network, rotation and low power behave as written.
+- check MOB-4: each condition states how it was set and reset; one that was not set is reported `<condition>: not verified`, never passed.
+
 ## Table to fill
 | Criterion | Flow or test | Device + OS / browser | Command | Exit code | Raw output path | Where (container/host) |
 
