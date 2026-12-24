@@ -76,6 +76,7 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `product-manager` | sonnet | yalnız `docs/product/` | `product-management` |
 | `delivery-manager` | sonnet | `plans/`, `STATE.md`, `docs/` | `delivery-management` |
 | `software-architect` | opus | yalnız `docs/architecture/tasarim/` (Bash yok) | `software-architecture` |
+| `database-engineer` | sonnet | yalnız `docs/data/` (Bash yok) | `data-engineering` |
 | `python-engineer` | sonnet | imzalıysa çalışma alanı | `python-engineering` |
 | `node-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `node-engineering` |
 | `go-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `go-engineering` |
@@ -106,6 +107,7 @@ Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `
 - Birim kılavuzlarının değerlendirme setleriyle canlı notlanması (`eval.js grade`).
 - `company-run.sh` uçtan uca bu depodaki haliyle henüz çalıştırılmadı (belirteç silindi); önceki denemedeki sürümü çalıştı, bu sürümün sözdizimi ve bağımlı bileşenleri `check` ile doğrulandı.
 - Mobil: Flutter ve Swift birimleri açıldı ama denenmedi (bu makinede Flutter SDK yok, Xcode etkin geliştirici dizini değil; STACK.md'de "değerlendir"); `store-release` gerçek bir mağaza denemesiyle doğrulanmadı.
+- Node, Go, Rust, Vue, Angular mühendis birimleri ve `database-engineer` henüz denenmedi.
 - Canlı testler: `company-run.sh` uçtan uca (B5), onay penceresinin gerçek oturumda denemesi (B12), kota bekle-devam (B8).
 
 ## Lisans

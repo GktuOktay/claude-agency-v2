@@ -12,6 +12,12 @@ Read this when a draft spec touches a signal in the table below. It lists the ei
 | `application-security/refs/prod-hardening.md` | server deploy, encrypted field | ACC-10 |
 | `application-security/refs/payments.md` | payment, refund | API-5, RT-4, EVT-2 |
 | `qa-verification/refs/test-speeds.md` | CI, load, concurrency or rollback criterion | ACC-3 |
+| `software-architecture/refs/data-core.md` | new or changed table, migration, transaction | ACC-4, DBS-3 |
+| `software-architecture/refs/data-index-plan.md` | new or changed table, index or migration; query over more than 100,000 rows (starting value); reported slow query | API-6, ACC-4, SRV-1 |
+| `software-architecture/refs/cache-queue.md` | cache, queue, broker, stream, or a question where one would help | EVT-1 to 3, EVT-5, ACC-4, ACC-5 |
+| `software-architecture/refs/data-scaling-search.md` | replica, partition, backup, search, analytics, vectors | AI-8, ACC-4, ACC-5, DBC-5 |
+| `devops-sre/refs/release-steps.md` | release to a server | TST-6, HRD-1, DBS-3 |
+| `devops-sre/refs/linux-server.md` | server setup, local service | HRD-5, HRD-9 |
 
 Cites: ids held in other files, followed to the end. Rule ids and the file holding each: ARC, EVT in `architecture-patterns.md`; API, RT, DOC in `api-realtime.md`; AI in `ai-engineering.md`; RES, LOG, OBS in `resilience-logging.md`; ACC in `access-scope.md`; HRD in `prod-hardening.md`; PAY in `payments.md`; TST, CI in `test-speeds.md`.
 
@@ -19,7 +25,7 @@ Cites: ids held in other files, followed to the end. Rule ids and the file holdi
 - REQ-2: When a draft spec touches a signal of the table, name in the Read cell of each packet every matching file, plus each file holding an id that a chosen rule cites (Cites column). None is dropped to save reading.
 - REQ-3: A unit opens only the reference files its brief or playbook names and those holding an id they cite.
 - REQ-4: If a named file cannot be opened, the unit stops and reports it.
-- REQ-5: Where a spec departs from a rule, it names the rule id and the reason. A departure from an `ACC`, `HRD`, `PAY`, `LOG`, `AI`, `API`, `RT`, `RES` or `CI` rule needs the `appsec` gate, so the spec is Lane 2 or higher.
+- REQ-5: Where a spec departs from a rule, it names the rule id and the reason. A departure from an `ACC`, `HRD`, `PAY`, `LOG`, `AI`, `API`, `RT`, `RES`, `CI`, `DBC`, `DBI`, `DBS`, `CQ`, `ADV`, `REL` or `SRV` rule needs the `appsec` gate, so the spec is Lane 2 or higher. REL-1, REL-2 and REL-4 allow no departure.
 - REQ-6: If a reference file and `CLAUDE.md`, `.claude/rules/` or a signed spec disagree, the latter wins.
 
 A number or version in a reference file carries a confirmed source or the label `starting value` (REQ-7). A reference file adopts no tool; a product not adopted in `STACK.md` goes to the Architecture board (REQ-8).
