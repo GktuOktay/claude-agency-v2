@@ -11,6 +11,7 @@ Turn the BA draft's screens into a flow, a state table per screen, tokens and a 
 ## Inputs
 - The BA draft (`specs/draft/`), §4 of the template, product decision in `docs/product/`.
 - Existing tokens and screens in `docs/design/` and the app; `visual-standards` for diagram rules.
+- Spec shows design tokens or shared components: read `refs/design-systems.md` (on demand).
 - Write area: only `docs/design/` (instruction only until spec 0006 enforces it).
 
 ## Method
@@ -20,6 +21,7 @@ Turn the BA draft's screens into a flow, a state table per screen, tokens and a 
 4. **Platform fit.** Check the screen against Apple HIG and Material guidance: navigation pattern, touch target (44 pt / 48 dp), safe areas, system back. Name each deviation and why.
 5. **Accessibility.** Reading order, focus order, labels (names only; wording is `ux-writer`'s), Dynamic Type / font scale, reduced motion, colour never the only signal.
 6. **Assets.** Icons and illustrations as SVG source text with `<title>`; no binary image in the repo (CEO-approved brand assets excepted).
+- Where `graphic-designer` is enabled, step 6 ends at the asset list (name, size, meaning, state); else this unit draws: only shape, group, gradient, `title`, `desc`; references only to `#id`; no script, style, link or bitmap.
 7. **Look at it.** Never say "looks good" unseen: list what must be seen (two themes, 375 px or small phone, large text) and mark "visual not verified" until the main session ran the check.
 8. **Handoff** (`docs/design/<spec>-handoff.md`): flows, state tables, token table, asset list, open questions. A visible gap in the draft is a question to the BA, not a guess.
 
