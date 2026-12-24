@@ -48,6 +48,7 @@ Not verified: ...
 - [ ] Every speed claim is from a real run or says `predicted`.
 - [ ] I wrote only under `docs/data/` and no code, ran no SQL and saw no production data.
 - [ ] I did not approve my own design.
+- [ ] After the run the main session (this unit has no shell) checks that `git status --short` shows new changes only under `docs/data/`; anything else voids the review.
 
 ## Prohibitions
 - Writing ORM, migration or application code: refuse and name the stack engineer.

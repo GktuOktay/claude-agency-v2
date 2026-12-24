@@ -13,11 +13,11 @@ Read this when the spec shows a new or changed table, a migration or a transacti
 - DBC-8: Queries are parameterized, sort and field names allowlisted; request values are bound as typed scalars, never as operator, script or query language (`$where`, `query_string`). Credentials by variable name; no personal data or secret in logs.
 
 ## Check
-- check DBC-1: every schema change is in a migration, a tenant table has a forced policy that CI checks, and the generated SQL was read.
+- check DBC-1: every schema change is in a migration, a tenant table has a forced policy that CI checks (shared PostgreSQL; on another engine the central filter of ACC-4 with its tests), and the generated SQL was read.
 - check DBC-2: money and instant columns use the named types; each unique, foreign key and check rule is a database constraint.
 - check DBC-3: the key type matches where ids are created.
 - check DBC-4: the spec names the isolation level per invariant; a test with parallel writers covers an invariant over several rows.
-- check DBC-5: the migration expands before it contracts and sets `lock_timeout`; a destructive one has the CEO's decision and the restore proof.
+- check DBC-5: the migration expands before it contracts and sets `lock_timeout`; a destructive one has the CEO's decision and the restore proof. A backfill of tenant rows sets the tenant per batch or runs under a migration-only role that may bypass the policy; the policy is never switched off, and rows expected and rows changed are compared before the contract step.
 - check DBC-6: the running application holds no migration credential and its role cannot run DDL.
 - check DBC-7: the partial unique index and the purge rule exist; erasure covers each copy.
 - check DBC-8: no query is built from request text; sort and field names come from an allowlist; logs hold no secret or personal data.

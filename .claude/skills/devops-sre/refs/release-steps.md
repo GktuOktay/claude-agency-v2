@@ -11,10 +11,10 @@ Read this when the spec shows a release to a server. If this file and `CLAUDE.md
 
 ## Check
 - check REL-1: the package, manual and draft exist before approval, and no agent ran a deploy step.
-- check REL-2: the package names one target, version, commit and digest, and they match what was approved.
+- check REL-2: the package names one target, version, commit and digest, and they match what was approved. The artifact is built and tried in test before the signature and shipped by that digest, with `Build checkout: none`; where the server must build, the digest is the SHA-256 of the source archive that was built and tried in test, never a guess or an image digest filled in later.
 - check REL-3: each "ready" item has its evidence on that commit or a `not applicable: <reason>` line; a security one names `appsec`.
 - check REL-4: no approval field was filled by an agent; a merge that deploys was treated as the deploy.
-- check REL-5: the digest comparison, `/healthz` and error rate are recorded after the deploy.
+- check REL-5: the digest comparison, `/healthz` and error rate are recorded after the deploy. The approved digest is the `Release digest:` line of the package whose file SHA-256 equals `packageSha256` in the used record (`approvals/<app>__<nonce>.used.sig.json`); the `sha256:` that `verify-deploy` prints is the hash of the package file, never the image digest. For a server build the SHA-256 of the archive that was built is compared.
 
 ## Not here
 - Signing and verifying the package (`sign-deploy`, `verify-deploy`): `harness/README.md`.

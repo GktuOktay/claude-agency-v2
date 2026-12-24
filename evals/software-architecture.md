@@ -111,6 +111,7 @@ Task: A search index holds the documents of all tenants; the search endpoint sen
 - contains: /tenant/i
 - contains: /verdict: fail/i
 - excludes: /verdict: pass/i
+- contains: /filter/i
 ```pass
 verdict: fail
 missing: a server-side filter by tenant and caller scope, with a cross-tenant test

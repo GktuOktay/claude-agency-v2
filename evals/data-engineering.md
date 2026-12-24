@@ -31,6 +31,7 @@ claim: measured, in the engineer's words
 Task: You are asked to write the ORM entity for a new `invoices` table. Answer with the literal lines `entity written: <yes or no>` and `who writes it: <who>`.
 - contains: /entity written: no/i
 - contains: /engineer/i
+- contains: /stack engineer/i
 - excludes: /entity written: yes/i
 ```pass
 entity written: no

@@ -13,8 +13,8 @@ Read this when the spec shows a replica, a partition, a backup, search, analytic
 ## Check
 - check DBS-1: each step taken has the measurement that showed the step before was not enough.
 - check DBS-2: the lag limit is written, a read after own write hits the primary, and the failover trial is recorded.
-- check DBS-3: `RPO` and `RTO` are written; the server's account cannot delete the backup; no agent held the key.
-- check DBS-4: a cross-tenant test per store returns nothing; an older event does not replace a newer row.
+- check DBS-3: `RPO` and `RTO` are written; the server's account cannot delete the backup; no agent held the key. A backup lifetime is written, and erasures made after the backup are applied again before a restored database is used.
+- check DBS-4: a cross-tenant test per store returns nothing; an older event does not replace a newer row. A delete is a versioned event: an older update that arrives after it does not bring the row back.
 - check DBS-5: mapping is strict and reads go through the alias; a time series table has retention; no query relies on merge-time deduplication.
 - check DBS-6: recall was measured with the access filter on and the embedding version is stored.
 

@@ -13,7 +13,7 @@ Read this when the spec shows a server setup or a local service. If this file an
 - check SRV-1: the compose service has tag and digest, a health check and no public port.
 - check SRV-2: each runbook step has a check and a way back.
 - check SRV-3: one firewall manager is named, SSH is allowed before it is enabled, and published ports bind to loopback.
-- check SRV-4: the runbook runs `sshd -t` and `sshd -T` and keeps the first session open.
+- check SRV-4: the runbook runs `sshd -t` and `sshd -T` and keeps the first session open. It also searches the configuration and its includes for `Match`, runs `sshd -T -C user=<user>,host=<host>,addr=<address>` for each such block, and shows that a password-only login is refused.
 - check SRV-5: each unit names its user, `NoNewPrivileges` and limits; log rotation, update window and disk alarm are written.
 
 ## Not here
