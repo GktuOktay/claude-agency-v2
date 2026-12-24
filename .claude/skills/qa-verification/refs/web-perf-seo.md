@@ -11,11 +11,11 @@ Read this when the spec shows a public web page, a bundle or a rendering item. I
 - WEB-6: `robots.txt` is not access control; test and admin hosts need sign-in and `noindex`. It and the sitemap name no private path.
 
 ## Check
-- check WEB-1: a field figure names the percentile and source; a lab run is reported as relative, never as the field value.
+- check WEB-1: a field figure names the percentile and source and is within the limits of WEB-1; a lab run is reported as relative, never as the field value.
 - check WEB-2: a budget per route is in the spec and CI fails a build above it.
 - check WEB-3: images carry dimensions, a modern format and lazy loading except the LCP image; text shows while fonts load.
 - check WEB-4: no hydration mismatch; embedded state and structured data hold only allow-listed, script-escaped fields; shared cached HTML holds no user data. A departure needs the `appsec` gate.
-- check WEB-5: each public page has the listed elements; a forged host header does not change any URL.
+- check WEB-5: each public page has the listed elements and structured data that matches the content; a forged `Host`, `X-Forwarded-Host` or `Forwarded` header changes no URL, also in the cached copy. A departure from the host clause needs the `appsec` gate.
 - check WEB-6: test and admin hosts ask for sign-in and send `noindex`; `robots.txt` and the sitemap name no private path. A departure needs the `appsec` gate.
 
 ## Not here

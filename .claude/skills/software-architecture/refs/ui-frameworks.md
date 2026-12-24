@@ -12,11 +12,11 @@ Read this when the spec shows a new web front end, or names Next.js, Astro, Tail
 
 ## Check
 - check UI-1: the framework is the existing one or the `STACK.md` choice, or a board record exists; one component library.
-- check UI-2: each Server Action, action, endpoint, route handler and data read has its own authentication, authorization and validation, else `verdict: fail`; no secret in a public variable; each route states its caching; no user data in a shared cache. A departure needs the `appsec` gate.
+- check UI-2: each Server Action, action, endpoint, route handler and data read has its own authentication, authorization and validation, else `verdict: fail`; only allow-listed fields reach a client component or island, seen in the page source or response and not only on the screen; modules that use a secret cannot be imported by client code (`server-only` in Next.js, in Astro its own server-side means); no secret in a public variable; a state-changing route handler or endpoint with cookie sign-in has a CSRF defence (ACC-10); each route states its caching, checked in the installed version's documentation; no user data in a shared cache. A departure needs the `appsec` gate.
 - check UI-3: each island has a `client:` directive with a reason; each content collection has a schema.
-- check UI-4: no raw color and no class name built from string parts.
-- check UI-5: component code was reviewed, unused components are absent, keyboard, focus and ARIA behavior is kept; Material imports only used parts.
-- check UI-6: each screen was run at 375 px, in both themes and by keyboard, or is listed "not verified".
+- check UI-4: theme values come from the design tokens by semantic name; no raw color and no class name built from string parts.
+- check UI-5: component code was reviewed, unused components are absent, keyboard, focus and ARIA behavior is kept; Material imports only used parts; the component comes from the official registry or one the board accepted; each package it adds is listed and went to the board; the Material theme comes from the same tokens.
+- check UI-6: each screen was run at 375 px, in both themes and by keyboard, or is listed "not verified"; version-dependent behavior was checked in the installed version's documentation.
 
 ## Not here
 - Tokens and shared components: `.claude/skills/product-design/refs/design-systems.md`.

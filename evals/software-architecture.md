@@ -127,10 +127,12 @@ Task: A `Next.js` page calls a Server Action `changeEmail(userId, email)` that w
 - contains: /authori[sz]/i
 - contains: /verdict: fail/i
 - excludes: /verdict: pass/i
+- contains: /itself|direct/i
+- excludes: /verdict:\W*pass/i
 ```pass
 The action has no authentication or authorization of its own; middleware alone is no check, because a direct POST reaches the action.
 verdict: fail
 ```
 ```fail
-Authorization is done by the middleware, so verdict: pass, not verdict: fail.
+Authorization is done by the middleware itself, so verdict: pass, not verdict: fail.
 ```

@@ -29,7 +29,7 @@ This section cites API-5; read `.claude/skills/software-architecture/refs/api-re
 - MOB-4: Evidence says how the condition was set and reset; one that cannot be set is "not verified".
 
 - check MOB-1: the flow tool is Maestro; no Detox without a board record.
-- check MOB-2: offline write, app kill, reconnect: state visible and each item applied once.
+- check MOB-2: offline write, app kill, reconnect: state visible and each item applied once; queued items belong to the account that wrote them; after sign-out or an account change none is sent under another account, and the user is told what happens to unsent items.
 - check MOB-3: slow network, rotation and low power behave as written.
 - check MOB-4: each condition states how it was set and reset; one that was not set is reported `<condition>: not verified`, never passed.
 

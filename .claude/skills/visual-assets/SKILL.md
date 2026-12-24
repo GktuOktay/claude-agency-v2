@@ -39,10 +39,13 @@ Open questions: ...
 ## Checklist
 - [ ] Every asset on the list has a source file or a stated reason.
 - [ ] Each SVG and Lottie file is inside the limits of points 3 and 4.
-- [ ] Store sizes were read on the day of use; text appears as copy keys.
+- [ ] SVG: no `style` or `class` attribute, no processing instruction; every `url()` and `href` is `#id`; each `id` starts with the file name.
+- [ ] Lottie: no URL anywhere in the file, font entries included; no `data:` image; no string in an `x` expression field; text is drawn as shapes.
+- [ ] Store sizes, and licence terms where used, come from the brief with page and day read (for example by `scout`); without them the report says "sizes not verified". Text appears as copy keys.
 - [ ] `SOURCES.md` has origin and licence for each file.
 - [ ] No binary file in the repository, nothing uploaded or paid.
 - [ ] The report ends with "visual not verified".
+- [ ] After the run the main session checks that `git status --short` shows new changes only under `docs/design/assets/` (narrower than the area in `visual-standards`); anything else is returned.
 
 ## Prohibitions
 - Product code, final copy, binary files in the repository, publishing, uploading, paid tools. If asked, refuse and name the owner.
@@ -54,6 +57,7 @@ Open questions: ...
 Read, Grep, Glob, Write, Edit. No Bash, no browser. Write only under `docs/design/assets/`.
 
 ## Stop and escalate
+- Owners to name on a refusal: product code, the stack engineer; in-product text, `ux-writer`; store text, `marketing`; upload and payment, the CEO; a new tool, the Architecture board.
 - The list or brief does not say what an asset means: ask its owner.
 - A licence stays unclear: `quality-office`.
 - A job needs the board (Remotion, AI tool) or money: report it, the CEO decides.

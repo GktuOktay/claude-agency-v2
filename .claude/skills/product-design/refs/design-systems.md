@@ -9,8 +9,8 @@ Read this when the spec shows design tokens or shared components. If this file a
 - DSG-4: A shared component lists purpose, states, when not to use it, name pattern, tokens. Removing or renaming a token is a breaking change: an alias stays for one release.
 
 ## Check
-- check DSG-1: screens reference semantic tokens only; web and mobile values come from one source.
-- check DSG-2: every pair has light and dark values with a measured contrast figure; the 375 px run, and 200% text and 320 CSS px reflow [S16], were done or are listed "not verified".
+- check DSG-1: tokens have three levels; screens reference semantic tokens only; web and mobile values come from one source.
+- check DSG-2: every pair has light and dark values with a measured contrast figure that meets `WCAG 2.2 AA` [S16]; at 375 px, at 200% text and at 320 CSS px reflow [S16] nothing is lost, or the run is listed "not verified".
 - check DSG-3: duration and easing are tokens; with reduced motion on, no movement and no lost information.
 - check DSG-4: each shared component has the five fields; a removed or renamed token has an alias.
 
