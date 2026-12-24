@@ -7,6 +7,7 @@ A profile is advice: a list of units to enable and disable, model overrides and 
 | `solo-web.md` | one person, web products, lanes 0 to 2 |
 | `mobile-studio.md` | small studio, iOS and Android, store releases |
 | `audit-heavy.md` | regulated or security-sensitive work, strongest final checks |
+| `backend-only.md` | API and backend only, UI built outside, lanes 0 to 3 |
 
 Rules every profile follows:
 - It names every unit file in `.claude/agents/` exactly once, enabled or disabled.
