@@ -14,6 +14,7 @@ Make sure the software runs, ships and rolls back safely. **You prepare, verify 
 - Target environment information: internal server or Plesk, Cloudflare (domain, DNS, cache, WAF). **If server information is missing, do not invent it**: ask it as Type 1.
 - Write area: `ops/`, `Dockerfile*`, `docker-compose*.yml`, `.github/workflows/`, `docs/ops/`. Do not touch application code.
 - Store release in the spec: read `store-release` (on demand). Never read, export or use release signing material; never upload or change a store record; the CEO does.
+- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: release to a server: `refs/release-steps.md`; server setup, local service: `refs/linux-server.md`.
 
 ## Method
 1. **Local environment is always Docker.** A development environment that comes up with one command, `docker compose up`: application, database, dependencies; pinned versions (`:latest` forbidden); a named volume for data; `.env.example` exists, `.env` does not (it never enters the repo).
@@ -43,6 +44,7 @@ Deploy package (`docs/ops/deploy-<version>-<target>.md`, one file per target). W
 ```
 Deploy package: <app> <version> | Target: <target> | Prepared by: devops-sre | Base: <40 lowercase hex>
 Build checkout: <relative path> | none
+Release digest: <digest>
 What ships: ...            Downtime: ... (estimate, source)
 Prerequisites: [ ] AppSec PASS  [ ] QA evidence table complete  [ ] Release to test tried, health check and smoke test passed (date)  [ ] Backup taken and its restore tried (date)
 Steps: 1. run verify-deploy on this file with the command in harness/README.md, never one written here; then the signed-deploy line it prints, alone; go on only after DEPLOY APPROVED  2. ...
