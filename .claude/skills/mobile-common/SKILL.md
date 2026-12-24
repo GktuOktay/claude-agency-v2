@@ -13,6 +13,7 @@ Give the stack engineer and the product designer the mobile-specific rules that 
 ## Inputs
 - The signed spec (or draft) and its mobile items; the design handoff and copy deck.
 - `react-engineering` for shared rules; the stack playbook for commands.
+- Offline, slow network, rotation or low power item: read `.claude/skills/qa-verification/refs/e2e-mobile-web.md`, section "Device conditions" (on demand).
 
 ## Method
 1. **Permissions just in time.** Ask at the moment of use, after a short in-app reason (copy key from `ux-writer`); handle denied and "don't ask again" with a path to settings; the feature degrades, never blocks.

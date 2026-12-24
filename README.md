@@ -91,6 +91,7 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `tech-comms` | sonnet | yalnız `docs/dis/` (Bash ve web yok) | `technical-communication` |
 | `product-designer` | sonnet | yalnız `docs/design/` (Bash yok) | `product-design` |
 | `ux-writer` | sonnet | yalnız `docs/copy/` (Bash yok) | `ux-writing` |
+| `graphic-designer` | sonnet | yalnız `docs/design/assets/` (Bash yok); deneme yok | `visual-assets` (+ `visual-standards`) |
 | `rn-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız debug, imzasız veya atılık anahtarlı derleme | `rn-engineering` (+ `mobile-common`) |
 | `flutter-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız debug, imzasız veya atılık anahtarlı derleme; doğrulanmadı (deneme yok) | `flutter-engineering` (+ `mobile-common`) |
 | `swift-engineer` | sonnet | imzalıysa uygulama çalışma alanı; yalnız imzasız simülatör veya SwiftPM derlemesi; doğrulanmadı (deneme yok) | `swift-engineering` (+ `mobile-common`) |
@@ -107,7 +108,7 @@ Ortak standartlar (tüm ilgili birimlere yüklenir): `graph-usage` (graphify), `
 - Birim kılavuzlarının değerlendirme setleriyle canlı notlanması (`eval.js grade`).
 - `company-run.sh` uçtan uca bu depodaki haliyle henüz çalıştırılmadı (belirteç silindi); önceki denemedeki sürümü çalıştı, bu sürümün sözdizimi ve bağımlı bileşenleri `check` ile doğrulandı.
 - Mobil: Flutter ve Swift birimleri açıldı ama denenmedi (bu makinede Flutter SDK yok, Xcode etkin geliştirici dizini değil; STACK.md'de "değerlendir"); `store-release` gerçek bir mağaza denemesiyle doğrulanmadı.
-- Node, Go, Rust, Vue, Angular mühendis birimleri ve `database-engineer` henüz denenmedi.
+- Node, Go, Rust, Vue, Angular mühendis birimleri, `database-engineer` ve `graphic-designer` henüz denenmedi.
 - Canlı testler: `company-run.sh` uçtan uca (B5), onay penceresinin gerçek oturumda denemesi (B12), kota bekle-devam (B8).
 
 ## Lisans

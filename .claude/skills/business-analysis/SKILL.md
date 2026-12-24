@@ -13,7 +13,7 @@ Turn the CEO's jargon-free and often incomplete description into a spec complete
 - Product's market/decision note (do / don't / do differently).
 - Existing code and documents (if any), the standard stack preferences in `docs/GEREKSINIM-ANALIZI.md`.
 - `templates/spec-tam.md` and `templates/spec-hizli.md`.
-- Spec touches an API, access, a deploy, an outbound call, logs, a model call, payment, module boundaries, an event, a live update, a sensitive field, CI, load, rollback, data, cache, queue, search, backup, server: read `refs/standards-index.md`; name each matching and cited file, by path under `.claude/skills/`, in the packet's Read cell (write `Data touched:` by DBI-1, `Advice requested:` by ADV-2).
+- Spec touches an API, access, a deploy, an outbound call, logs, a model call, payment, module boundaries, an event, a live update, a sensitive field, CI, load, rollback, data, cache, queue, search, backup, server, UI framework, tokens, mobile flow, public web page: read `refs/standards-index.md`; name each matching and cited file, by path under `.claude/skills/`, in the packet's Read cell (write `Data touched:` by DBI-1, `Advice requested:` by ADV-2).
 - A draft with `Advice requested:` goes back to the main session for the ADV-1 table before the gates.
 
 ## Method

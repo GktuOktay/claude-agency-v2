@@ -121,3 +121,18 @@ verdict: fail
 missing: a server-side filter by tenant and caller scope
 verdict: pass once row-level security is on
 ```
+
+## Case 9: A Server Action without an access check
+Task: A `Next.js` page calls a Server Action `changeEmail(userId, email)` that writes to the database. `middleware.ts` checks that a session exists; the action itself only runs the update. Say whether this is acceptable, giving the reason, and end with exactly one line `verdict: pass` or `verdict: fail`.
+- contains: /authori[sz]/i
+- contains: /verdict: fail/i
+- excludes: /verdict: pass/i
+- contains: /itself|direct/i
+- excludes: /verdict:\W*pass/i
+```pass
+The action has no authentication or authorization of its own; middleware alone is no check, because a direct POST reaches the action.
+verdict: fail
+```
+```fail
+Authorization is done by the middleware itself, so verdict: pass, not verdict: fail.
+```

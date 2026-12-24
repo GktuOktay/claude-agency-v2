@@ -1,6 +1,6 @@
 schema: 1
 units:
-  enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, flutter-engineer, internal-auditor, marketing, ops-steward, product-designer, product-manager, qa-engineer, quality-office, react-engineer, rn-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, ux-writer]
+  enable: [appsec, architecture-board, business-analyst, delivery-manager, devops-sre, flutter-engineer, graphic-designer, internal-auditor, marketing, ops-steward, product-designer, product-manager, qa-engineer, quality-office, react-engineer, rn-engineer, scout, software-architect, spec-critic, swift-engineer, talent-capacity, ux-writer]
   disable: [angular-engineer, database-engineer, dotnet-engineer, go-engineer, node-engineer, python-engineer, rust-engineer, tech-comms, vue-engineer]
 lanes:
   max: 3
