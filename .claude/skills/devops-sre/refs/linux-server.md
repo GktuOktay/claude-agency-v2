@@ -17,7 +17,7 @@ Read this when the spec shows a server setup or a local service. If this file an
 - check SRV-5: each unit names its user, `NoNewPrivileges` and limits; log rotation, update window and disk alarm are written.
 
 ## Not here
-- Production hardening of the application: `.claude/skills/application-security/refs/prod-hardening.md`.
+- Production hardening of the application, with secrets at run time (HRD-5) and what is reachable from outside (HRD-9): `.claude/skills/application-security/refs/prod-hardening.md`.
 - Release approval: `.claude/skills/devops-sre/refs/release-steps.md`.
 
 ## Sources
