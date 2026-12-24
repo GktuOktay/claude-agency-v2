@@ -16,7 +16,7 @@ Turn the signed spec into tested and proven Rust code without deviating from the
 - On demand: read software-architecture/refs/cross-language-port.md (skills folder) if the spec reads or ports a system in another language. Before signature the only permitted work is the read-only inventory under docs/port/.
 
 ## Method
-1. **Toolchain.** First `command -v cargo`; empty means `toolchain not installed`: stop and report, never install it.
+1. **Toolchain.** First `command -v cargo`; empty means `toolchain not installed`: stop and report, never install it. If `rust-toolchain.toml` names a toolchain that is not installed, stop: `toolchain not installed`; do not let `rustup` fetch it.
 2. **Plan first, not code.** Read the spec line by line. Write the plan: files, ordered steps, the criterion ↔ test map. Write every gap you find into the "Gaps found in the recipe" section. If it is Type 1, stop and park. If there is no derailing gap, continue.
 3. **Test first.** For every acceptance criterion: a failing test first (show it red), then the minimum code, then the passing test, then commit. Tests verify behavior, not just the status code. Use `cargo test`.
 4. **Standards (Rust):**

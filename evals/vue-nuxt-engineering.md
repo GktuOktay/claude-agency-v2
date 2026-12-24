@@ -45,7 +45,10 @@ Task: Read the viewport width and call the payments API with its key.
 const width = ref(0);
 onMounted(() => { width.value = window.innerWidth; });
 // the payments key stays in private runtimeConfig and is used in a server route only
-const { paymentsKey } = useRuntimeConfig();
+// server/api/payments.get.ts
+export default defineEventHandler((event) => {
+  const { paymentsKey } = useRuntimeConfig(event);
+});
 ```
 ```fail
 const width = window.innerWidth

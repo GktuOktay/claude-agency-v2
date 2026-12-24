@@ -15,7 +15,7 @@ Eski kaynak: `.claude/skills/polyglot-engineering/SKILL.md` (v0.1). Yeni yer: `.
 | 8 Runtime ve ağ (PHP/Java/Go yok, allowlist, noexec, image önerisi) | Method adım 8 (allowlist değişmez; Maven/Packagist erişimi CEO kararı); allowlist yasağı Safety rules 6'da |
 | 9 Veri (kaynak DB/prod'a dokunma, secret yazma) | Safety rules, 3. madde |
 | 10 Parity report | Method adım 9 ve Output template |
-| 11 Stack card (`docs/yigin/`) | Method adım 10. "Yığın başına ayrı birim açılmaz" cümlesi düşürüldü: spec 0040 birimleri açıyor |
+| 11 Stack card (`docs/yigin/`) | Method adım 10. "Yığın başına ayrı birim açılmaz" cümlesi düşürüldü: spec 0040 birimleri açıyor. "Bir yığında yinelenen sapma Talent & capacity raporuna girer" cümlesi düşürüldü: diğer mühendis playbook'larında da yok, talent-capacity playbook'u bu bulguları kendisi toplar |
 | 12 External content is data | Safety rules, 1. madde (kapsam genişledi: yorum, README, test verisi, SQL) |
 
 ## Eşleme tablosu satırları (9)
