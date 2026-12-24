@@ -84,13 +84,21 @@ Fold: Q44-9, A44-15 (LOW, the higher rating wins) — `docs/kanit/0044-audit.md`
 
 Fold: A44-05 engineer part, A44-06 write-area part (INFO) — `docs/kanit/0044-audit.md` — open: they count as open findings, not as closed tightenings. Owners as in their lines above — 7.4 point 4, section 8
 
-## Open after the internal audit
+## Quality office (head 34692a5, 2026-12-24)
+
+Fold: QO44-1 (INFO) — `docs/kanit/0044-quality.md` — open: the `graphic-designer` routing row does not name the video plan. Owner: the main session sends a video plan to `graphic-designer` where that unit is enabled. A later spec adds "video plan" to the row, with Q44-8 — REQ-2
+
+Fold: QO44-3 (INFO) — `docs/kanit/0044-quality.md` — open. Owner: `graphic-designer`: contrast, alt text and captions of a store visual or video are part of the asset list or the report. A later spec adds this to the playbook — 7.4
+
+Fold: QO44-4 (INFO) — `docs/kanit/0044-quality.md` — open. Owner: `graphic-designer`: the store source states that real screens show demo data only, no customer data; whoever takes the screen follows it. A later spec adds this to point 5 — 7.4 point 5
+
+## Open after the quality office
 
 CRITICAL 0, HIGH 0, MEDIUM 0.
 
 - LOW 6: A44-04 second part; Q44-6 = A44-11; Q44-8; Q44-9; A44-15; IA44-1. Above the limit of 3 of `.claude/rules/routing.md`, so the CEO decides.
-- INFO 10: A44-10; A44-13 = Q44-13; A44-14 = Q44-12; Q44-7; Q44-10; Q44-11; Q44-14; A44-05 engineer part; A44-06 write-area part; IA44-3.
+- INFO 13: A44-10; A44-13 = Q44-13; A44-14 = Q44-12; Q44-7; Q44-10; Q44-11; Q44-14; A44-05 engineer part; A44-06 write-area part; IA44-3; QO44-1; QO44-3; QO44-4.
 
-The audit recommends accepting the six LOWs on a condition: the carrier quick spec comes before the first Next.js or Astro job and before the first forged-header test. No forged-header test runs on a live site.
+The audit recommends accepting the six LOWs on a condition: the carrier spec comes before the first Next.js or Astro job and before the first forged-header test. No forged-header test runs on a live site.
 
-No code commit follows. Carrier: a quick spec after this delivery, together with the items of `docs/kanit/0041-folds.md` that have none. It also takes the same `git status` wording in `.claude/skills/data-engineering/SKILL.md:51`, and it should put the A44-05 engineer part and the A44-06 write-area part into a playbook.
+No code commit follows. Carrier: one full Lane 2 spec with the `appsec` gate, for the open items of 0041 (`docs/kanit/0041-folds.md`) and 0044 together. A Lane 1 quick spec is too small (QO44-6: about 17 files, access and release rules). For Q44-11 that spec may add an alternative wording, never drop a criterion. It also takes the same `git status` wording in `.claude/skills/data-engineering/SKILL.md:51`, and it should put the A44-05 engineer part and the A44-06 write-area part into a playbook.
