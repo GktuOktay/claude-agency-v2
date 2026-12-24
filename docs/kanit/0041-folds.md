@@ -46,7 +46,7 @@ Fold: A41-02 (LOW) — `docs/kanit/0041-appsec.md` — fixed in the fix round of
 
 Fold: Q41-5 (LOW) — `docs/kanit/0041-qa.md` — fixed in the fix round of round 1: two eval cases (`data-engineering` case 3, `software-architecture` case 8) get one criterion more; the affected trials are run and graded again — section 9, AC-11, AC-12
 
-Fold: Q41-4 (LOW) — `docs/kanit/0041-qa.md` — open, not fixed here: the fallback of REQ-3 (unit not enabled: `software-architect` designs with `data-core.md`, the stack engineer writes) is in no delivered text, and `routing.md` has 4 bytes left of the AC-7 limit. The rule holds through this fold; the text goes into the next spec that opens `routing.md` — REQ-3, AC-7
+Fold: Q41-4 (LOW) — `docs/kanit/0041-qa.md` — open, not fixed here: the fallback of REQ-3 (unit not enabled: `software-architect` designs with `data-core.md`, the stack engineer writes) is in no delivered text, and `routing.md` has 4 bytes left of the AC-7 limit. The rule holds through signed REQ-3, not through this fold (AppSec round 2, answer 4); the text goes into the next spec that opens `routing.md` — REQ-3, AC-7
 
 Fold: A41-07 (INFO) — `docs/kanit/0041-appsec.md` — open, not fixed here: DBI-5 and DBS-3 belong on the no-departure list of the standards index; to be added with PREP-1 and PREP-2 in a later spec. Until then no departure from them is taken; their agent-access part is already absolute by REQ-8 — REQ-8, AC-6
 
@@ -56,4 +56,20 @@ Fold: Q41-7 (INFO) — `docs/kanit/0041-qa.md` — open: whether each routine pa
 
 Fold: Q41-8 (INFO) — `docs/kanit/0041-qa.md` — open: the `main...HEAD` diff of AC-14 is taken again once 0040 is on `main` — AC-14
 
-If round 2 confirms the fixes, the open LOWs after this round are PREP-1, PREP-2 and Q41-4 (three, the limit) and no MEDIUM is open.
+Round 2 confirmed the fixes. The open LOWs are now four (PREP-1, PREP-2, Q41-4, A41-08), one above the limit of `.claude/rules/routing.md`, so they go to the CEO; no MEDIUM or higher is open.
+
+## Gate round 2 (2026-12-24)
+
+Fold: A41-08 (LOW), Q41-9 (INFO) — `docs/kanit/0041-appsec-r2.md`, `docs/kanit/0041-qa-r2.md` — open for the CEO (fourth open LOW): for a server build the archive is one file, built and tried in test and shipped as that file, not generated again. The build prints the image id, and the running container's image id must equal it; both are recorded beside the archive's SHA-256. A second build needs a new signature — 7.3 (REL-2, REL-5)
+
+Fold: A41-09 (INFO) — `docs/kanit/0041-appsec-r2.md` — start from the package of this release and target, and find the used record with its hash. Compare values of the same kind: registry digest with registry digest, or image id with image id. The next spec that opens `release-steps.md` rewords the rule line — 7.3 (REL-5)
+
+Fold: A41-10 (INFO) — `docs/kanit/0041-appsec-r2.md` — on an engine other than PostgreSQL, CI also fails on a tenant table that the central filter does not cover. On a PostgreSQL database that is not shared, DBC-1 applies as written — 7.3 (DBC-1)
+
+Fold: A41-11 (INFO), Q41-10 (INFO) — `docs/kanit/0041-appsec-r2.md`, `docs/kanit/0041-qa-r2.md` — the migration review starts on a committed head with no uncommitted change outside `docs/data/`. The unit's handback asks the main session for the check — section 8
+
+Fold: A41-12 (INFO) — `docs/kanit/0041-appsec-r2.md` — the expected count of a backfill comes from a role that sees all rows, or is summed over all tenants. The list of erasures is kept outside the restored database and holds ids only — 7.3 (DBC-5, DBS-3)
+
+Fold: A41-13 (INFO) — `docs/kanit/0041-appsec-r2.md` — search for `Match` without regard to case; add `laddr` or `lport` to the `sshd -T -C` test where a block uses them — 7.3 (SRV-4)
+
+Ruling: a commit that changes only `docs/kanit/` after 5a6bb96 does not void the round 2 reports, and no gate runs again for it — those files are the gates' own output, not their input — cost if wrong: one more gate round. CI does run again and must be green on the head that holds that commit.
