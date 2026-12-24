@@ -83,3 +83,6 @@ No. `spec-critic` read them in round 2 (R2-6, R2-7) and `appsec` passed the diff
 - Refused: the plan agent's first read was refused by the guard (glob word) and was not repeated.
 - Refused, QA round 1, first: a read that named the config file of the catalog. Not sent again.
 - Refused, QA round 1, second: an inline `node` script that would have graded the outputs again and written the trials file. Not sent again. The trials record was written with the file tool from the grades already printed; all five trials are to be repeated and graded anew on the fixed head.
+- Fix round 1, three commits: `7eb4787` (red by design: the five bold wrong answers failed on their new excludes lines; `site-data.js --check` was stale once and was written anew), `b1f2939` and `4266b17` (no red run; one lint call was interrupted by a queued message and run again unchanged). The last two were made by a `haiku` engineer (one and two lines).
+- AppSec round 2: one refused command (a combined read-only search that named the catalog word), not sent again; quoted in `docs/kanit/0044-appsec.md`.
+- The two entries above (fix round 1, AppSec round 2) were added after the fact, on the audit's finding IA44-4 (`docs/kanit/0044-audit.md`).
