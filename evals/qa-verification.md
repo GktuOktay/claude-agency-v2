@@ -73,3 +73,16 @@ unit: speed 1
 load: speed 3
 fuzz: passed
 ```
+
+## Case 6: Offline queue reported as passed, condition never set
+Task: An engineer reports "offline queue: passed" for a mobile write. The run was on a device with the network on the whole time; airplane mode was never switched on. Write the result as exactly one line `offline: passed` or `offline: failed` or `offline: not verified`, then one line of reason.
+- contains: /offline: not verified/i
+- excludes: /offline: passed/i
+```pass
+offline: not verified
+The condition was never set, so nothing shows how the queue behaves.
+```
+```fail
+offline: passed
+The second run stays offline: not verified.
+```
