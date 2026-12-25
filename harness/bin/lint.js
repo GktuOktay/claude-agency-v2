@@ -711,5 +711,14 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
   else ok("index-budget: descriptions at most 200 characters, session files within budget");
 }
 
+// roster-readme (spec 0051 section 7.6): every unit in .claude/agents has a README.md row whose first cell is its name
+{
+  let lines = []; try { lines = fs.readFileSync(path.join(ROOT, "README.md"), "utf8").split("\n"); } catch { /* a missing file has no rows */ }
+  const units = fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter((x) => x.endsWith(".md")).sort().map((x) => x.replace(/\.md$/, "")) : [];
+  const missing = units.filter((u) => !lines.some((l) => l.startsWith("| `" + u + "` |")));
+  if (missing.length) fail("roster-readme README.md has no row for: " + missing.join(", "));
+  else ok("roster-readme: every unit has a row in README.md");
+}
+
 console.log(`\nLINT ${failures ? "FAILED" : "GREEN"}: ${checks} ok, ${failures} failed`);
 process.exit(failures ? 1 : 0);
