@@ -247,6 +247,8 @@ harness/bin/check => harness/test/check-fast.sh
 harness/bin/tool-watch => harness/test/tools.sh
 harness/tools.json => harness/test/tools.sh
 harness/test/tool-watch.sh => harness/test/tools.sh
+harness/bin/waiting.js => harness/test/tools.sh
+harness/test/waiting.sh => harness/test/tools.sh
 <!-- fast-map:end -->
 
 Tam seti zorlayan tetikleyiciler (`harness/bin/check` içinde sabit; bu liste kopyadır, `harness/test/check-fast.sh` eşitliği sınar):

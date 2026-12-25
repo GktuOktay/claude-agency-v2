@@ -34,6 +34,8 @@ D=$(dirname "$0")
 printf '%s\n' "$@" > "$D/log"
 env | cut -d= -f1 >> "$D/log"
 echo "STUB-STDERR-NOISE" >&2
+# slow gh: one process (nothing outlives the kill) that would answer well after the 10 s timeout
+[ -f "$D/sleep" ] && exec node -e 'setTimeout(() => process.stdout.write("[]"), 15000)'
 [ -f "$D/out" ] && cat "$D/out"
 [ -f "$D/exit" ] && exit "$(cat "$D/exit")"
 exit 0
@@ -86,6 +88,7 @@ repo; wt a; spec "$W" 0001-a.md; run
 t    "AC-1 exit 0" 0 "$RC"
 has  "AC-1 header" "$HEAD1"
 has  "AC-1 unsigned row" "0001-a.md $(sha "$W/specs/active/0001-a.md") unsigned | $W"
+hasnt "AC-3 nothing-waits line never stands beside a row" "$NONE"
 t    "AC-1 ends with the last line" "$LAST" "$(last)"
 sign "$W" 0001-a.md; run
 has  "AC-1 signed: nothing waits" "$NONE"
@@ -143,6 +146,27 @@ listed "unreadable specs/active" "not listed: $W/specs/active cannot be listed"
 chmod 755 "$W/specs/active"
 repo; wt a; spec "$W" 0011-s.md; sign "$W" 0011-s.md; mv "$R/approvals" "$T/records$n"; ln -s "$T/records$n" "$R/approvals"; run
 has  "AC-3 symlinked approvals" "0011-s.md $(sha "$W/specs/active/0011-s.md") unsigned: approvals/ is a symlink | $W"
+# a name that is not valid UTF-8 comes back altered from the listing, so lstat reports it missing
+repo; wt a; mkdir -p "$W/specs/active"
+if touch "$W/specs/active/$(printf '0018-\377.md')" 2>/dev/null; then
+  listed "name not valid UTF-8" "not listed: $W/specs/active/0018-\\ufffd.md cannot be read"
+else
+  echo "SKIP  AC-3 name not valid UTF-8: this file system refuses such names"
+fi
+# the same on every platform: a preload adds a listed entry that lstat misses and makes one read report missing
+cat > "$T/vanish.js" <<'EOF'
+const fs = require("fs");
+const { readdirSync, readFileSync } = fs;
+const enoent = () => Object.assign(new Error("gone"), { code: "ENOENT" });
+fs.readdirSync = (d, ...a) => readdirSync(d, ...a).concat(String(d).endsWith("active") ? ["ghost.md"] : []);
+fs.readFileSync = (f, ...a) => { if (String(f).endsWith("gone.md")) throw enoent(); return readFileSync(f, ...a); };
+EOF
+repo; wt a; mkdir -p "$W/specs/active"
+export NODE_OPTIONS="--require $T/vanish.js"
+listed "listed entry that lstat misses" "not listed: $W/specs/active/ghost.md cannot be read"
+repo; wt a; spec "$W" gone.md
+listed "listed entry that the read misses" "not listed: $W/specs/active/gone.md cannot be read"
+unset NODE_OPTIONS
 mkdir -p "$O/plain"; run "$O/plain"
 t    "AC-3 no repository: exit 1, one line" "1 1 waiting:" "$RC $(grep -c . "$O/out") $(cut -d' ' -f1 "$O/out")"
 mv "$A/keys/ceo.pub.pem" "$T/pub.away"; run
@@ -164,6 +188,12 @@ repo; wt a; spec "$W" '0013  a b|c.md'; run
 has  "AC-4 spaces and pipe in a file name" "0013\\u0020a\\u0020b\\u007cc.md $(sha "$W/specs/active/0013  a b|c.md") unsigned | $W"
 repo; W="$T/r$n-new${NL}line"; g worktree add -q -b nl "$W" >/dev/null 2>&1; spec "$W" 0014-n.md; run
 has  "AC-4 worktree path with a newline" "0014-n.md $(sha "$W/specs/active/0014-n.md") unsigned | $T/r$n-new\\u000aline"
+repo; wt a; mkdir -p "$W/specs/active/0019-a|b.md"; run
+has  "AC-4 path of a not-listed line" "not listed: $W/specs/active/0019-a\\u007cb.md is not a regular file"
+repo; W1="$T/r$n-sig|ned"; g worktree add -q -b sig "$W1" >/dev/null 2>&1; wt z; spec "$W1" '0020 a|b.md' signed; sign "$W1" '0020 a|b.md'; spec "$W" '0020 a|b.md' other; run
+has  "AC-4 name and path in differs-from" "0020\\u0020a\\u007cb.md $(sha "$W/specs/active/0020 a|b.md") differs from the signed 0020\\u0020a\\u007cb.md in $T/r$n-sig\\u007cned | $W"
+repo; g update-ref 'refs/remotes/origin/tr|unk' HEAD; g symbolic-ref refs/remotes/origin/HEAD 'refs/remotes/origin/tr|unk'; run
+has  "AC-4 branch in the pull request heading" 'Open pull requests into tr\u007cunk'
 
 # ---- AC-5 ----
 repo; run
@@ -205,7 +235,14 @@ printf 'not json' > "$GH/out"; unchecked "not JSON"
 printf '[]' > "$GH/out"; echo 1 > "$GH/exit"; unchecked "non-zero exit"
 rm "$GH/exit"
 STUBPATH="$NOGH"; unchecked "missing gh"; STUBPATH="$GH:$PATH"
-node -e 'console.log(JSON.stringify(Array.from({length:50},(_, i)=>({number:i+1,headRefOid:"a".repeat(40),title:"t",isCrossRepository:false,statusCheckRollup:[]}))))' > "$GH/out"; run
+printf '[{"number":1,"headRefOid":"%s","title":7,"isCrossRepository":false,"statusCheckRollup":[]}]' $H40 > "$GH/out"; unchecked "title not a string"
+printf '[%s]' "$(pr 1 $H40 t '"no"' '[]')" > "$GH/out"; unchecked "isCrossRepository not a boolean"
+: > "$GH/sleep"; unchecked "10 s timeout"; rm "$GH/sleep"
+prs() { node -e 'console.log(JSON.stringify(Array.from({length:+process.argv[1]},(_, i)=>({number:i+1,headRefOid:"a".repeat(40),title:"t",isCrossRepository:false,statusCheckRollup:[]}))))' "$1" > "$GH/out"; }
+prs 49; run
+has   "AC-5 49 results are listed" "#49 $(printf '%040d' 0 | tr 0 a) none"
+hasnt "AC-5 49 results: no more may exist" "more may exist"
+prs 50; run
 t    "AC-5 50 results: more may exist after the last one" "  title: t${NL}more may exist${NL}$LAST" "$(tail -n 3 "$O/out")"
 
 # ---- AC-6 ----
