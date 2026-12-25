@@ -48,3 +48,15 @@ Both gates passed. Ids, content and severities come from the main session's brie
 | C55-25 | LOW | "three phrases removed"; fate of the 0018 CB-10 phrase and the resume bullet stated | Summary, 7.4 |
 
 Open for spec 0056 (not edited in this round): its 7.2 still removes the 45-byte phrase and states net 0.
+
+## Delta 1
+
+2026-12-25, after signature; the first signature is void and the spec is re-signed. Source: QA round 1 on the delivery head (CI red), relayed in the main session's brief. No gate ran on this delta when it was written.
+
+| Finding | Change | Where |
+|---|---|---|
+| `check-fast.sh` requires every `harness/test/` entry to be named in `harness/README.md`; AC-8 allowed one changed line, so both could not pass | Two fast map rows (`waiting.js`, `waiting.sh` => `tools.sh`); numstat 3 and 1; AC-9 names `check-fast.sh` green | 7.5, AC-8, AC-9, section 9 |
+| A listed entry that `lstat` or the read reports as missing was silent | It is `not listed:`; case on Linux, elsewhere `SKIP` with the reason | 7.1, AC-3 |
+| Cases missing from the criteria | `no spec waits` never beside a row; escaping of `not listed:` path, `differs from` name and path, branch heading; 10 s timeout, wrong type of `title` or `isCrossRepository`, no `more may exist` under 50; 7.2 lists the two types as bad output | AC-3, AC-4, AC-5, 7.2 |
+
+`Unlocks:` and the work packets are unchanged: `harness/README.md`, `harness/bin/waiting.js` and `harness/test/waiting.sh` were already named. R-4 stands.
