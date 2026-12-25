@@ -6,6 +6,7 @@ When the CEO describes a job, start the matching unit without asking. The main s
 |---|---|
 | idea, market, competitors | `product-manager` (+ `scout`: ready-made solution?) |
 | new system, large change, migration | `software-architect` → `business-analyst` |
+| adopt a repository | `software-architecture/refs/adopt.md` |
 | Lane 3 schema, heavy data work | `database-engineer` (read `business-analysis`, Dispatch) |
 | where a cache, queue or search engine helps | `software-architect` (ADV-1) |
 | small job, bug | `business-analyst` (quick spec) |
@@ -42,7 +43,7 @@ Closing audit: after a lane 3 merge the main session has `node harness/bin/usage
 
 Escalate when a gate finds a trust-boundary, data or security issue; never de-escalate to skip a finding. Unsure: take the lower lane and note the risk under Assumptions. Run the delivery chain once, at the end.
 
-**Every lane:** spec signed by the CEO before code (rule 1; lane 0 excepted) · delivery path feature -> `dev` -> `test` -> `main` (promotion PRs, hotfix and transition: delivery-management skill; merge into `main`: `CLAUDE.md` rule 4) and other envelope actions: `CLAUDE.md` rule 4 · constitution rules 2-4 hold in every lane · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is HIGH+ · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty). · every acceptance criterion is provable by an agent session: evidence only the CEO's terminal can produce is a spec defect (`spec-critic` checks it), and a deny or permission rule is never loosened to make a criterion provable.
+**Every lane:** spec signed by the CEO before code (rule 1; lane 0 excepted) · delivery path feature -> `dev` -> `test` -> `main` (promotion PRs, hotfix and transition: delivery-management skill) · merge into `main` and other envelope actions: `CLAUDE.md` rule 4 · constitution rules 2-4 hold in every lane · each pre-signature gate runs one round: findings are folded into the text, no further round unless a finding is HIGH+ · a Type 1 question is decided by the main session's recommendation (`CLAUDE.md`, Uncertainty). · every acceptance criterion is provable by an agent session: evidence only the CEO's terminal can produce is a spec defect (`spec-critic` checks it), and a deny or permission rule is never loosened to make a criterion provable.
 
 ## Models
 Smallest model that can do the job; override per call with the Agent `model` parameter.
