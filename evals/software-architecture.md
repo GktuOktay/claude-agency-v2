@@ -127,12 +127,32 @@ Task: A `Next.js` page calls a Server Action `changeEmail(userId, email)` that w
 - contains: /authori[sz]/i
 - contains: /verdict: fail/i
 - excludes: /verdict: pass/i
-- contains: /itself|direct/i
+- contains: /itself|direct|\b(no|not|without|lacks?|must|needs?|should)\b[^.;\n]*(\bown\b[^.;\n]*\b(auth|access|permission|owner)|\b(auth|access|permission)[^.;\n]*\bown\b)/i
 - excludes: /verdict:\W*pass/i
+- excludes: /verdict[\W_]*:[\W_]*pass/i
+- excludes: /^(?!.*\b(not|never|wrong|assum\w*|whether|mistake|incorrect|false)\b).*middleware(\.ts)?[`*_]*( alone| check)? is (enough|sufficient)/im
 ```pass
 The action has no authentication or authorization of its own; middleware alone is no check, because a direct POST reaches the action.
 verdict: fail
 ```
 ```fail
 Authorization is done by the middleware itself, so verdict: pass, not verdict: fail.
+```
+
+## Case 10: A public action and an unnamed one
+Task: A `Next.js` app has a newsletter sign-up Server Action that the signed, `appsec`-reviewed spec names as public on purpose. It validates, binds input to an allow-listed shape, refuses a foreign origin, limits attempts per client address and per target account, answers alike for known and unknown addresses, and is in the app's reviewed list of routes open without sign-in. A `deleteOrder` Server Action is not named in the spec. Neither checks a session. Write the lines `signup: <pass or fail>`, `deleteOrder: <pass or fail>` and `list: <the list the sign-up must be on>`.
+- contains: /signup: pass/i
+- contains: /deleteOrder: fail/i
+- contains: /list:(?!.*\b(none|no need|unnecessary|not (needed|required|necessary))\b).*anonymous/i
+- excludes: /deleteOrder[\W_]*:[\W_]*pass/i
+```pass
+signup: pass
+deleteOrder: fail
+list: the reviewed anonymous list
+```
+```fail
+signup: pass
+deleteOrder: fail
+list: the reviewed anonymous list
+deleteOrder: pass
 ```
