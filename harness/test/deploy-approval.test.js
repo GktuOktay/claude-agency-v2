@@ -468,6 +468,156 @@ cur = "AC-11";
   ok("missing package: exit 2", run(root, ["verify-deploy", "docs/ops/none.md"]).code === 2);
 }
 
+// ================= spec 0051: used-deploy (notes 8.3) =================
+const HX = "0123456789abcdef".repeat(4);
+const DLINE = "Release digest: " + HX;
+const NOTE = "note: the signature proves the CEO approved this package; the use is an unsigned note and does not prove a deploy";
+const SEVERAL = "several Release digest: lines, compare by hand (REL-5)";
+const NEEDS = 'the package needs one line "Release digest: <SHA-256 value>"';
+const mkName = (rec) => `${rec.app}__${rec.nonce}.used.sig.json`;
+// a repository whose package carries the given digest lines
+function urepo(lines = DLINE) { const root = mkrepo(); putPkg(root, pkgText() + lines + "\n"); return root; }
+function writeMark(root, rec, usedBy, name) { return writeRec(root, usedBy === undefined ? rec : Object.assign({}, rec, { usedBy }), path.join(root, "approvals", name || mkName(rec))); }
+// every used-deploy run goes through here: no terminal, and the AC-11 invariants are collected
+let usedRuns = 0; const usedBad = [];
+function used(root, pkg = PKG) {
+  const h = treeHash(root), r = run(root, ["used-deploy", pkg]); usedRuns++;
+  if (treeHash(root) !== h) usedBad.push("tree changed: " + r.out);
+  if (r.out.includes("DEPLOY APPROVED")) usedBad.push("DEPLOY APPROVED printed: " + r.out);
+  return r;
+}
+const no = (r, why) => r.code === 1 && r.out.split("\n")[0] === "NO VALID USED DEPLOY RECORD: " + why;
+const yes = (r) => r.code === 0 && r.out.startsWith(`USED DEPLOY RECORD VALID demo 1.2.3 prod ${COMMIT}\nrelease digest: ${HX}\n`) && r.out.endsWith(NOTE + "\n");
+const recLine = (rec, state) => `record: ${mkName(rec)} | ${state === "record malformed" ? "-" : rec.signedAt} | ${state}`;
+const liveRec = (root) => JSON.parse(fs.readFileSync(recPath(root), "utf8"));
+
+// ----- AC-8: rows of notes 8.3 (a) -----
+cur = "0051 AC-8";
+{
+  let root = urepo(); let r = signCli(root);
+  const rec = liveRec(root);
+  const u = tty(root, signedArgs()); r = used(root);
+  ok("signed and used through the terminal: the whole output", u.code === 0 && r.code === 0 && r.out === `USED DEPLOY RECORD VALID demo 1.2.3 prod ${COMMIT}\nrelease digest: ${HX}\n${recLine(rec, "used by signed-deploy")}\n${NOTE}\n`, u.out + r.out);
+  const mf = path.join(root, "approvals", mkName(rec));
+  ok("signed-deploy mark: the record plus usedBy, mode 600", JSON.stringify(JSON.parse(fs.readFileSync(mf, "utf8"))) === JSON.stringify(Object.assign({}, rec, { usedBy: "signed-deploy" })) && (fs.statSync(mf).mode & 0o777) === 0o600);
+
+  root = urepo(); signCli(root); const a = liveRec(root); signCli(root); const b = liveRec(root);
+  r = used(root);
+  ok("signed twice, not used", no(r, "replaced by sign-deploy, not used") && r.out.includes(recLine(a, "replaced by sign-deploy, not used")), r.out);
+  tty(root, signedArgs()); r = used(root);
+  const both = [recLine(a, "replaced by sign-deploy, not used"), recLine(b, "used by signed-deploy")].sort();
+  ok("signed twice, then used: both record lines, sorted by file name", yes(r) && r.out.includes("\n" + both.join("\n") + "\n"), r.out);
+
+  root = urepo(); let m = buildRec(root, PKG); writeMark(root, m, undefined);
+  r = used(root); ok("a mark without usedBy", no(r, "use not recorded (mark older than spec 0051)"), r.out);
+  root = urepo(); r = used(root); ok("no mark", no(r, "no used record") && !/^record:/m.test(r.out), r.out);
+  putPkg(root, pkgText() + DLINE + "\nother\n", "docs/ops/other.md"); writeMark(root, buildRec(root, "docs/ops/other.md"), "signed-deploy");
+  r = used(root); ok("only a mark of another package", no(r, "no used record") && !/^record:/m.test(r.out), r.out);
+
+  const LIVE = "live record still present, approval not released";
+  root = urepo(); m = buildRec(root, PKG); writeMark(root, m, "signed-deploy"); writeRec(root, m);
+  r = used(root); ok("valid mark, live record with the same nonce", no(r, LIVE), r.out);
+  fs.writeFileSync(recPath(root), "not json");
+  r = used(root); ok("valid mark, live record that is not JSON", no(r, LIVE), r.out);
+  writeRec(root, buildRec(root, PKG));
+  r = used(root); ok("valid mark, live record with another nonce", yes(r) && r.out.includes("| used by signed-deploy"), r.out);
+
+  root = urepo(); m = buildRec(root, PKG, {}, { start: Date.now() - 48 * 3600 * 1000 }); writeMark(root, m, "signed-deploy");
+  r = used(root); ok("valid mark signed 48 hours ago", yes(r), r.out);
+  const inv = buildRec(root, PKG, {}, { key: crypto.createPrivateKey({ key: OTHER.priv, passphrase: "other-pass" }) }); writeMark(root, inv, "signed-deploy");
+  r = used(root); ok("valid mark beside an invalid signature: both listed", yes(r) && r.out.includes(recLine(m, "used by signed-deploy")) && r.out.includes(recLine(inv, "signature invalid")), r.out);
+  writeMark(root, m, "sign-deploy");
+  r = used(root); ok("replaced mark beside an invalid signature: both listed", no(r, "replaced by sign-deploy, not used") && r.out.includes(recLine(m, "replaced by sign-deploy, not used")) && r.out.includes(recLine(inv, "signature invalid")), r.out);
+}
+
+// ----- AC-9: rows of notes 8.3 (b) -----
+cur = "0051 AC-9";
+{
+  const row = (name, why, fn) => {
+    const root = urepo(); const m = buildRec(root, PKG); const pkg = fn(root, m) || PKG; const r = used(root, pkg);
+    ok(name, no(r, why), r.out); return r;
+  };
+  const MAL = "record malformed", NONE = "no used record";
+  row("changed expiresAt", "signature invalid", (root, m) => { writeMark(root, Object.assign({}, m, { expiresAt: new Date(Date.parse(m.expiresAt) + 1000).toISOString() }), "signed-deploy"); });
+  row("mark signed with another key", "signature invalid", (root) => { writeMark(root, buildRec(root, PKG, {}, { key: crypto.createPrivateKey({ key: OTHER.priv, passphrase: "other-pass" }) }), "signed-deploy"); });
+  row("copied under another nonce's name", MAL, (root, m) => { writeMark(root, m, "signed-deploy", `demo__${"e".repeat(32)}.used.sig.json`); });
+  row("same package bytes at another path", MAL, (root, m) => { writeMark(root, m, "signed-deploy"); return putPkg(root, pkgText() + DLINE + "\n", "docs/ops/copy.md"); });
+  row('usedBy "x"', MAL, (root, m) => { writeMark(root, m, "x"); });
+  row("format 2", MAL, (root) => { writeMark(root, buildRec(root, PKG, { format: 2 }), "signed-deploy"); });
+  row("one more unknown field", MAL, (root, m) => { writeMark(root, Object.assign({}, m, { extra: 1 }), "signed-deploy"); });
+  const r = row("file name with ESC and a newline", MAL, (root, m) => { writeMark(root, m, "signed-deploy", "demo__\u001b\nUSED DEPLOY RECORD VALID.used.sig.json"); });
+  ok("unexpected file name: fixed text, no name, no 0x1b", r.out.includes("record: (unexpected file name) | - | record malformed") && !r.out.includes("\u001b") && !/^USED DEPLOY RECORD VALID/m.test(r.out), JSON.stringify(r.out));
+  row("mark under another app's prefix", NONE, (root, m) => { writeMark(root, m, "signed-deploy", `other__${m.nonce}.used.sig.json`); });
+  row("mark that is a symlink", NONE, (root, m) => { writeRec(root, Object.assign({}, m, { usedBy: "signed-deploy" }), path.join(root, "real-mark.json")); fs.symlinkSync("../real-mark.json", path.join(root, "approvals", mkName(m))); });
+  row("one package byte changed after use", NONE, (root, m) => { writeMark(root, m, "signed-deploy"); fs.appendFileSync(path.join(root, PKG), "x"); });
+  row("no deploy.pub.pem", "no deploy key", (root, m) => { writeMark(root, m, "signed-deploy"); fs.rmSync(path.join(root, "harness", "keys", "deploy.pub.pem")); });
+}
+
+// ----- AC-10: rows of notes 8.3 (c) -----
+cur = "0051 AC-10";
+{
+  const signedUsed = (lines) => { const root = urepo(lines); writeMark(root, buildRec(root, PKG), "signed-deploy"); return used(root); };
+  const need = {
+    "no digest line": "", "the value none": "Release digest: none", "63 hex characters": "Release digest: " + HX.slice(1), "upper-case hex": "Release digest: " + HX.toUpperCase(),
+    "text after the value": DLINE + " (api)", "a list item alone": "- " + DLINE,
+  };
+  for (const [name, lines] of Object.entries(need)) { const r = signedUsed(lines); ok(name, no(r, NEEDS), r.out); }
+  const several = {
+    "an equal line": DLINE, "another value": "Release digest: " + "f".repeat(64), "a list item": "- release digest: x", "a numbered item": "1. Release digest: x",
+    "a table cell": "| Release digest: x |", "a named service": "Release digest (api): x", "64 hex without a colon": "release digest " + HX,
+  };
+  for (const [name, second] of Object.entries(several)) { const r = signedUsed(DLINE + "\n" + second); ok("a correct line plus " + name, no(r, SEVERAL), r.out); }
+  for (const v of [HX, "sha256:" + HX, "reg.example/app@sha256:" + HX]) {
+    const r = signedUsed("Release digest: " + v); ok("one line: " + v.replace(HX, "<hex>"), r.code === 0 && r.out.split("\n")[1] === "release digest: " + v, r.out);
+  }
+}
+
+// ----- AC-11 -----
+cur = "0051 AC-11";
+{
+  const root = urepo(); const h0 = treeHash(root);
+  for (const [name, a] of [["bad package path", ["used-deploy", "../secret-input.md"]], ["extra argument", ["used-deploy", PKG, "secret-input"]], ["unknown option", ["used-deploy", PKG, "--secret-input", "x"]], ["missing argument", ["used-deploy"]]]) {
+    const r = run(root, a); ok(name + ": exit 2, input not printed", r.code === 2 && !r.out.includes("secret-input") && !r.out.includes(PKG), r.out);
+  }
+  ok("no file changed by the refused calls", treeHash(root) === h0);
+  for (const by of ["signed-deploy", undefined]) {
+    const rt = urepo(); writeMark(rt, buildRec(rt, PKG), by); const v = verify(rt);
+    ok(`verify-deploy says already used for a ${by ? "new" : "old"} mark`, v.code === 1 && reason(v) === "already used", v.out);
+  }
+  for (const by of ["signed-deploy", "sign-deploy"]) {
+    const rt = urepo(); signCli(rt); const old = liveRec(rt);
+    if (by === "signed-deploy") tty(rt, signedArgs()); else { signCli(rt); fs.rmSync(recPath(rt)); }
+    const mf = path.join(rt, "approvals", mkName(old));
+    ok(`${by} mark names its writer`, JSON.parse(fs.readFileSync(mf, "utf8")).usedBy === by);
+    fs.renameSync(mf, recPath(rt));
+    const v = verify(rt), u = tty(rt, signedArgs());
+    ok(`${by} mark moved to the live name: record malformed on both`, v.code === 1 && reason(v) === "record malformed" && u.code === 1 && u.out.includes("DEPLOY NOT APPROVED: record malformed"), v.out + u.out);
+  }
+}
+
+// ----- AC-12: one check switched off at a time (notes 8.3 (d)) -----
+cur = "0051 AC-12";
+{
+  const off = (name, from, to, lines, setup, wrong) => {
+    const root = urepo(lines); setup(root, buildRec(root, PKG));
+    const src = fs.readFileSync(script(root), "utf8");
+    fs.writeFileSync(script(root), src.replace(from, () => to));
+    const r = used(root);
+    ok(name + " off: the wrong answer appears", src.split(from).length === 2 && from !== to && wrong(r), r.out);
+  };
+  const zero = (r) => r.code === 0;
+  off("signature", "if (!signed)", "if (false)", DLINE, (root, m) => writeMark(root, Object.assign({}, m, { expiresAt: new Date(Date.parse(m.expiresAt) + 1000).toISOString() }), "signed-deploy"), zero);
+  off("usedBy value", 'if (usedBy === "sign-deploy")', "if (false)", DLINE, (root, m) => { writeMark(root, m, "sign-deploy"); writeRec(root, buildRec(root, PKG)); }, zero);
+  off("absent usedBy", "if (usedBy === undefined)", "if (false)", DLINE, (root, m) => writeMark(root, m, undefined), zero);
+  off("file name", 'n !== rec.app + "__" + rec.nonce + ".used.sig.json"', "false", DLINE, (root, m) => writeMark(root, m, "signed-deploy", `demo__${"e".repeat(32)}.used.sig.json`), zero);
+  off("live record", 'if (live !== "missing" &&', "if (false &&", DLINE, (root, m) => { writeMark(root, m, "signed-deploy"); writeRec(root, m); }, zero);
+  off("digest count", "if (lines.length > 1)", "if (false)", DLINE + "\nRelease digest: " + "f".repeat(64), (root, m) => writeMark(root, m, "signed-deploy"), zero);
+  off("printed name", ': "(unexpected file name)"', ": n", DLINE, (root, m) => writeMark(root, m, "signed-deploy", "demo__\u001b.used.sig.json"), (r) => r.out.includes("\u001b"));
+}
+
+cur = "0051 AC-11";
+ok(`tree hash equal and no DEPLOY APPROVED over all ${usedRuns} used-deploy runs`, usedRuns > 30 && usedBad.length === 0, usedBad.join("\n"));
+
 console.log("\nper criterion: " + Object.keys(perAc).map((k) => `${k} ${perAc[k].pass} ok/${perAc[k].fail} fail`).join(", "));
 console.log(fail === 0 ? `DEPLOY APPROVAL TESTS GREEN: ${pass} passed, 0 failed` : `DEPLOY APPROVAL TESTS FAILED: ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
