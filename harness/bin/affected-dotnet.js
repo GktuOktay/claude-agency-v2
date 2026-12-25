@@ -10,8 +10,8 @@ const SAFE = /^[A-Za-z0-9 _./-]+$/;
 const PROJECT = /\.(cs|fs|vb)proj$/i;
 const LISTED = /\.((cs|fs|vb)proj|props|targets)$/i;
 const BUILD_WIDE = /\.(props|targets|sln|slnx|slnf)$|(^|\/)(global\.json|nuget\.config|\.editorconfig)$/i;
-// One token per "<": instruction, CDATA, end tag or start tag (name, attributes); a bare "<" is not understood.
-const TOKEN = /<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<\/[^<>]*>|<([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*\/?>|</g;
+// One token per "<": end tag or start tag (name, attributes); a bare "<" is not understood.
+const TOKEN = /<\/[^<>]*>|<([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*\/?>|</g;
 const ATTRIBUTE = /\s+([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 class All extends Error {}
@@ -23,7 +23,11 @@ function read(dir, file, projects) {
   let stat = null;
   try { stat = fs.lstatSync(path.join(dir, file)); } catch { /* reported below */ }
   if (!stat || !stat.isFile() || stat.size > 1 << 20) all('unreadable build file', file);
-  const xml = fs.readFileSync(path.join(dir, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/\\/g, '/');
+  const raw = fs.readFileSync(path.join(dir, file), 'utf8').replace(/^\uFEFF?<\?xml\s[^<?]*\?>/, '');
+  // "<!--" inside CDATA or an instruction is no comment, so neither is understood.
+  if (raw.includes('<![CDATA[') || raw.includes('<?')) all('unrecognized markup in', file);
+  // "|$" keeps the pass linear: an unterminated comment is consumed once.
+  const xml = raw.replace(/<!--[\s\S]*?(-->|$)/g, (match, end) => (end ? '' : '<!--')).replace(/\\/g, '/');
   if (xml.includes('<!--')) all('unterminated comment in', file);
   if (xml.includes('\0')) all('unrecognized markup in', file);
   const refs = [];
@@ -41,7 +45,7 @@ function read(dir, file, projects) {
       refs.push(target);
     } else if (include !== null) {
       // "&" would let an entity spell ".." or "/".
-      const outside = (part) => part.split('/').includes('..') || part.includes('$(') || absolute(part);
+      const outside = (part) => part.split('/').includes('..') || /\$\(|@\(|%/.test(part) || absolute(part);
       if (include.includes('&') || include.split(';').some((part) => outside(part.trim()))) all('include outside the folder in', file);
     }
   }
@@ -58,10 +62,11 @@ function affected(dir) {
   const prefix = tryGit('rev-parse', '--show-prefix');
   if (prefix === null || tryGit('rev-parse', '--show-toplevel') === null) all('not a git repository');
   if (prefix !== '') all('not the repository top level');
-  const ref = ['origin/dev', 'dev', 'origin/main', 'main'].find((r) =>
-    tryGit('rev-parse', '--verify', '-q', `${r.startsWith('origin/') ? 'refs/remotes/' : 'refs/heads/'}${r}`) !== null);
+  // Full ref names: a tag or a local branch of the same name cannot win.
+  const ref = ['remotes/origin/dev', 'heads/dev', 'remotes/origin/main', 'heads/main'].map((r) => `refs/${r}`)
+    .find((r) => tryGit('rev-parse', '--verify', '-q', r) !== null);
   if (!ref) all('no base branch');
-  if (ref.replace(/^origin\//, '') === tryGit('symbolic-ref', '-q', '--short', 'HEAD')) all('base is the checked-out branch');
+  if (ref.replace(/^refs\/(heads|remotes\/origin)\//, 'refs/heads/') === tryGit('symbolic-ref', '-q', 'HEAD')) all('base is the checked-out branch');
   const base = tryGit('merge-base', 'HEAD', ref);
   if (!base) all('no merge base');
   const untracked = list('ls-files', '-z', '--others', '--exclude-standard');

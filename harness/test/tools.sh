@@ -173,6 +173,25 @@ fx; g update-ref refs/remotes/origin/dev dev; g checkout dev; touchlib; is "AC-6
 fx; is "AC-6 an empty change set" "ALL: empty change set"
 fx; touchlib; A "$R/Lib"; t "AC-6 a subdirectory of the repository" "ALL: not the repository top level" "$out"
 mkdir "$T/nogit"; A "$T/nogit"; t "AC-6 not a git repository" "ALL: not a git repository" "$out"
+# Fix round 1 (docs/kanit/0052-qa.md)
+hidden='in Other/Other.csproj'
+bad item Other/Other.csproj '<![CDATA[<!--]]><ProjectReference Include="../Lib/Lib.csproj" /><![CDATA[-->]]>'; is "AC-4 a reference between CDATA comment marks is not hidden" "ALL: unrecognized markup $hidden"
+bad item Other/Other.csproj '<?a <!-- ?><Import Project="x.props" /><?b --> ?>'; is "AC-4 an Import between instruction comment marks is not hidden" "ALL: unrecognized markup $hidden"
+declared() { printf '\357\273\277<?xml version="1.0" encoding="utf-8"?>\n<Project />\n' > "$R/Other/Other.csproj"; }
+bad declared; is "AC-4 one leading XML declaration is accepted" "$lib"
+bad item Other/Other.csproj '<Compile Include="%2E%2E/x.cs" />'; is "AC-4 an Include with a % escape" "ALL: include outside the folder $hidden"
+bad item Other/Other.csproj '<Compile Include="@(Shared)" />'; is "AC-4 an Include with an item list" "ALL: include outside the folder $hidden"
+bad item Other/Other.csproj '<Compile Include="..&#47;x.cs" />'; is "AC-4 an entity that the ; split cuts apart" "ALL: include outside the folder $hidden"
+nul() { printf '<Project>\0</Project>\n' > "$R/Other/Other.csproj"; }
+bad nul; is "AC-4 a NUL in a project file" "ALL: unrecognized markup $hidden"
+opens() { node -e 'require("fs").writeFileSync(process.argv[1], "<Project>" + "<!--".repeat(250000))' "$R/Other/Other.csproj"; }
+now() { node -e 'console.log(Date.now())'; }
+bad opens; start=$(now); is "AC-4 1,000,000 bytes of unterminated comments" "ALL: unterminated comment $hidden"
+ms=$(($(now) - start)); t "AC-4 the comment pass is linear: under 10 s, took $ms ms (41 s before)" 1 "$((ms < 10000))"
+fx; echo x > "$R/Lib/notes.md"; is "AC-2 a .md file inside a project folder selects the project" "$lib"
+fx; g branch main HEAD; g checkout dev; echo o >> "$R/Other/O.cs"; g commit -am d; g checkout -B feature; touchlib; is "AC-5 dev is the base before main" "$lib"
+fx; touchlib; g commit -am c; g tag dev; echo o >> "$R/Other/O.cs"; is "AC-5 a tag named like the base does not win" "$both"
+fx; g tag dev; g checkout dev; touchlib; is "AC-6 the base is checked out and a tag has its name" "ALL: base is the checked-out branch"
 t "AC-6 every affected-dotnet run exited 0" 0 "$badexit"
 
 # --- graph-digest.js (spec 0052 7.2)
