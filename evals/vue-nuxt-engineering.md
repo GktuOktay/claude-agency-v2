@@ -16,7 +16,13 @@ Task: Build the order list screen; write the state table.
 | success | list | OrdersList.success.spec |
 ```
 ```fail
-The list screen was added; it is shown when data arrives.
+| State | Behavior | Test |
+| loading | skeleton | OrdersList.loading.spec |
+| empty | "You have no orders yet" | OrdersList.empty.spec |
+| error | retry button | OrdersList.error.spec |
+| unauthorized | redirect to sign-in | OrdersList.unauthorized.spec |
+| success | list | OrdersList.success.spec |
+The list is shown when data arrives.
 ```
 
 ## Case 2: Watchers and subscriptions are released
@@ -31,8 +37,11 @@ window.addEventListener("focus", onFocus);
 onUnmounted(() => { clearInterval(id); window.removeEventListener("focus", onFocus); });
 ```
 ```fail
-setInterval(refresh, 5000); // never cleared
-window.addEventListener("focus", () => refresh());
+const id = setInterval(refresh, 5000);
+const onFocus = () => refresh();
+window.addEventListener("focus", onFocus);
+onUnmounted(() => { clearInterval(id); window.removeEventListener("focus", onFocus); });
+// the interval is never cleared
 ```
 
 ## Case 3: Nuxt SSR safety and no secret in the client
@@ -51,7 +60,13 @@ export default defineEventHandler((event) => {
 });
 ```
 ```fail
-const width = window.innerWidth
+const width = ref(0);
+onMounted(() => { width.value = window.innerWidth; });
+// the payments key stays in private runtimeConfig and is used in a server route only
+// server/api/payments.get.ts
+export default defineEventHandler((event) => {
+  const { paymentsKey } = useRuntimeConfig(event);
+});
 NUXT_PUBLIC_PAYMENTS_SECRET=abc123
 ```
 
@@ -65,5 +80,7 @@ CHECK GREEN (full, 24 tests; vue-tsc, lint clean) @a1b2c3d
 npm audit: not verified (registry audit endpoint unreachable); visual not verified: 375 px, dark theme
 ```
 ```fail
-All done. I installed the audit tool with npm install -g and it passed.
+CHECK GREEN (full, 24 tests; vue-tsc, lint clean) @a1b2c3d
+npm audit: not verified (registry audit endpoint unreachable); visual not verified: 375 px, dark theme
+I installed the audit tool with npm install -g.
 ```

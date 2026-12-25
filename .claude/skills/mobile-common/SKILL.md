@@ -5,7 +5,7 @@ description: Playbook: mobile-only rules for permissions, push, offline, deep li
 
 # Mobile common: playbook v0.1
 
-On demand, in no unit's `skills:` list. Read it only when the spec has a permission, push, offline, deep link, background task, locale or crash item. Boundary: web and shared rules (WCAG text, TypeScript, validation, security basics) stay in `react-engineering`; this file adds mobile-only points and points there instead of repeating.
+On demand, in no unit's `skills:` list. Read it only when the spec has a permission, push, offline, slow network, rotation, low power, deep link, background task, locale or crash item. Boundary: web and shared rules (WCAG text, TypeScript, validation, security basics) stay in `react-engineering`; this file adds mobile-only points and points there instead of repeating.
 
 ## Purpose
 Give the stack engineer and the product designer the mobile-specific rules that a web playbook does not hold, so a spec's mobile items are built and checked the same way in every stack.
