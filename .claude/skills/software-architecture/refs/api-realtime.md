@@ -15,10 +15,10 @@ Read this when the spec shows an endpoint change, an upload, a live update or a 
 - RT-2: A live connection is authenticated at connect, authorized per topic, tenant, message and replay, keeps long-lived tokens out of the URL, checks the origin, and closes when the session ends.
 - RT-3: Clients reconnect with backoff and jitter (starting value) and catch up from the last event id [S7]; on a gap they refetch.
 - RT-4: An incoming webhook is verified over the raw body in constant time by the sender's documented signature (ours: HMAC-SHA256 with timestamp); old timestamps are refused, the event id is stored with its effect (EVT-2). Unsigned: a hint only, query the sender.
-- RT-5: An outgoing webhook is signed the same way, retried within bounds, and never reaches a private, loopback, link-local or metadata address, also after redirect or DNS change.
+- RT-5: An outgoing webhook is signed the same way, retried within bounds with exponential backoff and jitter, each attempt re-signed with a fresh timestamp and the same event id, and never reaches a private, loopback, link-local or metadata address, also after redirect or DNS change.
 - DOC-1: Every API change adds to `docs/changelogs/api-handoff.md`: old, new, breaking or not, example, consumer action.
 - DOC-2: Internal changes get one line in `docs/changelogs/backend.md` or `frontend.md`, copied from the PR body by the last packet.
-- DOC-3: For an outside team `tech-comms` prepares `docs/dis/api-handoff/` (`openapi.yaml`, handoff, text request collection) without internal address or credential; sending needs CEO approval.
+- DOC-3: For an outside team `tech-comms` prepares `docs/dis/api-handoff/` (`openapi.yaml` with only the operations that team may call, handoff, text request collection) without internal address or credential; sending needs CEO approval.
 
 ## Check
 - check API-1: the contract test runs in CI and fails on a deliberate mismatch.
@@ -26,7 +26,7 @@ Read this when the spec shows an endpoint change, an upload, a live update or a 
 - check API-8: an oversized input and a wrong content type are refused.
 - check RT-2: a connection without a session, or for another tenant's topic, is refused.
 - check RT-4: a body with a bad signature or an old timestamp is refused.
-- check RT-5: a target on a private address is refused, also after redirect.
+- check RT-5: a target on a private address is refused, also after redirect; a failing target gets a bounded number of attempts with growing delay.
 - check DOC-1: each changed operation has an entry in the handoff changelog.
 
 ## Not here

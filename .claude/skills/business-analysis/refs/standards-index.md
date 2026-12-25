@@ -7,7 +7,7 @@ Read this when a draft spec touches a signal in the table below. It lists the ei
 | `software-architecture/refs/architecture-patterns.md` | new system, module boundary, event, queue | none |
 | `software-architecture/refs/api-realtime.md` | endpoint change, upload, live update, webhook | RES-1, EVT-2 |
 | `software-architecture/refs/ai-engineering.md` | model call, RAG | none |
-| `software-architecture/refs/resilience-logging.md` | outbound call, error format, log, alarm | none |
+| `software-architecture/refs/resilience-logging.md` | outbound call, error format, log, alarm | HRD-9 |
 | `application-security/refs/access-scope.md` | login, role, tenant, sensitive field | none |
 | `application-security/refs/prod-hardening.md` | server deploy, encrypted field | ACC-10 |
 | `application-security/refs/payments.md` | payment, refund | API-5, RT-4, EVT-2 |
