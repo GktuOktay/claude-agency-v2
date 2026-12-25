@@ -6,7 +6,7 @@ When the CEO describes a job, start the matching unit without asking. The main s
 |---|---|
 | idea, market, competitors | `product-manager` (+ `scout`: ready-made solution?) |
 | new system, large change, migration | `software-architect` → `business-analyst` |
-| Lane 3 schema, heavy data work | `database-engineer` |
+| Lane 3 schema, heavy data work | `database-engineer` (read `business-analysis`, Dispatch) |
 | where a cache, queue or search engine helps | `software-architect` (ADV-1) |
 | small job, bug | `business-analyst` (quick spec) |
 | Node.js, Go, Rust; Vue/Nuxt, Angular | `node-engineer`, `go-engineer`, `rust-engineer`; `vue-engineer`, `angular-engineer`; design: `software-architect` |
@@ -16,7 +16,7 @@ When the CEO describes a job, start the matching unit without asking. The main s
 | release, server, Docker, CI | `devops-sre` (prepares; CEO releases) |
 | store copy, brand, manual | `marketing`, `tech-comms` |
 | new screens, flows, design system | `product-designer` |
-| icons, animation, store visuals | `graphic-designer` |
+| icons, animation, store visuals | `graphic-designer` (read `business-analysis`, Dispatch) |
 | in-product text, translation, a11y labels | `ux-writer` |
 | React Native/Expo app | `rn-engineer` |
 | Flutter app | `flutter-engineer` |
