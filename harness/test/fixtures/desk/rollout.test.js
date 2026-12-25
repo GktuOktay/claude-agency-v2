@@ -18,6 +18,9 @@ process.on('exit', () => { try { fs.rmSync(T, { recursive: true, force: true });
 const HOME = path.join(T, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME; // C.cacheRoot() in this process
+// 0051: decoy CLAUDE_HOME: an installer call that forgets to pass one writes here, never into the caller's
+const DECOY = path.join(T, 'decoy');
+fs.mkdirSync(DECOY); process.env.CLAUDE_HOME = DECOY;
 
 const MODE = process.env.DESK_TIMING || 'all';
 const FUNC = MODE !== 'only';
@@ -140,6 +143,59 @@ if (FUNC) {
     r = sh(IG, ['--core-only'], { CLAUDE_HOME: HF });
     t('AC-6 core-only over a full install drops the non-core links', JSON.stringify(ls(path.join(HF, 'agents'))) === JSON.stringify(CORE.map((x) => x + '.md').sort()), ls(path.join(HF, 'agents')).join(','));
     sh(IG, [], { CLAUDE_HOME: HF });
+  }
+
+  // ---- 0051: the installer trial: every link and every file behind it -------------------------------------------
+  {
+    const linkProblems = (home, repo, expected) => {
+      const out = [];
+      const read = (f) => { if (fs.statSync(f).isDirectory()) fs.readdirSync(f).forEach((c) => read(path.join(f, c))); else fs.readFileSync(f); };
+      for (const kind of ['agents', 'skills', 'rules']) {
+        const have = ls(path.join(home, kind));
+        for (const x of expected[kind]) if (!have.includes(x)) out.push('missing ' + kind + '/' + x);
+        for (const x of have) {
+          const p = path.join(home, kind, x);
+          if (!expected[kind].includes(x)) out.push('extra ' + kind + '/' + x);
+          else if (!fs.lstatSync(p).isSymbolicLink()) out.push('not a link ' + kind + '/' + x);
+          else if (fs.readlinkSync(p) !== path.join(repo, '.claude', kind, x)) out.push('target ' + kind + '/' + x + ' -> ' + fs.readlinkSync(p));
+          else try { read(p); } catch (e) { out.push('unreadable ' + kind + '/' + x + ' ' + e.code); }
+        }
+      }
+      return out;
+    };
+    const md = (d) => ls(path.join(REPO, '.claude', d)).filter((x) => x.endsWith('.md'));
+    const all = { agents: md('agents'), skills: ls(path.join(REPO, '.claude/skills')).filter((x) => fs.statSync(path.join(REPO, '.claude/skills', x)).isDirectory()), rules };
+    const core = { agents: CORE.map((x) => x + '.md'), skills: coreSkills, rules };
+    t('0051 expected sets from the tree are not empty', [all, core].every((e) => e.agents.length && e.skills.length && e.rules.length));
+    const H0 = mk('h0');
+    const r = sh(IG, [], { CLAUDE_HOME: H0 });
+    let bad = linkProblems(H0, REPO, all);
+    t('0051 full install into an empty home: every link and file', r.status === 0 && bad.length === 0, bad.join(', ') + r.stderr);
+    bad = linkProblems(HF, REPO, all);
+    t('0051 full install over a core-only home: every link and file', bad.length === 0, bad.join(', '));
+    bad = linkProblems(HC, REPO, core);
+    t('0051 core-only install: every link and file', bad.length === 0, bad.join(', '));
+
+    // break cases: a copy of the installer with one link loop removed must be noticed
+    const R = mkrepo({ 'harness/bin/install-global.sh': fs.readFileSync(IG, 'utf8'), '.claude/agents/a.md': 'a\n', '.claude/skills/s/SKILL.md': 's\n', '.claude/rules/r.md': 'r\n' });
+    const RIG = path.join(R, 'harness/bin/install-global.sh');
+    const small = { agents: ['a.md'], skills: ['s'], rules: ['r.md'] };
+    const src = fs.readFileSync(RIG, 'utf8');
+    const trial = () => { const H = mk('hb'); const x = sh(RIG, [], { CLAUDE_HOME: H }); return { status: x.status, bad: linkProblems(H, R, small), err: x.stderr }; };
+    const good = trial();
+    t('0051 unchanged installer copy: no problem', good.status === 0 && good.bad.length === 0, good.bad.join(', ') + good.err);
+    for (const [kind, name] of [['agents', 'a.md'], ['skills', 's'], ['rules', 'r.md']]) {
+      const cut = src.replace(new RegExp('^for [fd] in "\\$REPO"/\\.claude/' + kind + '/.*\\n', 'm'), '');
+      fs.writeFileSync(RIG, cut);
+      const b = trial();
+      t('0051 break: without the ' + kind + ' loop the missing link is reported', cut !== src && b.status === 0 && b.bad.includes('missing ' + kind + '/' + name), b.bad.join(', ') + b.err);
+    }
+    fs.writeFileSync(RIG, src);
+    const DECOY2 = mk('decoy2');
+    process.env.CLAUDE_HOME = DECOY2;
+    sh(RIG, []);
+    process.env.CLAUDE_HOME = DECOY;
+    t('0051 break: a call without CLAUDE_HOME fills the decoy', ls(DECOY2).length > 0);
   }
 
   // ---- AC-9: footprint --home, undo ---------------------------------------------------------------------------
@@ -323,5 +379,6 @@ if (FUNC || TIMING) {
     }
   }
 }
+t('0051 isolation: the decoy CLAUDE_HOME is still empty', ls(DECOY).length === 0, ls(DECOY).join(','));
 console.log('rollout: ' + pass + ' passed, ' + fail + ' failed');
 process.exitCode = fail ? 1 : 0;

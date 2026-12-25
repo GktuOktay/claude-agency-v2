@@ -109,6 +109,8 @@ async function main() {
     dpVerify(process.argv.slice(3));
   } else if (cmd === "signed-deploy") {
     dpUse(process.argv.slice(3));
+  } else if (cmd === "used-deploy") {
+    dpUsed(process.argv.slice(3)); // spec 0051: reads only, no terminal needed
   } else {
     console.error("usage: keygen|sign|verify");
     process.exit(2);
@@ -280,6 +282,7 @@ function dpUse(rest) {
   const no = (why) => { console.log("DEPLOY NOT APPROVED: " + why); process.exit(1); };
   if (!r.rec) no(r.why);
   const mark = path.join(process.cwd(), "approvals", r.rec.app + "__" + r.rec.nonce + ".used.sig.json");
+  r.raw = dpMark(r.raw, "signed-deploy");
   try { const fd = fs.openSync(mark, "wx", 0o600); try { fs.writeSync(fd, r.raw); } finally { fs.closeSync(fd); } }
   catch (e) { no(e && e.code === "EEXIST" ? "already used" : "the use could not be recorded"); }
   try { fs.unlinkSync(path.join(process.cwd(), dpRecFile(pkg))); } catch { no("the record could not be removed"); }
@@ -338,10 +341,72 @@ async function dpSign(rest) {
     // S-03: a record this one replaces is marked used first (exclusive create), so a put-back older record stays dead
     let old = null, oldRaw = null; try { oldRaw = fs.readFileSync(path.join(process.cwd(), recRel), "utf8"); old = JSON.parse(oldRaw); } catch {}
     if (old && typeof old.app === "string" && typeof old.nonce === "string" && /^[0-9a-f]{32}$/.test(old.nonce) && dpName(old.app)) {
+      oldRaw = dpMark(oldRaw, "sign-deploy");
       try { const fd = fs.openSync(path.join(dir, old.app + "__" + old.nonce + ".used.sig.json"), "wx", 0o600); try { fs.writeSync(fd, oldRaw); } finally { fs.closeSync(fd); } } catch (e) { if (!e || e.code !== "EEXIST") throw e; }
     }
     fs.renameSync(tmp, path.join(process.cwd(), recRel));
   }
   catch { try { fs.unlinkSync(tmp); } catch {} dpDie(2, "REFUSED: the record could not be written"); }
   console.log("signed " + pkg.app + " " + pkg.version + " " + pkg.target + " until " + rec.expiresAt);
+}
+
+// ---- used deploy records (spec 0051 7.1, 7.2): the usedBy note of a mark, and used-deploy ----
+function dpMark(raw, usedBy) { return JSON.stringify(Object.assign(JSON.parse(String(raw)), { usedBy }), null, 2) + "\n"; }
+// the one digest line of the package: { value } or { why }
+function dpDigest(buf) {
+  // search then slice: one pass per line, however often the words repeat
+  const lines = buf.toString("utf8").split("\n").filter((l) => { const w = /release[\W_]*digest/i.exec(l); return w !== null && /[:\uff1a]|[0-9a-f]{64}/i.test(l.slice(w.index + w[0].length)); });
+  if (lines.length > 1) return { why: "several Release digest: lines, compare by hand (REL-5)" };
+  const m = /^Release digest: ((?:[A-Za-z0-9._\/:-]{1,255}@)?(?:sha256:)?[0-9a-f]{64})$/.exec(lines[0] || "");
+  return m ? { value: m[1] } : { why: 'the package needs one line "Release digest: <SHA-256 value>"' };
+}
+// the first state that holds for a mark o (file name n) with this package's hash
+function dpMarkState(n, o, pkg, pub) {
+  const { usedBy, ...body } = o; // usedBy is outside the signature
+  let rec = null; try { rec = dpRecord(JSON.stringify(body)); } catch {}
+  if (!rec || n !== rec.app + "__" + rec.nonce + ".used.sig.json" || rec.package !== pkg.rel || rec.app !== pkg.app || rec.version !== pkg.version || rec.target !== pkg.target || rec.commit !== pkg.commit ||
+    (usedBy !== undefined && usedBy !== "signed-deploy" && usedBy !== "sign-deploy")) return { at: "-", state: "record malformed" };
+  const at = (state) => ({ at: rec.signedAt, state });
+  let signed = false; try { signed = crypto.verify(null, dpMessage(rec), pub, Buffer.from(rec.signature, "base64")); } catch {}
+  if (!signed) return at("signature invalid");
+  if (usedBy === undefined) return at("use not recorded (mark older than spec 0051)");
+  if (usedBy === "sign-deploy") return at("replaced by sign-deploy, not used");
+  // lstat first: opening a FIFO would block
+  let st = null; try { st = fs.lstatSync(path.join(process.cwd(), dpRecFile(pkg))); } catch {}
+  if (st && !st.isFile()) return at("live record still present, approval not released");
+  const live = dpRead(dpRecFile(pkg), 65536);
+  const cur = typeof live === "string" ? null : dpRecord(live.toString("utf8"));
+  if (live !== "missing" && (!cur || cur.nonce === rec.nonce)) return at("live record still present, approval not released");
+  return at("used by signed-deploy");
+}
+function dpMarks(pkg, pub) {
+  let names; try { names = fs.readdirSync(path.join(process.cwd(), "approvals")); } catch { return []; }
+  const out = [];
+  for (const n of names.sort()) {
+    if (!n.startsWith(pkg.app + "__") || !n.endsWith(".used.sig.json")) continue;
+    let o = null;
+    try {
+      if (!fs.lstatSync(path.join(process.cwd(), "approvals", n)).isFile()) continue;
+      const b = dpRead("approvals/" + n, 65536); if (typeof b !== "string") o = JSON.parse(b.toString("utf8"));
+    } catch {}
+    if (!o || o.packageSha256 !== pkg.hash) continue;
+    const file = /^[0-9a-f]{32}\.used\.sig\.json$/.test(n.slice(pkg.app.length + 2)) ? n : "(unexpected file name)";
+    out.push(Object.assign({ file }, dpMarkState(n, o, pkg, pub)));
+  }
+  return out;
+}
+function dpUsed(rest) {
+  const pkg = dpLoad(dpArgs(rest, 1, []).pos[0]);
+  const digest = dpDigest(pkg.buf);
+  const pub = dpDeployPub();
+  const marks = digest.value && pub ? dpMarks(pkg, pub) : [];
+  const has = (state) => marks.some((m) => m.state === state);
+  const valid = has("used by signed-deploy");
+  const worst = ["live record still present, approval not released", "use not recorded (mark older than spec 0051)", "replaced by sign-deploy, not used", "signature invalid", "record malformed"].find(has);
+  console.log(valid ? "USED DEPLOY RECORD VALID " + pkg.app + " " + pkg.version + " " + pkg.target + " " + pkg.commit
+    : "NO VALID USED DEPLOY RECORD: " + (digest.why || (!pub ? "no deploy key" : worst || "no used record")));
+  if (valid) console.log("release digest: " + digest.value);
+  for (const m of marks) console.log("record: " + m.file + " | " + m.at + " | " + m.state);
+  if (valid) console.log("note: the signature proves the CEO approved this package; the use is an unsigned note and does not prove a deploy");
+  process.exitCode = valid ? 0 : 1;
 }

@@ -924,7 +924,7 @@ dk() {
 dkc=$pass
 TT='node harness/bin/tt.js'
 # CEO operations, agency-config apply, sign-event: auto denies, default asks, for the main session and for every unit
-for who in - ops-steward polyglot-engineer qa-engineer; do
+for who in - ops-steward node-engineer qa-engineer; do
   dk deny $who auto "$TT ceo-accept S-1 ok"
   dk ask  $who default "$TT ceo-accept S-1 ok"
   dk deny $who auto "$TT ceo-answer S-2 yes"
@@ -959,7 +959,7 @@ for who in - ops-steward polyglot-engineer qa-engineer; do
   dk deny $who auto "cat ~/.con\"fig\"/tabtab/x"
 done
 # appsec S-01: the same splits for a port write by a unit other than ops-steward
-for who in - polyglot-engineer qa-engineer; do
+for who in - node-engineer qa-engineer; do
   dk deny $who auto "node harness/bin/t\"t\".js create_issue x"
   dk deny $who auto "node harness/bin/tt.js cr'eate_issue' x"
   dk deny $who auto "node harness/bin/t\\t.js comment x"
@@ -999,7 +999,7 @@ dk deny ops-steward auto "node harness/bin/agency-config.js frobnicate x"
 dk deny ops-steward auto "node harness/bin/agency-config.js"
 dk allow - auto "node harness/bin/agency-config.js validate .agency/project.yml"
 # token, config and cache folders of the desk: no Bash command may name them
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "cat ~/.config/tabtab/token"
   dk deny $who default "ls \$HOME/.config/tabtab"
   dk deny $who auto "cat ~/.config/agency/projects.json"
@@ -1010,7 +1010,7 @@ for who in - ops-steward polyglot-engineer; do
 done
 # desk hook files: any word naming one is refused, plain and wrapped, with the flags that load a module
 for f in desk-hook.js desk-floor.js session-start.js; do
-  for who in - ops-steward polyglot-engineer; do
+  for who in - ops-steward node-engineer; do
     dk deny $who auto "node harness/$f"
     dk deny $who default "node harness/$f"
     dk deny $who auto "node ./harness/$f"
@@ -1029,7 +1029,7 @@ for f in desk-hook.js desk-floor.js session-start.js; do
   done
 done
 # eval and preload flags with a desk module or tt.js
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "node -e \"require('./harness/bin/desk-parity.js')\""
   dk deny $who auto "node --eval=\"require('./harness/bin/tt.js')\""
   dk deny $who auto "node -p \"require('/x/harness/bin/tt.js').run\""
@@ -1045,7 +1045,7 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "node -e \"console.log(1)\""
 done
 # push of agency/desk: an envelope action (ask in default, refused in auto), any refspec form, also wrapped
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   for cmd in "git push origin agency/desk" "git push origin HEAD:agency/desk" "git push origin refs/heads/agency/desk" "git push origin +agency/desk" \
       "git push origin :agency/desk" "git push origin agency/desk:agency/desk" "git push origin feat/x:refs/heads/agency/desk" "git push -u origin agency/desk" \
       "git push origin refs/heads/*:refs/heads/*" "sh -c 'git push origin agency/desk'" "bash -lc \"git push origin HEAD:agency/desk\"" "env git push origin agency/desk" \
@@ -1059,7 +1059,7 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "git log agency/desk"
 done
 # project config: no delete, move, truncate or redirect, for every agent, in every mode
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   for md in auto default; do
     for cmd in "rm .agency/project.yml" "rm -f ./.agency/project.yml" "rm $WS/.agency/project.yml" "git rm .agency/project.yml" "git rm --cached .agency/project.yml" \
         "mv .agency/project.yml /tmp/x" "mv /tmp/x .agency/project.yml" "unlink .agency/project.yml" "truncate -s 0 .agency/project.yml" ": > .agency/project.yml" \
@@ -1074,14 +1074,14 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "git commit -m 'config added'"
 done
 # appsec S-01b-1: node resolves `x` to `x.js`; the stem without `.js` names the same file (plain, ./ and ../ forms)
-for who in - polyglot-engineer qa-engineer; do
+for who in - node-engineer qa-engineer; do
   dk deny $who auto "node harness/bin/tt create_issue x"
   dk deny $who auto "node ./harness/bin/tt create_issue x"
   dk deny $who auto "cd harness/bin && node ../bin/tt create_issue x"
   dk deny $who auto "cd harness/test && node ../bin/tt comment x"
   dk allow $who auto "node harness/bin/tt list_issues"
 done
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "node harness/bin/tt ceo-accept S-1"
   dk deny $who auto "node ./harness/bin/tt ceo-done S-1"
   dk deny $who auto "node harness/bin/agency-config apply draft.yml"
@@ -1100,7 +1100,7 @@ dk allow ops-steward auto "node harness/bin/tt create_issue x"
 dk deny ops-steward auto "node harness/bin/agency-config frobnicate x"
 # appsec S-01b-2: a word that the shell rewrites ($, ${}, $'', globs) in an interpreter command, when it could resolve to a
 # harness file or a guarded stem, is refused fail closed
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "node harness/bin/\$'tt'.js create_issue x"
   dk deny $who auto "node harness/bin/t?.js create_issue x"
   dk deny $who auto "node harness/bin/t\${Z}t.js create_issue x"
@@ -1122,7 +1122,7 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "echo \$HOME"
 done
 # appsec S-01b-3: a glob word whose literal prefix could expand into the desk state folders (or their parents)
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "cat ~/.config/tab*/*"
   dk deny $who auto "cat ~/.co?fig/agency/*"
   dk deny $who auto "cat ~/.config/tabtab/*"
@@ -1139,7 +1139,7 @@ for who in - ops-steward polyglot-engineer; do
   dk allow $who auto "ls src/*.ts"
 done
 # final guard round, item 1 (appsec S-02c-1): APFS is case-insensitive; interpreter and guarded names match in any case
-for who in - polyglot-engineer qa-engineer; do
+for who in - node-engineer qa-engineer; do
   dk deny $who auto "NODE harness/bin/tt.js create_issue x"
   dk deny $who auto "node harness/bin/TT.js create_issue x"
   dk deny $who auto "Node ./harness/bin/Tt create_issue x"
@@ -1150,7 +1150,7 @@ for who in - polyglot-engineer qa-engineer; do
   dk allow $who auto "node harness/bin/TT.js list_issues"
 done
 # item 2 (S-02c-2/3): a guarded stem with no op word after an interpreter; a program read from stdin or a heredoc
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "echo create_issue x | xargs node harness/bin/tt.js"
   dk deny $who auto "xargs node harness/bin/tt"
   dk deny $who auto "xargs -n2 node harness/bin/agency-config.js"
@@ -1172,7 +1172,7 @@ EOF"
   dk allow $who auto "git diff harness/bin/tt.js"
 done
 # Spec 0042 AC-3: agency.js (onboard, mode, plan, no subcommand) is the CEO's; only `models` passes; names match as script word
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk deny $who auto "node harness/bin/agency.js onboard ."
   dk deny $who auto "node harness/bin/agency.js mode maximum"
   dk deny $who auto "node harness/bin/agency.js plan max"
@@ -1258,7 +1258,7 @@ done
 # spec 0042 fix round 3 (S-06, S-07, S-08, QA-R2-01): the agency rule is judged on the whole command; every allow line of the
 # round-2 gate probes is refused (a literal \n in a line is a newline). Shells without -c, interpreter stdin (-, /dev/stdin,
 # /dev/fd/*), runners and dynamic command words are refused in a command that names agency; `models` alone passes.
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   while IFS= read -r c; do dk deny $who auto "$(printf '%s' "$c" | awk '{gsub(/\\n/,"\n"); print}')"; done <<'AGR3'
 awk 'BEGIN{system("no""de harness/bin/agency.js mode maximum")}'
 awk 'BEGIN{system("N=node; $N harness/bin/agency.js mode maximum")}'
@@ -1361,7 +1361,7 @@ done
 # spec 0042 fix round 4 (S-09, S-10): agency by allowlist; one `[node] <path>/agency.js models [--lane 1-3] [--all]` passes,
 # preload/environment routes (NODE_OPTIONS, NODE_PATH, --env-file, -r/--require/--import/--loader), node runner flags, wrapper
 # path spellings and any second segment, background or pipe are refused.
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   while IFS= read -r c; do dk deny $who auto "$c"; done <<'AGR4'
 NODE_OPTIONS='--import=data:text/javascript,process.argv[2]="mode"' node harness/bin/agency.js models
 NODE_OPTIONS=--require=/tmp/p.js node harness/bin/agency.js models
@@ -1422,7 +1422,7 @@ AGR4
   dk allow $who auto '/usr/local/bin/node harness/bin/agency.js models --all'
 done
 # item 4: the dynamic/glob check applies to the script word (and preload values) only, not to -e/-c code or later arguments
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   dk allow $who auto "node -e \"console.log(3 * 4)\""
   dk allow $who auto "for f in a.js b.js; do node \"\$f\"; done"
   dk allow $who auto "python3 -c \"import sys; print(sys.argv)\" \"\$X\""
@@ -2328,10 +2328,12 @@ for c in 'node harness/approval.js verify-deploy p.md' 'node harness/approval.js
   t "0043 AC-12 verify stays allowed in auto: $c" allow "$(gb "$WU" "$WU" "$c" auto)"
 done
 t "0043 AC-12 commit message 'approval signed' is free" allow "$(gb "$WU" "$WU" 'git commit -m "approval signed"' default)"
+t "0051 used-deploy stays allowed" allow "$(gb "$WU" "$WU" 'node harness/approval.js used-deploy p.md' default)"
+t "0051 used-deploy stays allowed in auto" allow "$(gb "$WU" "$WU" 'node harness/approval.js used-deploy p.md' auto)"
 # spec 0042 fix round 5 (S-13): zsh pattern and qualifier syntax in a word (group, alternation, glob qualifiers, `(#...)`), the
 # commands that widen globbing (setopt, unsetopt, emulate, set -o, options[...]) and a shell started with a glob option are refused
 # for every agent and every command, also inside `zsh -c`, eval, a pipe into a shell and behind `script -q`; plain commands still pass.
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   while IFS= read -r c; do dk deny $who auto "$c"; done <<'S13'
 node harness/bin/agen(c)y.js mode maximum
 node harness/bin/agen(cy|q).js mode maximum
@@ -2396,7 +2398,7 @@ done
 # spec 0042 fix round 6: S-15 (equals expansion `=node`, brace expansion, zsh `=(..)` hide the interpreter or the tool name; also
 # inside re-read text), S-16 (script with no command, vi/vim/ex, env -S, a quoted shell word re-read the text) are refused;
 # QA-R4-01: a `.` argument is not `source`, and a heredoc body is read again only when its own command re-reads text.
-for who in - ops-steward polyglot-engineer; do
+for who in - ops-steward node-engineer; do
   while IFS= read -r c; do dk deny $who auto "$c"; done <<'S15'
 =node harness/bin/agen{c..c}y.js mode maximum
 n{o..o}de harness/bin/agen{c..c}y.js mode maximum
@@ -2462,7 +2464,7 @@ W1='satır içi program harness modülü veya çalışma anında kurulan kod yü
 W3='sahte terminal sürücüsü çalıştırılamaz (spec 0045).'
 W4='etkileşimli ya da borudan/dosyadan beslenen kabuk çalıştırılamaz (spec 0045).'
 W5='satır içi program .agency yapılandırmasına dokunamaz (spec 0045).'
-for who in - polyglot-engineer qa-engineer ops-steward; do
+for who in - node-engineer qa-engineer ops-steward; do
   # AC-1 (R-1)
   dk deny $who auto "node -e \"$S1\""
   dk deny $who auto "node --eval \"$S1\""
@@ -2583,7 +2585,7 @@ for who in - polyglot-engineer qa-engineer ops-steward; do
   dk deny $who auto "$(printf "bash <<'E'\nprintf y | zsh -i\nE")"
 done
 # AC-5 (REQ-6): ask with the rule's text in the ask modes, refused in the others
-for who in - polyglot-engineer qa-engineer; do
+for who in - node-engineer qa-engineer; do
   for m in default plan acceptEdits -; do
     dkw ask $who $m - "$W1" "node -e \"$S1\""
     dkw ask $who $m - "$W3" "script -q /dev/null true"
@@ -2661,7 +2663,7 @@ W6='korunan betik xargs, find ya da boruyla yorumlayıcıya verilemez (spec 0045
 WS19='komut ya da betik sözcüğü düz metin değil (fail closed).'
 G='harness/bin/agen?y.js'
 FD="find harness/bin -name 'agen?y.js'"
-for who in - polyglot-engineer qa-engineer ops-steward; do
+for who in - node-engineer qa-engineer ops-steward; do
   for pre in "" "sudo " "env "; do
     dk deny $who auto "echo $G mode zzz | ${pre}xargs node"
     dk deny $who auto "echo $G mode zzz | xargs ${pre}node"
@@ -2692,7 +2694,7 @@ for who in - polyglot-engineer qa-engineer ops-steward; do
   dk deny $who auto "php -r 'exec(\"bash\");'"
   dkw deny $who auto - "$WS19" "\"\$SHELL\" -c 'echo ok'"
 done
-for who in - polyglot-engineer qa-engineer; do
+for who in - node-engineer qa-engineer; do
   dkw ask $who default - "$W6" "$FD -exec node {} mode zzz \\;"
   dk deny $who bypassPermissions "$FD -exec node {} mode zzz \\;"
 done
