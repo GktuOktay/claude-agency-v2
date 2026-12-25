@@ -16,11 +16,12 @@ const esc = (s) => s.replace(/ +/g, " ").replace(/[\\|]|[^\x20-\x7e]/g, (c) => "
 const escName = (s) => esc(s).replace(/ /g, "\\u0020");
 const run = (cmd, args, opts) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], ...opts });
 
-// one spec file or directory entry: undefined when missing; a failure is reported with a fixed phrase, never an error message
+// a failure is reported with a fixed phrase, never an error message; a missing path is silent unless the listing returned it
+// (a name that is not valid UTF-8 comes back altered and then looks missing)
 const notListed = [];
 const skip = (p, why) => { notListed.push(`not listed: ${esc(p)} ${why}`); };
-function attempt(p, why, fn) {
-  try { return fn(); } catch (e) { if (e.code !== "ENOENT") skip(p, why); }
+function attempt(p, why, fn, listed) {
+  try { return fn(); } catch (e) { if (listed || e.code !== "ENOENT") skip(p, why); }
 }
 
 // every regular *.md of one tree's specs/active, plus whether it is the only *.md there
@@ -36,13 +37,13 @@ function readTree(tree) {
   for (const name of (attempt(dir, "cannot be listed", () => fs.readdirSync(dir)) || []).sort()) {
     if (!name.endsWith(".md")) continue;
     const file = path.join(dir, name);
-    const st = attempt(file, "cannot be read", () => fs.lstatSync(file));
-    if (!st) continue;
     count++;
+    const st = attempt(file, "cannot be read", () => fs.lstatSync(file), true);
+    if (!st) continue;
     if (st.isSymbolicLink()) skip(file, "is a symlink");
     else if (!st.isFile()) skip(file, "is not a regular file");
     else {
-      const bytes = attempt(file, "cannot be read", () => fs.readFileSync(file));
+      const bytes = attempt(file, "cannot be read", () => fs.readFileSync(file), true);
       if (bytes) found.push({ tree, name, bytes });
     }
   }
