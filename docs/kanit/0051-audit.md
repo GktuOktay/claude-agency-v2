@@ -1,3 +1,5 @@
+Superseded: the block below is the first, INCOMPLETE run on d7cb497. The valid result is "Repeat of round 1" at the end: pass, CLEAN, head df3fcfa.
+
 ```
 Spec: 0051
 Gate: internal-auditor
@@ -103,3 +105,63 @@ Resource note: `git worktree list` shows dozens of old worktrees from finished s
 
 ## For the next instance
 Needed: the `guard.sh` and `lint-rules.sh` summary lines, the CI result on the final head, and a check that A51-1 to A51-5 are closed. Redirect both suites to a scratchpad log and run them in the background from the start; `guard.sh` takes more than 3 minutes.
+
+## Repeat of round 1
+
+Spec 0051, gate internal-auditor, fresh instance, macOS. Head `df3fcfacb42a492d75206b747dbf23e2c7b23635`, base `cb61444`.
+Verdict: pass. Result: CLEAN, with AC-15's full check pending in CI. Open findings: 3 (2 LOW, 1 INFO, all accepted residuals). This section replaces the INCOMPLETE result above.
+
+### Evidence taken on this head
+
+`harness/`, `specs/active/`, `approvals/`, `site/`, `profiles/`, `.claude/`, `CLAUDE.md` and `README.md` had no uncommitted change when the runs ended, and HEAD had not moved.
+
+| AC / area | Evidence | Status |
+|---|---|---|
+| AC-4, suite | Own: `sh harness/test/guard.sh`, exit 0, `GUARD TESTS GREEN: 5555 passed, 0 failed` (`scratchpad/guard-df3.log`) | ok, was "QA for the run" |
+| AC-6, suite | Own: `sh harness/test/lint-rules.sh`, exit 0, `LINT RULE TESTS GREEN: 715 passed, 0 failed` (`scratchpad/lint-df3.log`) | ok, was "QA and appsec" |
+| Section 10 step 2 | Own: `run.sh`, exit 0, `HARNESS TESTS GREEN: 179 passed, 0 failed` (`scratchpad/run-df3.log`); `host-gate.sh`, exit 0, `HOST GATE TESTS GREEN: 719 passed, 0 failed` (`scratchpad/hostgate-df3.log`) | ok |
+| Signature | Own: `approval.js verify` on the signed spec prints `APPROVED` | ok |
+| Spot check 1, AC-8 to AC-12 | Own: `deploy-approval.test.js`, `DEPLOY APPROVAL TESTS GREEN: 228 passed, 0 failed`; 18, 15, 19, 12 and 7 for the five criteria, as in the first report | confirmed |
+| Spot check 2, AC-15 scope | Own: `git diff --numstat cb61444 df3fcfa`. Removed lines under `harness/test` and in `approval.js`: `guard.sh` 23, `loop.sh` 1, `helper.js` 1, all others 0. `harness/README.md` and `site/index.html` also replace one line each. Both are in `Unlocks:`, and the criterion's removed-line count does not cover them, so "0 elsewhere" above holds only for the criterion's paths | confirmed, with that clarification |
+| Records commit | Own: `git diff --name-status d7cb497 df3fcfa` lists five `docs/kanit/0051-*.md` files and `plans/0051-plan.md`; no code, no `D` | documents only |
+| Private paths | Own: no home path, temporary path or user name in the 0051 QA, appsec, audit, folds, delivery and break files, or in the plan | ok |
+| AC-15, full check | CI on this head was running when the brief was written; not polled. The brief gives 12m30s green for `37de1fc`, which does not cover this head | **pending** |
+
+### Status of the findings
+
+| Id | Severity | Status | Evidence |
+|---|---|---|---|
+| A51-1 | LOW | closed | `specs/draft/0055-waiting-list-and-resume.md:7` has `harness/README.md` in `Unlocks:`. Lines 15 and 48 carry the item and its criterion, line 121 the corrected sentence. `0051-folds.md:19` lists `S51-4 LOW`. The 0055 draft is unsigned and not yet in git, so the correction is planned, not delivered |
+| A51-2 | LOW | closed | `0051-teslim.md:3-19` records the checks for both writes and says which values come only from the handback. I read the logs it names: every summary line matches. My own `run.sh` and `host-gate.sh` runs on this head are green |
+| A51-3 | LOW | closed as a recorded deviation | `0051-teslim.md:23` names the deviation and quotes the CEO. The quote cannot be checked from files. Name the deviation at the merge |
+| A51-4 | INFO | closed | `plans/0051-plan.md:9-12` shows commits and status |
+| A51-5 | INFO | closed | One document-only commit, see "Records commit". Only the CI result is left, tracked under AC-15 |
+| S51-1 | LOW | open, accepted residual | See triage |
+| S51-4 | LOW | open, accepted residual, to be corrected by 0055 | See triage |
+| S51-3, look-alike letters | INFO | open, accepted residual | Unchanged since the first report |
+
+New findings: none.
+
+### Triage of the open LOWs
+
+| Id | Decision | Reason |
+|---|---|---|
+| S51-1 | defer, stays LOW | It needs a `signed-deploy` that stops between writing the mark and removing the live record, then a new signature or a removed record. The old mark then reads as used although no approval was released. No deploy right is gained, and the README says that the answer does not prove a deploy. The 0055 sentence explains the case better but does not change the answer, so this residual remains after 0055 |
+| S51-4 | defer, stays LOW | It misleads only in that same case: `harness/README.md:312` does not say which command must have printed `DEPLOY APPROVED`. The sentence in 0055 names `signed-deploy`, rules out `verify-deploy` and says that no approval was given, which covers the whole finding |
+
+Together they are one rare event, one in the answer and one in the text, and do not add up to a MEDIUM. Two open LOWs are within the limit of three. Neither is closed as noise; the CEO should see both at the merge. If 0055 is dropped or loses this item, S51-4 needs another spec.
+
+### Merge note
+The merge is the CEO's: spec section 10 says so, and lines under `harness/test/` were changed. The QA and appsec reports name `d7cb497`, not the PR head. Only documents changed since then, so their findings still apply to the code. Committing this section moves the head again: keep that commit to documents and let CI finish on the final head.
+
+### Scorecard change
+Audit findings: 5 real, all closed, 0 new. Fix rounds stay at 1 (`d196130`). No regression seen in the suites run here; the full check is pending.
+
+### Not run / not proven
+- `sh harness/bin/check` and CI on this head: pending, not polled. CI must also show the Linux half of AC-5.
+- `NOT APPROVED: spec changed after approval` for a changed copy of this signed spec: not repeated, it needs a file to be written. The values in `0051-teslim.md` are the maker's. `run.sh` has a passing case for the same refusal at function level (`run.sh:119`).
+- Order of the section 10 steps, "commit only then", and which checkout each maker log came from: not provable from files.
+- The other rows marked "ok" above: not repeated, apart from the two spot checks and the signature. The code is unchanged since `d7cb497`.
+- A real crash between mark and removal: not produced.
+- One `find` call failed on shell quoting and was replaced by a simpler one. The guard refused no command.
+- No repository file was edited by this gate; the suite logs went to the scratchpad.

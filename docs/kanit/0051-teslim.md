@@ -35,3 +35,7 @@ A51-3: F1-T2 and F1-T3 were prepared in a linked worktree while F1-T1 still ran,
 ## Rulings of the engineers
 
 - Ruling: `used-deploy` checks with `lstat` that each mark is a regular file.
+
+## Assumptions
+
+- Type 3 (from the signed spec): a package text with several `Release digest:` lines is not resolved by the tool; it answers "compare by hand (REL-5)".
