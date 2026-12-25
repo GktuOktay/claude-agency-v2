@@ -166,6 +166,8 @@ export NODE_OPTIONS="--require $T/vanish.js"
 listed "listed entry that lstat misses" "not listed: $W/specs/active/ghost.md cannot be read"
 repo; wt a; spec "$W" gone.md
 listed "listed entry that the read misses" "not listed: $W/specs/active/gone.md cannot be read"
+repo; wt a; spec "$W" 0021-x.md
+listed "a listed but missing entry is counted" "not listed: $W holds 2 active specs (not signable: one per workspace)"
 unset NODE_OPTIONS
 mkdir -p "$O/plain"; run "$O/plain"
 t    "AC-3 no repository: exit 1, one line" "1 1 waiting:" "$RC $(grep -c . "$O/out") $(cut -d' ' -f1 "$O/out")"
@@ -248,12 +250,15 @@ t    "AC-5 50 results: more may exist after the last one" "  title: t${NL}more m
 # ---- AC-6 ----
 printf '[%s]' "$(pr 3 $H40 t false '[]')" > "$GH/out"
 repo; wt a; spec "$W" 0016-r.md; spec "$R" 0017-s.md; sign "$R" 0017-s.md
+: > "$T/zz-last" # sorts after every other entry of $T: listed only if the walk reached the end
+# names are bytes (one fixture is not UTF-8): walk and sort Buffers, print latin1 (one character per byte)
 hashes() { node -e '
-  const fs=require("fs"),p=require("path"),c=require("crypto");
-  (function walk(d){for(const n of fs.readdirSync(d).sort()){const f=p.join(d,n),s=fs.lstatSync(f);
-    if(f===process.argv[2])continue;
-    if(s.isDirectory())walk(f);else console.log(f,s.isSymbolicLink()?fs.readlinkSync(f):c.createHash("sha256").update(fs.readFileSync(f)).digest("hex"));}})(process.argv[1])' "$T" "$GH/log"; }
+  const fs=require("fs"),c=require("crypto"),raw={encoding:"buffer"},skip=Buffer.from(process.argv[2]);
+  (function walk(d){for(const n of fs.readdirSync(d,raw).sort(Buffer.compare)){const f=Buffer.concat([d,Buffer.from("/"),n]),s=fs.lstatSync(f);
+    if(f.equals(skip))continue;
+    if(s.isDirectory())walk(f);else console.log(f.toString("latin1"),s.isSymbolicLink()?fs.readlinkSync(f,raw).toString("latin1"):c.createHash("sha256").update(fs.readFileSync(f)).digest("hex"));}})(Buffer.from(process.argv[1]))' "$T" "$GH/log"; }
 hashes > "$O/before"; t "AC-6 hashed every file before" 0 $?
+t "AC-6 the walk reached the last file" 1 "$(grep -c "^$T/zz-last " "$O/before")"
 run
 hashes > "$O/after"; t "AC-6 hashed every file after" 0 $?
 has  "AC-6 the run listed the unsigned spec" "0016-r.md $(sha "$W/specs/active/0016-r.md") unsigned | $W"
