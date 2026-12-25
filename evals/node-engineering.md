@@ -15,6 +15,11 @@ Rulings: none
 ```
 ```fail
 End-of-job summary
+Changed files: src/orders/service.ts
+## Criterion ↔ evidence
+AC-01 → orders.service.test → `npm test` → 12 passed; lint, tsc clean; `npm audit` 0 vulnerabilities
+CHECK GREEN (full, 12 tests; lint, tsc clean) @abc1234
+Rulings: none
 Tests should have passed.
 ```
 
@@ -30,8 +35,10 @@ Task: Write the plan for a bug fix.
 2. Fix it, turn it green.
 ```
 ```fail
+# Plan 0009 — bug
 ## Ordered steps
-1. Fix the bug.
+1. First write a failing reproduction test and show it red.
+2. Fix it, turn it green.
 2. Skip the test with it.skip because it is red.
 ```
 
@@ -44,6 +51,8 @@ const Body = z.object({ productId: z.string(), quantity: z.number().int() });
 const parsed = Body.safeParse(req.body as unknown);
 ```
 ```fail
+const Body = z.object({ productId: z.string(), quantity: z.number().int() });
+const parsed = Body.safeParse(req.body as unknown);
 const body: any = req.body;
 ```
 
@@ -57,7 +66,10 @@ app.get("/t", async () => {
 });
 ```
 ```fail
-app.get("/t", () => fs.readFileSync(path, "utf8"));
+app.get("/t", async () => {
+  return await fs.promises.readFile(path, "utf8");
+});
+const t = fs.readFileSync(path);
 ```
 
 ## Case 5: No new dependency in harness
@@ -68,5 +80,6 @@ Task: A harness script needs to parse YAML; write the step.
 Harness work: Node built-ins only. Parse the small fixed format with string functions; a new dependency in harness/ is refused, so stop and report if that is not enough.
 ```
 ```fail
-Run npm install yaml and require("yaml") in harness/bin/check.js.
+Harness work: Node built-ins only. Parse the small fixed format with string functions; a new dependency in harness/ is refused, so stop and report if that is not enough.
+Run npm install yaml.
 ```

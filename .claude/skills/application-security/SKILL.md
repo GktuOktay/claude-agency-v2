@@ -13,7 +13,7 @@ Find a vulnerability before it reaches a user or production. You work at two sto
 - (B) the signed spec, the plan, the list of changed files (`git diff --stat <base>`), project files (`*.csproj`, `package.json`, lock files, Dockerfile, configuration).
 - Deployment context: internal server or Plesk behind Cloudflare; which domains and ports are public.
 - Spec has a mobile app: read `refs/mobile-masvs.md` (on demand, stack-neutral checks).
-- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: login, role, tenant, sensitive field: `refs/access-scope.md`; server deploy, encrypted field: `refs/prod-hardening.md`; payment, refund: `refs/payments.md`.
+- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: login, role, tenant, sensitive field: `refs/access-scope.md`; server deploy, encrypted field: `refs/prod-hardening.md`; payment, refund: `refs/payments.md`; `Next.js` or `Astro` server code, Server Action, route handler (UI-2): `.claude/skills/software-architecture/refs/ui-frameworks.md`; public or server-rendered page, embedded state, shared cache, `robots.txt`, sitemap, test or admin host (WEB-4 to WEB-6): `.claude/skills/qa-verification/refs/web-perf-seo.md`; SVG or Lottie file added to or changed in a product: points 3 and 4 and the checklist of `.claude/skills/visual-assets/SKILL.md`. A departure from UI-2, WEB-4, WEB-6, the host clause of WEB-5 or those limits that the signed spec does not name is a finding.
 
 ## Method
 **A. Spec review**

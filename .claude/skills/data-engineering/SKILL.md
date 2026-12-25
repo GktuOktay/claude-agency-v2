@@ -48,7 +48,7 @@ Not verified: ...
 - [ ] Every speed claim is from a real run or says `predicted`.
 - [ ] I wrote only under `docs/data/` and no code, ran no SQL and saw no production data.
 - [ ] I did not approve my own design.
-- [ ] After the run the main session (this unit has no shell) checks that `git status --short` shows new changes only under `docs/data/`; anything else voids the review.
+- [ ] A migration review starts only on a committed head with no uncommitted or untracked code or migration file outside `docs/data/`. Before and after the run the main session (this unit has no shell) compares `git status --short --untracked-files=all` and the content of files already listed (`business-analysis`, Dispatch); a new change outside `docs/data/` voids the run: nothing from it is committed and the CEO is told. The handback asks the main session for both.
 
 ## Prohibitions
 - Writing ORM, migration or application code: refuse and name the stack engineer.

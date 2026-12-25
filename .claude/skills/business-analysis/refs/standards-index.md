@@ -1,6 +1,6 @@
 # Reference: standards index (on demand)
 
-Read this when a draft spec touches a signal in the table below. It lists the eight cross-stack reference files, the signal that calls for each and the files each one cites. If a reference file and `CLAUDE.md`, `.claude/rules/` or a signed spec disagree, the latter wins (REQ-6).
+Read this when a draft spec touches a signal in the table below. It lists the cross-stack reference files, the signal that calls for each and the files each one cites. If a reference file and `CLAUDE.md`, `.claude/rules/` or a signed spec disagree, the latter wins (REQ-6).
 
 | Path under `.claude/skills/` | Signal in the spec | Cites |
 |---|---|---|
@@ -20,10 +20,10 @@ Read this when a draft spec touches a signal in the table below. It lists the ei
 | `devops-sre/refs/linux-server.md` | server setup, local service | HRD-5, HRD-9 |
 | `software-architecture/refs/ui-frameworks.md` | new web front end; Next.js, Astro, Tailwind, shadcn/ui, Material | ACC-3, ACC-7, ACC-10 |
 | `product-design/refs/design-systems.md` | tokens, shared components | none |
-| `qa-verification/refs/e2e-mobile-web.md` | mobile flow, offline, rotation | API-5 |
+| `qa-verification/refs/e2e-mobile-web.md` | mobile flow, offline, slow network, rotation, low power | API-5 |
 | `qa-verification/refs/web-perf-seo.md` | public web page, bundle, rendering | none |
 
-Cites: ids held in other files, followed to the end. Rule ids and the file holding each: ARC, EVT in `architecture-patterns.md`; API, RT, DOC in `api-realtime.md`; AI in `ai-engineering.md`; RES, LOG, OBS in `resilience-logging.md`; ACC in `access-scope.md`; HRD in `prod-hardening.md`; PAY in `payments.md`; TST, CI in `test-speeds.md`.
+Cites: ids held in other files, followed to the end. Rule ids and the file holding each: ARC, EVT in `architecture-patterns.md`; API, RT, DOC in `api-realtime.md`; AI in `ai-engineering.md`; RES, LOG, OBS in `resilience-logging.md`; ACC in `access-scope.md`; HRD in `prod-hardening.md`; PAY in `payments.md`; TST, CI in `test-speeds.md`; DBC in `data-core.md`; DBI in `data-index-plan.md`; CQ, ADV in `cache-queue.md`; DBS in `data-scaling-search.md`; REL in `release-steps.md`; SRV in `linux-server.md`; UI in `ui-frameworks.md`; DSG in `design-systems.md`; MOB in `e2e-mobile-web.md`; WEB in `web-perf-seo.md`.
 
 ## How the business analyst uses it
 - REQ-2: When a draft spec touches a signal of the table, name in the Read cell of each packet every matching file, plus each file holding an id that a chosen rule cites (Cites column). None is dropped to save reading.
