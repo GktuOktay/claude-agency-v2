@@ -88,3 +88,30 @@ After round 2, on the changed commands only; result: pass. Folded 2026-12-25.
 
 ## Open check of the critic
 Does a second `graph-refresh.sh` run overwrite the first graph? No, for two different directories: output goes to `<dir>/graphify-out/` (`harness/bin/graph-refresh.sh:185`, `:243-247`). Details: `docs/kanit/0056-notes.md`. The rule "read one graph before the next run" was therefore not added.
+
+## Delta 1
+After the first signature, from delivery round 1: `qa-engineer` fail (only through 0055's README row and QA-1), `appsec` pass with S-05 to S-07. Folded 2026-12-25; the spec is signed again. `Unlocks:` does not grow.
+
+| Finding | Severity | Change |
+|---|---|---|
+| S-05 | LOW | ADP-6, ADP-13: `LC_ALL=C` in front of every `git grep`, `git log` and `cut` of a secret search |
+| S-06 | LOW | ADP-6: commit messages are searched; tag messages are named as not covered |
+| S-07 | LOW | ADP-2: a path that starts with `-` goes into no command |
+| QA-1 | MEDIUM | ADP-6: minimum patterns P1 to P4, place of `-i`, `name only`; `secrets.md` lists which patterns ran. ADP-13: P3 hits are read by the checker, all other patterns find nothing. New AC-9 |
+| QA-2 | LOW | ADP-13: the main session searches `check.md` after it is filed |
+| QA-3 | LOW | ADP-7: `<dir>` is a top-level folder with source code, never the root; the baseline names each one (it is written after the graph, so it cannot choose them) |
+
+AC-1: limit 12,288 bytes instead of 11,264, for the pattern list.
+
+### Delta 1, appsec check before the re-signature: pass
+Run on git 2.54.0 (Apple) with 42 made-up secret lines and 32 harmless ones; tree, history, message and new-file forms gave the same set and printed no value.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| S-08 | MEDIUM | P3 hits ordinary login code (24 of 32 harmless lines), closing files and stopping the survey | ADP-6 P3: a second, value-requiring search decides; the rest is `name only`; in doubt: found secret |
+| S-09 | LOW | P3 misses `SECRET_KEY` and `AWS_SECRET_ACCESS_KEY` | P3 |
+| S-10 | LOW | P4 misses a URL with an empty user name | P4 |
+| S-11 | LOW | `sk-` hits long hyphenated names | P2 |
+| S-12 | INFO | one combined test command was refused by the guard | AC-9 is run exactly as written |
+
+Residual: a short secret or one with spaces in source code is listed only as `name only`; `secret_key_base:` and `<password>x</password>` are not listed. `appsec` adds patterns for the stack. Not run: Linux git, a real repository.
