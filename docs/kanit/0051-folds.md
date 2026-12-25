@@ -14,6 +14,8 @@ Fold: Q51-1 — docs/kanit/0051-qa.md — two added cases for the order of the r
 
 Fold: Q51-2 — docs/kanit/0051-qa.md — one added case: a matching mark in a file named `<app>__`, ESC, 32 lowercase hex, `.used.sig.json` gives exit 1 and `(unexpected file name)`; neither the name nor the byte 0x1b is printed — 7.2, AC-9
 
-Severity: FL51-1 LOW, S51-1 LOW, S51-2 INFO, S51-3 INFO, Q51-1 LOW, Q51-2 LOW.
+Fold: S51-4 — docs/kanit/0051-appsec.md (Round 2) — harness/README.md, section "Dağıtım onayı (spec 0043)", list "Sınırlar": the README sentence does not say that the `DEPLOY APPROVED` line must come from `signed-deploy` and not from `verify-deploy`, which prints the same line; no text changed here, accepted residual risk after the last allowed round, corrected by spec 0055 (next harness delivery) — AC-14
+
+Severity: FL51-1 LOW, S51-1 LOW, S51-2 INFO, S51-3 INFO, Q51-1 LOW, Q51-2 LOW, S51-4 LOW.
 
 FL51-1, origin and confirmation: the main session first observed the flaky case on 2026-12-25 ("0037 AC-6 agent description of 201 characters", `rm: .git: Directory not empty`). The line entered with commit 3d787f1. business-analyst confirms it on the basis of docs/kanit/0051-qa.md, which found two added lines, no changed assertion and nothing loosened. The five-times repeat of the flaky case was not run.
