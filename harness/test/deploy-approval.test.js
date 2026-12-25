@@ -528,6 +528,22 @@ cur = "0051 AC-8";
   r = used(root); ok("valid mark beside an invalid signature: both listed", yes(r) && r.out.includes(recLine(m, "used by signed-deploy")) && r.out.includes(recLine(inv, "signature invalid")), r.out);
   writeMark(root, m, "sign-deploy");
   r = used(root); ok("replaced mark beside an invalid signature: both listed", no(r, "replaced by sign-deploy, not used") && r.out.includes(recLine(m, "replaced by sign-deploy, not used")) && r.out.includes(recLine(inv, "signature invalid")), r.out);
+
+  // order of the reasons (spec 7.2), one pair per neighbour; replaced before signature invalid is the case above
+  const UNREC = "use not recorded (mark older than spec 0051)";
+  const otherKey = () => ({ key: crypto.createPrivateKey({ key: OTHER.priv, passphrase: "other-pass" }) });
+  const pair = (name, why, fn) => { const rt = urepo(); fn(rt); const p = used(rt); ok(name, no(p, why) && p.out.split("\n").filter((l) => l.startsWith("record: ")).length === 2, p.out); };
+  pair("order: not recorded before replaced", UNREC, (rt) => { writeMark(rt, buildRec(rt, PKG), undefined); writeMark(rt, buildRec(rt, PKG), "sign-deploy"); });
+  pair("order: live record before not recorded", LIVE, (rt) => { const l = buildRec(rt, PKG); writeMark(rt, l, "signed-deploy"); writeRec(rt, l); writeMark(rt, buildRec(rt, PKG), undefined); });
+  pair("order: signature invalid before record malformed", "signature invalid", (rt) => { writeMark(rt, buildRec(rt, PKG, {}, otherKey()), "signed-deploy"); writeMark(rt, buildRec(rt, PKG), "x"); });
+
+  // a live record entry that is not a regular file
+  root = urepo(); m = buildRec(root, PKG); writeMark(root, m, "signed-deploy"); fs.mkdirSync(recPath(root));
+  r = used(root); ok("valid mark, live record that is a directory", no(r, LIVE), r.out);
+  root = urepo(); m = buildRec(root, PKG); writeMark(root, m, "signed-deploy"); spawnSync("mkfifo", [recPath(root)]);
+  // no used() here: hashing the tree would open the FIFO
+  const f = spawnSync("node", [script(root), "used-deploy", PKG], { cwd: root, encoding: "utf8", input: "", timeout: 10000, env: { PATH: process.env.PATH } });
+  ok("valid mark, live record that is a FIFO: answers, no hang", fs.lstatSync(recPath(root)).isFIFO() && f.status === 1 && f.stdout.startsWith("NO VALID USED DEPLOY RECORD: " + LIVE + "\n"), String(f.error || f.stdout + f.stderr));
 }
 
 // ----- AC-9: rows of notes 8.3 (b) -----
@@ -547,6 +563,8 @@ cur = "0051 AC-9";
   row("one more unknown field", MAL, (root, m) => { writeMark(root, Object.assign({}, m, { extra: 1 }), "signed-deploy"); });
   const r = row("file name with ESC and a newline", MAL, (root, m) => { writeMark(root, m, "signed-deploy", "demo__\u001b\nUSED DEPLOY RECORD VALID.used.sig.json"); });
   ok("unexpected file name: fixed text, no name, no 0x1b", r.out.includes("record: (unexpected file name) | - | record malformed") && !r.out.includes("\u001b") && !/^USED DEPLOY RECORD VALID/m.test(r.out), JSON.stringify(r.out));
+  const e = row("file name with ESC before 32 hex", MAL, (root, m) => { writeMark(root, m, "signed-deploy", `demo__\u001b${"e".repeat(32)}.used.sig.json`); });
+  ok("ESC before 32 hex: fixed text, no 0x1b", e.out.includes("record: (unexpected file name) | - | record malformed") && !e.out.includes("\u001b"), JSON.stringify(e.out));
   row("mark under another app's prefix", NONE, (root, m) => { writeMark(root, m, "signed-deploy", `other__${m.nonce}.used.sig.json`); });
   row("mark that is a symlink", NONE, (root, m) => { writeRec(root, Object.assign({}, m, { usedBy: "signed-deploy" }), path.join(root, "real-mark.json")); fs.symlinkSync("../real-mark.json", path.join(root, "approvals", mkName(m))); });
   row("one package byte changed after use", NONE, (root, m) => { writeMark(root, m, "signed-deploy"); fs.appendFileSync(path.join(root, PKG), "x"); });
@@ -565,6 +583,7 @@ cur = "0051 AC-10";
   const several = {
     "an equal line": DLINE, "another value": "Release digest: " + "f".repeat(64), "a list item": "- release digest: x", "a numbered item": "1. Release digest: x",
     "a table cell": "| Release digest: x |", "a named service": "Release digest (api): x", "64 hex without a colon": "release digest " + HX,
+    "two spaces between the words": "Release  digest: x", "a no-break space between the words": "Release\u00a0digest: x", "a full-width colon": "Release digest\uff1a x",
   };
   for (const [name, second] of Object.entries(several)) { const r = signedUsed(DLINE + "\n" + second); ok("a correct line plus " + name, no(r, SEVERAL), r.out); }
   for (const v of [HX, "sha256:" + HX, "reg.example/app@sha256:" + HX]) {

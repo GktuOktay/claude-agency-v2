@@ -355,7 +355,7 @@ function dpMark(raw, usedBy) { return JSON.stringify(Object.assign(JSON.parse(St
 // the one digest line of the package: { value } or { why }
 function dpDigest(buf) {
   // search then slice: one pass per line, however often the words repeat
-  const lines = buf.toString("utf8").split("\n").filter((l) => { const i = l.search(/release digest/i); return i >= 0 && /:|[0-9a-f]{64}/i.test(l.slice(i + 14)); });
+  const lines = buf.toString("utf8").split("\n").filter((l) => { const w = /release[\W_]*digest/i.exec(l); return w !== null && /[:\uff1a]|[0-9a-f]{64}/i.test(l.slice(w.index + w[0].length)); });
   if (lines.length > 1) return { why: "several Release digest: lines, compare by hand (REL-5)" };
   const m = /^Release digest: ((?:[A-Za-z0-9._\/:-]{1,255}@)?(?:sha256:)?[0-9a-f]{64})$/.exec(lines[0] || "");
   return m ? { value: m[1] } : { why: 'the package needs one line "Release digest: <SHA-256 value>"' };
@@ -371,6 +371,9 @@ function dpMarkState(n, o, pkg, pub) {
   if (!signed) return at("signature invalid");
   if (usedBy === undefined) return at("use not recorded (mark older than spec 0051)");
   if (usedBy === "sign-deploy") return at("replaced by sign-deploy, not used");
+  // lstat first: opening a FIFO would block
+  let st = null; try { st = fs.lstatSync(path.join(process.cwd(), dpRecFile(pkg))); } catch {}
+  if (st && !st.isFile()) return at("live record still present, approval not released");
   const live = dpRead(dpRecFile(pkg), 65536);
   const cur = typeof live === "string" ? null : dpRecord(live.toString("utf8"));
   if (live !== "missing" && (!cur || cur.nonce === rec.nonce)) return at("live record still present, approval not released");
