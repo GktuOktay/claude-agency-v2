@@ -146,6 +146,18 @@ async function main() {
     ["id a string", { id: "1001" }],
   ]) isFull("AC-6 " + name + " gives full", await reuse({ handler: answer(list(run_(over))) }), 1);
 
+  // AC-6 (QA-01): an undated or tied newest run, an id of 0, no head commit hash on either side
+  isFull("AC-6 an undated newer run of the same tree beside an older green one gives full",
+    await reuse({ handler: answer(list(run_({ id: 3, created_at: undefined }), good)) }), 1);
+  const tiedAt = ago(DAY);
+  const green = run_({ id: 4, created_at: tiedAt }), red = run_({ id: 5, created_at: tiedAt, conclusion: "failure" });
+  for (const [order, runs] of [["failed first", [red, green]], ["failed last", [green, red]]]) {
+    isFull("AC-6 two newest runs of one date, one failed, give full (" + order + ")", await reuse({ handler: answer(list(...runs)) }), 1);
+  }
+  isFull("AC-6 id 0 gives full", await reuse({ handler: answer(list(run_({ id: 0 }))) }), 1);
+  isFull("AC-6 head_sha and head_commit.id both absent give full",
+    await reuse({ handler: answer(list(run_({ head_sha: undefined, head_commit: { tree_id: TREE } }))) }), 1);
+
   // AC-6: no request at all
   for (const [name, opts] of [
     ["a pull request into dev", { env: PR("dev") }],

@@ -197,6 +197,12 @@ t "AC-4 failing lint: exit 1"                                     1 "$rc"
 t "AC-4 failing lint: CHECK FAILED"                               yes "$(has 'CHECK FAILED')"
 t "AC-4 failing lint: no CHECK REUSED"                            no "$(has 'CHECK REUSED')"
 git -C "$P" checkout -q -- .
+# AC-4 (QA-02): an unborn HEAD makes git rev-parse fail while every "always" step still passes
+git -C "$P" symbolic-ref HEAD refs/heads/unborn
+rc=$(run "$P" --part 3 --reused 42)
+t "AC-4 failing rev-parse: exit 1"                                1 "$rc"
+t "AC-4 failing rev-parse: no CHECK REUSED"                       no "$(has 'CHECK REUSED')"
+git -C "$P" symbolic-ref HEAD refs/heads/main
 
 # AC-2: a failing suite fails its own part only; a step without a part fails every part
 printf '#!/bin/sh\nexit 1\n' > "$P/harness/test/policy.sh"
