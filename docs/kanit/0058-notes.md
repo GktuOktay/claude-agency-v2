@@ -1,6 +1,6 @@
 # Spec 0058: notes (measured facts, card deviations)
 
-Date: 2026-12-25. Worktree base: `origin/dev` c30c5a0 (0052 merged). `<base>` for the numstat criteria: recorded here before the first code commit.
+Date: 2026-12-25. Worktree base: `origin/dev` c30c5a0 (0052 merged). `<base>` for the numstat criteria: c30c5a0fecb9ea20ce1c810bd3ad6f52d7095bf1.
 
 ## Measured (given by the main session)
 - CI `check`: 12 to 17 minutes; 6 runs per spec on the way to `main` (PR and push at `dev`, `test`, `main`); three are waited for one after the other. Steps are serial.
