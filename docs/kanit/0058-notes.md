@@ -54,3 +54,36 @@ Sums: part 1 289, part 2 226, part 3 205 (about 223 with 0055). Part 1 is the fl
 ## Merge order
 - 0053 and 0054 edit other lines of `delivery-management/SKILL.md` (steps 2 and 3) and 0053 of `qa-verification/SKILL.md` (step 1). 0055 edits other lines of `check`, `harness/README.md` and `routing.md`. The delivery that lands second keeps both.
 - 0057 records skill sizes as ceilings; if it lands before 0058, `harness/skill-ceilings.js` must join `Unlocks:` of 0058 (delta plan).
+
+## Delta 1 (2026-12-25)
+Probed by the main session on this delivery's own PR while CI ran: `part (1)` had status `IN_PROGRESS` and conclusion `""`, `part (2)` and `part (3)` `COMPLETED` and `SUCCESS`, and there was no entry for the job `check`. So GitHub lists a job with `needs` only once its parts ended (assumed above, now seen). Entries carry `__typename`, `name`, `status`, `conclusion`, `workflowName`; commit statuses carry `state`. The comment at `harness/guard.js:1849`, called out of scope above, is now corrected by F1-T3.
+
+Not probed: two runs on one head, and whether a rerun leaves the entries of the old attempt in the list. If it does, a merge can only be refused, not allowed.
+
+Moved here from section 6 of the spec, text unchanged:
+- R-1 — Parts are chosen by step label in `check`, like `suite_of`; `waiting.sh` (0055) joins with its step. Cost if wrong: an uneven part.
+- R-2 — Each part asks GitHub itself and hands its answer to the job `check`. A mixed answer is safe: each part ran or named a run. Cost if wrong: two more API calls.
+- R-3 — The job `check` says `CHECK GREEN (full)` only when all parts really ran, else `CHECK REUSED: run <id>`.
+- R-4 — The run record carries the tree (`head_commit.tree_id`, probed, 7.2): one request is enough. Cost if wrong: everything runs.
+- R-5 — `ci-reuse.test.js` runs from inside `check-fast.sh` (a comment there says so): no new step, no changed test line, no conflict with 0055.
+- R-6 — `check` must not contain the word "wait", and its lines stay `step "<label>" ...` in today's order: `round2.test.js` and `lint-rules.sh` read it as text.
+
+### When does a stage repeat the suites?
+```mermaid
+flowchart LR
+  A[CI run] --> B{into or on dev?}
+  B -- yes --> F[all steps, 3 parts]
+  B -- no --> C{same tree green on dev?}
+  C -- yes --> R[always steps, run named]
+  C -- no or doubt --> F
+  F --> K[job check]
+  R --> K
+```
+Text equivalent: `dev` always runs all; `test` and `main` run all unless the same tree is proven; the job `check` closes each run.
+
+## Delta 1: appsec check before signature (2026-12-25, pass, 0 HIGH+, 0 MEDIUM)
+- Rejected: parts only (three waits); an own signed record (GitHub's run record holds it); skipped jobs (rule 4); a first job that decides reuse (while only it exists, all visible checks are green).
+- D-01 to D-04 (LOW) are folded into REQ-9, AC-12 and 7.6: `CHECK_MISSING` counts per run, empty output is `UNKNOWN`, more cases.
+- D-05 to D-08 (INFO) accepted: a skipped `check` counts as green; a pull request run not listed yet is unseen; R-1 to R-6 stand in these notes (QA compares them with the first signed text); a renamed `workflowName` switches the rule off.
+- Verified by the main session on a live pull request: `detailsUrl` has the form `.../actions/runs/<id>/job/<id>`.
+- A cancelled or red older run on the same head refuses the merge, as today; the way out is a rerun or a new commit (rerun effect not probed).

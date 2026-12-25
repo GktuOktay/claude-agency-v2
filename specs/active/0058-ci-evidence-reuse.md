@@ -4,29 +4,27 @@
 - Tier: full, Lane 3
 - Previous spec: 0022 (`check --fast`), 0052 (TST-8, TST-9). `<base>` is the merge base of the delivery branch with `dev`; its sha is recorded in `docs/kanit/0058-notes.md` before the first code commit; if `dev` is merged in later, `<base>` becomes the new merge base (noted). To be delivered before 0057 (it freezes skill sizes).
 - Self-critique: done
-- Unlocks: `.github/workflows/check.yml`, `harness/bin/check`, `harness/bin/ci-reuse.js`, `harness/test/check-fast.sh`, `harness/test/ci-reuse.test.js`, `harness/README.md`, `.claude/rules/routing.md`, `.claude/skills/delivery-management/SKILL.md`, `.claude/skills/qa-verification/SKILL.md`, `.claude/skills/qa-verification/refs/test-speeds.md`, `templates/handoffs.md`
+- Delta: 1 (2026-12-25), after finding S-09; signature 874d57b62cc8 is void; old and new text: `docs/kanit/0058-delta1.md`
+- Unlocks: `.github/workflows/check.yml`, `harness/bin/check`, `harness/bin/ci-reuse.js`, `harness/guard.js`, `harness/test/check-fast.sh`, `harness/test/ci-reuse.test.js`, `harness/test/guard.sh`, `harness/README.md`, `.claude/rules/routing.md`, `.claude/skills/delivery-management/SKILL.md`, `.claude/skills/qa-verification/SKILL.md`, `.claude/skills/qa-verification/refs/test-speeds.md`, `templates/handoffs.md`
 
 ## Summary
-Problem: one CI run takes 12 to 17 minutes and runs six times per spec on the way to `main`; three of them are waited for one after the other. Most repeats test the same files again. One gate agent stopped without a report; another waited about 80 minutes for test results.
+Problem: a CI run takes 12 to 17 minutes, six times per spec; agents hang on it.
 
 Change:
-1. CI runs the same steps in 3 parallel parts. The job `check` is green only when all three succeeded.
-2. For `test` and `main`, CI asks GitHub whether exactly the same file tree already passed a full `dev` push run in the last 7 days. If yes, the test suites are not repeated; syntax, lint, desk parity and the secret scan still run. Any doubt runs everything.
-3. Process: `main` goes back into `dev` before the next promotion when it holds something `dev` lacks; the `dev` to `test` PR opens after the `dev` run is green; a gate unit never waits for CI; one full local check at a time.
+1. CI runs the same steps in 3 parallel parts; the job `check` is green only when all three succeeded.
+2. On `test` and `main` the suites are not repeated if the same file tree passed a full `dev` push run in the last 7 days; syntax, lint, desk parity and the secret scan still run. Any doubt runs everything.
+3. `main` goes back into `dev` before a promotion; a gate unit never waits for CI.
+4. Delta 1: the guard refuses a PR merge while a part or the job `check` runs or is not listed yet; without it the first finished part looks like a green CI.
 
-Target, not a promise: feature PR and `dev` push about 5 to 6 minutes each, `test` and `main` stages under 1 minute each.
+Target, not a promise: 5 to 6 minutes per `dev` run, under 1 minute on `test` and `main`. No test is removed or weakened.
 
-Not done: no test removed or weakened; no lane skips `test`; no new signature or cache; no change to `CLAUDE.md`.
-
-Risk: on `test` and `main` a suite that would fail only because of the date, the runner image or a flaky case is no longer repeated. The 7-day limit bounds this.
-
-For the CEO: this changes what counts as test evidence. Until now each stage ran every test; from now on `test` and `main` accept the full run of the identical tree on `dev`. The delivery touches `.github/workflows/`, so its merge into `main` asks you (`CLAUDE.md` rule 4).
+For the CEO: this changes what counts as test evidence: `test` and `main` accept the run of the same tree on `dev`. A suite that would fail only by date, runner image or flakiness is not repeated there. The merge into `main` asks you (workflow file).
 
 ## 1. Intent
-CEO (card AGNCY-40, moved to the front 2026-12-25): "test sürecinde çok takılıyorsun". Success: two waits of about 6 minutes on the way to `main`, no agent hanging on a CI run, and one real full run for each tree that reaches `main`.
+CEO (card AGNCY-40): "test sürecinde çok takılıyorsun". Success: the target times, no agent hanging on CI, one real full run for each tree that reaches `main`.
 
 ## 2. Market summary (Product)
-None: internal tooling. Built on GitHub's own matrix jobs and run records.
+None: internal tooling.
 
 ## 3. Requirements (EARS)
 - REQ-1 — When CI runs, the system shall run the existing steps in three parallel parts, each step in exactly one part.
@@ -37,6 +35,7 @@ None: internal tooling. Built on GitHub's own matrix jobs and run records.
 - REQ-6 — When the earlier run cannot be proven, the system shall run everything.
 - REQ-7 — When the target is `dev`, the system shall run everything.
 - REQ-8 — The process rules shall keep `dev` and `main` trees equal before a promotion, and shall keep gate units from waiting for CI.
+- REQ-9 — While a check of a pull request is running, red, unreadable or known to be missing, the guard shall refuse its merge (failed lookup: 7.6).
 
 ## 4. User experience
 None: no screen. Output lines are in section 7.
@@ -53,40 +52,15 @@ None: no screen. Output lines are in section 7.
 - [ ] AC-7 — `.github/workflows/check.yml` is byte for byte the text of 7.3; `lint.js` reports `CI workflows` ok; a test shows that its matrix list equals the parts `check` accepts.
 - [ ] AC-8 — A test takes the last `run: |` block out of `check.yml` and runs it with `bash -e`: `success` with `full full full` prints `CHECK GREEN (full)`; `success` with `42 42 42` prints `CHECK REUSED: run 42`; with `42 full 43`, `CHECK REUSED: run 42 43`; `failure`, `cancelled`, `skipped`, or only two results exits 1 without either line.
 - [ ] AC-9 — The texts of 7.4 and 7.5 are in place, each once. `git diff --numstat <base>` (added, deleted): `routing.md` 2, 2; `delivery-management/SKILL.md` 2, 2; `qa-verification/SKILL.md` 1, 1; `test-speeds.md` 3, 1; `handoffs.md` 1, 1; `harness/README.md` 8, 1. `routing.md` is 3 bytes larger than at `<base>`; `lint.js` reports `index-budget` and `texts-0004` ok; `site-data.js --check` prints `site map data is current`.
-- [ ] AC-10 — `git diff --numstat <base> -- harness/test` shows only `check-fast.sh` and `ci-reuse.test.js`, with 0 deleted lines.
+- [ ] AC-10 — `git diff --numstat <base> -- harness/test` shows only `check-fast.sh`, `ci-reuse.test.js` and `guard.sh`, with 0 deleted lines.
 - [ ] AC-11 — The CI run of the feature PR into `dev`, which runs the new workflow, shows exactly the jobs `part (1)`, `part (2)`, `part (3)` and `check`, each `success`, none skipped, and `check` logs the line `CHECK GREEN (full)`. The report lists each job's duration beside the target; a missed target is a finding, not a failure (TST-3).
+- [ ] AC-12 — In `guard.sh`, with a stub `gh` that prints raw JSON (7.6) and base `dev`, no `COMPANY_PR_*` set, in a directory with `.github/workflows`, `gh pr merge 5` is denied for: a single job `IN_PROGRESS` with conclusion `""`; parts 2 and 3 green, part 1 `IN_PROGRESS`; three green parts, no `check`; the same beside a second, complete green run, and beside a run with only a green `check`; green parts, `check` `QUEUED`; all green but one `FAILURE`; all green plus a `StatusContext` `PENDING`; a completed check with conclusion `""`; an answer that is empty, cut-off JSON or of another shape; `null`; `[]`; only a `StatusContext` `SUCCESS`. It gives no output for: one run all green; two runs all green; the same plus a `StatusContext` `SUCCESS`; one green job `build` of another workflow; `gh` failing for the checks only (as today).
 
 ## 6. Architecture and technology decision
-| Option | Choice | Why |
-|---|---|---|
-| Parallel parts plus reuse by tree | yes | no new service or key |
-| Parallel parts only | no | three waits instead of two |
-| Own signed record per tree | no | GitHub's run record already holds it |
-| Skipped jobs or path filters | no | rule 4 forbids a skipped check |
-| A first job that decides reuse | no | while only it exists, all visible checks are green |
+Chosen: parallel parts plus reuse by tree. Rejected options: `docs/kanit/0058-notes.md`. No new dependency, no ADR.
 
-Rulings:
-- R-1 — Parts are chosen by step label in `check`, like `suite_of`; `waiting.sh` (0055) joins with its step. Cost if wrong: an uneven part.
-- R-2 — Each part asks GitHub itself and hands its answer to the job `check`. A mixed answer is safe: each part ran or named a run. Cost if wrong: two more API calls.
-- R-3 — The job `check` says `CHECK GREEN (full)` only when all parts really ran, else `CHECK REUSED: run <id>`.
-- R-4 — The run record carries the tree (`head_commit.tree_id`, probed, 7.2): one request is enough. Cost if wrong: everything runs.
-- R-5 — `ci-reuse.test.js` runs from inside `check-fast.sh` (a comment there says so): no new step, no changed test line, no conflict with 0055.
-- R-6 — `check` must not contain the word "wait", and its lines stay `step "<label>" ...` in today's order: `round2.test.js` and `lint-rules.sh` read it as text.
-
-No new dependency. No ADR: one revert undoes this; the evidence rule is TST-10.
-
-```mermaid
-%% Question: when does a stage repeat the suites?
-flowchart LR
-  A[CI run] --> B{into or on dev?}
-  B -- yes --> F[all steps, 3 parts]
-  B -- no --> C{same tree green on dev?}
-  C -- yes --> R[always steps, run named]
-  C -- no or doubt --> F
-  F --> K[job check]
-  R --> K
-```
-Text equivalent: `dev` always runs all; `test` and `main` run all unless the same tree is proven; the job `check` closes each run.
+R-1 to R-6 (binding, unchanged) and the flow diagram: `docs/kanit/0058-notes.md`.
+- R-7 — The guard filters the raw JSON in JavaScript, not in jq: a plain stub tests the real filter. Cost if wrong: a renamed `status` refuses every merge; a renamed `workflowName` reopens the gap of the missing `check`.
 
 ## 7. Data and API contract
 ### 7.1 `harness/bin/check`
@@ -108,7 +82,7 @@ Standard output: exactly one line, a run id or `full`. Standard error: one line 
 4. `workflow_runs` is an array; else `full`. Only this first page is searched (GitHub lists the newest first).
 5. Of the runs on it whose `head_commit.tree_id` equals the tree, only the one with the latest `created_at` counts (an unreadable tree does not match; an unreadable date on a matching tree: `full`). It must have all of: integer `id` above 0; `event` `push`; `head_branch` `dev`; `status` `completed`; `conclusion` `success`; `head_repository.full_name` equal to `GITHUB_REPOSITORY`; `created_at` at most 7 days old and not in the future; `head_commit.id` equal to `head_sha`. Otherwise, or with no such run: `full`.
 
-Probed on run 51815536015: the field names of 5 exist, and `tree_id` is the tree of that head. For a manual look use `gh api` paths without `?`: the guard refuses a command with an unquoted `?` or `*` word.
+The field names of 5 are probed (`docs/kanit/0058-notes.md`).
 
 ### 7.3 `.github/workflows/check.yml`
 ```yaml
@@ -222,6 +196,15 @@ Directly before `## Araç sürüm izleme (tool-watch)`, six lines (the last one 
 
 ```
 
+### 7.6 `prChecks` in `harness/guard.js`
+`gh pr view ... --json statusCheckRollup`, no `-q`. Each entry gives one word, judged as today (`GOOD_CHECK`, empty list):
+- `__typename` `StatusContext`: `state`; `SUCCESS` gives no word, as today: it never stands in for a CI run.
+- Any other: `conclusion` if `status` is `COMPLETED`, else `status`.
+- A value empty, missing or no string, or an entry that is no object: `UNKNOWN`.
+- One word `CHECK_MISSING` is added if, in `workflowName` `check` and one run (`/runs/<id>/` in `detailsUrl`; no id: one group), a name starting `part (` occurs more often than `check`: each run needs its own.
+
+`statusCheckRollup` null: empty list. Other JSON: `UNKNOWN`. No JSON: `UNKNOWN` if empty, else split at commas (older stubs print `SUCCESS`). Failed call: `null`, as today. `COMPANY_PR_CI` is unchanged. The comments above `prChecks` and at the merge rule ("unavailable on this plan") are corrected.
+
 ## 8. Threat model and security
 Trust boundary: GitHub's API answer decides whether suites run.
 - Why reuse is safe: the tree holds the workflow, `check`, the suites and the code; a push run tests exactly its head commit; pushes to `dev` always run everything, so a reused run never feeds another reuse; a fork cannot create a push run here, and `head_repository` is checked.
@@ -229,6 +212,7 @@ Trust boundary: GitHub's API answer decides whether suites run.
 - A pull request that changes these scripts could print a false line, as it can today. TST-10 makes the main session check the named run and tree itself, and such a diff needs a signed Lane 3 spec and an `appsec` report on the head; a workflow diff goes to the CEO.
 - Token: the run's own `GITHUB_TOKEN`, read only, in the environment of one step, not of the suites; never printed; redirects refused.
 - Run ids are digits only, passed through the environment, never put into a script text.
+- Merge while CI runs (S-09): the guard refuses it (7.6) and allows nothing new. Not seen, as today: a run not listed at all, a failed lookup (TST-10 only).
 
 Sensitive area: CI evidence (integrity). No personal data.
 Pre-checks: Token lifetime (TTL, refresh, revocation): GitHub ends the token with the job | Idempotency of writes and retries: read only, no retry | Tenant isolation: none, no tenant data | Dev and prod secrets separate: none, no stored secret | Rollback: revert the merge commit.
@@ -241,58 +225,50 @@ Pre-checks: Token lifetime (TTL, refresh, revocation): GitHub ends the token wit
 | AC-7, AC-8 | `ci-reuse.test.js`; QA compares 7.3 with `cmp`; `lint.js` | integration | full |
 | AC-9, AC-10 | `grep -Fc`, `git diff --numstat`, `lint.js`, `site-data.js --check` | static | quick |
 | AC-11 | `gh run view <run> --json jobs`, TST-10 command | CI | full |
+| AC-12 | new cases in `guard.sh`; with `-q` the stub prints the old filter's result: both gap cases fail on the old guard | integration | full |
 
-Post-merge check P-1 (named, blocks nothing): on this delivery's own `dev` to `test` PR, read the job `check`. Expected: `CHECK REUSED: run <id>`, `<id>` being the `dev` push run, proven by TST-10. `CHECK GREEN (full)` is valid evidence too; then the reason line of `ci-reuse.js` goes to a new issue.
+Post-merge check P-1 (blocks nothing): `check` of this delivery's `dev` to `test` PR should say `CHECK REUSED: run <dev push run>`; if `CHECK GREEN (full)`, also valid, the reason line of `ci-reuse.js` goes to a new issue.
 
 ## 10. Deployment and disaster recovery
-Nothing is deployed. This delivery:
-1. Feature PR into `dev`: runs the new parts in full (AC-11).
-2. Push to `dev`: full; no reuse before it is green.
-3. `test` and `main`: reuse if the trees match (`main` in `dev` first, 7.4 c), else full.
-4. The PR into `main` goes to the CEO. Branch protection there requires the check named `check` (verified 2026-12-25; not strict); the name stays.
+Nothing is deployed; the PR into `main` goes to the CEO. Branch protection there requires the check name `check`. `guard.js` is a live hook: edit it by the path in `harness/README.md`. Until the new one runs, the main session reads the job `check` before each merge.
 
-Rollback: revert the merge commit through the same path; every stage runs in full again.
+Rollback: revert the merge commit; every stage runs in full again.
 
 ## 11. Legal and compliance
-None: no personal data, no third-party code; public repository, standard runners, no cost.
+None: no personal data, no third-party code, no cost.
 
 ## 12. Task list (atomic)
 | Code | Task | AC | Owning unit | Depends on | Blocks |
 |---|---|---|---|---|---|
 | F1-T1 | Tests first (AC-6 newer-run case before all), `check`, `ci-reuse.js`, workflow, README | AC-1 to AC-8, AC-10, README part of AC-9 | node-engineer | none | F2-T1 |
 | F1-T2 | Process texts (7.4) | AC-9 | devops-sre | none | F2-T1 |
-| F2-T1 | Verification chain, then P-1 | all, AC-11 | qa-engineer, appsec, internal-auditor, quality-office | F1-T1, F1-T2 | none |
+| F1-T3 | Guard: tests first, then `prChecks` (7.6) | AC-12, AC-10 | node-engineer | none | F2-T1 |
+| F2-T1 | Verification chain, then P-1 | all, AC-11 | qa-engineer, appsec, internal-auditor, quality-office | F1-T1 to F1-T3 | none |
 
 ## Work packets
 | Task | Read (sections / AC ids) | Files touched | Unit |
 |---|---|---|---|
 | F1-T1 | 6, 7.1 to 7.3, 7.5, 8, 9; AC-1 to AC-10; `.claude/skills/qa-verification/refs/test-speeds.md` TST-8, TST-9 | `harness/bin/check`, `harness/bin/ci-reuse.js`, `harness/test/check-fast.sh`, `harness/test/ci-reuse.test.js`, `.github/workflows/check.yml`, `harness/README.md` | node-engineer |
 | F1-T2 | 7.4; AC-9 | `.claude/rules/routing.md`, `.claude/skills/delivery-management/SKILL.md`, `.claude/skills/qa-verification/SKILL.md`, `.claude/skills/qa-verification/refs/test-speeds.md`, `templates/handoffs.md` | devops-sre |
-| F2-T1 | 5, 7, 8, 9, 10 | `docs/kanit/0058-<x>.md`, `<x>` in `qa`, `appsec`, `audit`, `folds`, `teslim`, `closing`; before signature: `notes`, `gates-r1` | qa-engineer, appsec, internal-auditor, quality-office |
+| F1-T3 | 7.6, 8, 9, 10; AC-10, AC-12; `.claude/skills/qa-verification/refs/test-speeds.md` TST-8 to TST-10 | `harness/guard.js`, `harness/test/guard.sh` | node-engineer |
+| F2-T1 | 5, 7, 8, 9, 10 | `docs/kanit/0058-<x>.md`, `<x>` in `qa`, `appsec`, `audit`, `folds`, `teslim`, `closing`; before signature: `notes`, `gates-r1`, `board`, `delta1` | qa-engineer, appsec, internal-auditor, quality-office |
 
 ## 13. Out of scope
 - Lanes 0 and 1 skipping `test`; a signature per tree; new text on immutable images (`docs/kanit/0058-notes.md`).
 - Making `guard.sh` itself faster or splitting it; a fourth part.
-- Changes to `CLAUDE.md`, `guard.js`, `lint.js`, `site/index.html`; other repositories' workflows.
+- Changes to `CLAUDE.md`, `lint.js`, `site/index.html`; in `guard.js` anything but 7.6; other repositories' workflows.
 
 ## 14. Open questions and Spec critic findings
-No CEO question is open. Gates `spec-critic`, `appsec`, `architecture-board` passed on 2026-12-25, no HIGH+; findings and answers: `docs/kanit/0058-gates-r1.md`.
+No CEO question is open. All three gates passed on 2026-12-25, no HIGH+: `docs/kanit/0058-gates-r1.md`. Delta 1 came after them.
 
 ---
 ## Signature record (CEO only)
 Approved by / on:
 
 ## Assumptions (for the end-of-job report)
-- A-1 (Type 3): 7 days, 5 s and one page of 100 runs are starting values; each miss only means a full run.
-- A-2 (Type 3): `lint-rules.sh` counts as a suite and is not repeated on reuse; it builds its own repositories.
-- A-3 (Type 3): the matrix job outputs `r1` to `r3` reach the job `check` as GitHub documents it; if not, `check` fails loudly (AC-8), never green.
+- A-1 (Type 3): 7 days, 5 s and one page of 100 runs are starting values; a miss only means a full run.
+- A-2 (Type 3): `lint-rules.sh` is a suite, not repeated on reuse.
+- A-3 (Type 3): if the matrix outputs `r1` to `r3` do not reach the job `check`, it fails (AC-8), never green.
 
 ## Scorecard (end of job)
-| Measure | Value |
-|---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Findings: real / noise / deferred | |
-| Regressions | |
-| Escaped defects | |
-| Tokens used | |
+In `docs/kanit/0058-closing.md`.
