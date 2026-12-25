@@ -213,7 +213,7 @@ Bilinen boşluklar (spec 0016 §8):
 
 ## `check --fast` (spec 0022)
 
-Kural: mühendisler ve düzeltme turları yinelerken `harness/bin/check --fast` kullanır; tam `harness/bin/check` PR başlık commit'inde bir kez çalışır. CI her zaman tam çalışır (workflow'lar `--fast` geçmez; `CI` veya `GITHUB_ACTIONS` doluysa bayrak yok sayılır). `qa-engineer`, `appsec` ve `internal-auditor` kanıt olarak yalnız PR başlık commit'indeki `CHECK GREEN (full)` çıktısını kabul eder. Hızlı koşu `CHECK GREEN (fast)` ya da `CHECK FAILED` basar ve son satırı `FAST: not delivery evidence` olur; kanıt değildir.
+Kural: mühendisler ve düzeltme turları yinelerken `harness/bin/check --fast` kullanır; tam `harness/bin/check` PR başlık commit'inde bir kez çalışır. CI hızlı koşu kullanmaz (workflow'lar `--fast` geçmez; `CI` veya `GITHUB_ACTIONS` doluysa bayrak yok sayılır). `qa-engineer`, `appsec` ve `internal-auditor` kanıt olarak yalnız PR başlık commit'indeki `CHECK GREEN (full)` satırını ya da TST-10'a uyan `CHECK REUSED` satırını kabul eder. Hızlı koşu `CHECK GREEN (fast)` ya da `CHECK FAILED` basar ve son satırı `FAST: not delivery evidence` olur; kanıt değildir.
 
 Her zaman çalışanlar: sözdizimi adımları, `harness/bin/lint.js`, `harness/test/lint-rules.sh`, gizli bilgi taraması. Gerisi yalnız değişen dosyalara eşlenen suite'lerdir. Eşlenmemiş yol, aşağıdaki tetikleyicilerden biri, ayrıştırılamayan harita, boş ya da hesaplanamayan değişiklik kümesi ya da `origin/main` ile `main`'in ikisinin de olmaması tam seti çalıştırır.
 
@@ -244,6 +244,7 @@ harness/policy.js => harness/test/policy.sh
 harness/stop.js => harness/test/stop.sh
 harness/loop.js => harness/test/loop.sh
 harness/bin/check => harness/test/check-fast.sh
+harness/bin/ci-reuse.js => harness/test/check-fast.sh
 harness/bin/tool-watch => harness/test/tools.sh
 harness/tools.json => harness/test/tools.sh
 harness/test/tool-watch.sh => harness/test/tools.sh
@@ -263,6 +264,12 @@ prefix .github/
 <!-- fast-triggers:end -->
 
 `harness/test/` altında suite sayılmayanlar: yardımcılar `policy-driver.js`, `fake-tabtab.js`, `qa-0004-owner-duplicate.js`, `qa-0004-reason-separator.js`; veri `fixtures/`; `check` tarafından çalıştırılmayanlar (not run by check): `e2e.sh`, `image.sh`, `python.sh`. Suite'ler: `lint-rules.sh`, `run.sh`, `host-gate.sh`, `guard.sh`, `policy.sh`, `stop.sh`, `tools.sh`, `loop.sh`, `graph-refresh.sh`, `desk.sh`, `agency.sh`, `check-fast.sh`, `harness/bin/desk-parity.js`, `fixtures/desk/detector.test.js`, `fixtures/loop/budget.test.js` ve `fixtures/loop/usage.test.js` (ikisi `loop.sh` içinden çalışır).
+
+## CI parçaları ve kanıtın yeniden kullanımı (spec 0058)
+
+- CI üç parçada koşar: `harness/bin/check --part <1|2|3>`. Parçası olmayan adım her parçayı kırar. `check` adlı iş yalnız üç parça da başarılıysa yeşildir; tek parça kanıt değildir.
+- `harness/bin/ci-reuse.js`, `test` ve `main` aşamasında aynı dosya ağacının son 7 gündeki yeşil `dev` push koşusunu GitHub'a sorar. Bulursa yalnız sözdizimi, lint, masa eşliği ve gizli bilgi taraması çalışır; her şüphede hepsi çalışır. `dev` koşuları hep tamdır.
+- Kanıt kuralı: `qa-verification/refs/test-speeds.md`, TST-10. Testler: `harness/test/ci-reuse.test.js` (`check-fast.sh` çalıştırır).
 
 ## Araç sürüm izleme (tool-watch)
 
