@@ -26,8 +26,9 @@ Read this when the spec shows an endpoint change, an upload, a live update or a 
 - check API-8: an oversized input and a wrong content type are refused.
 - check RT-2: a connection without a session, or for another tenant's topic, is refused.
 - check RT-4: a body with a bad signature or an old timestamp is refused.
-- check RT-5: a target on a private address is refused, also after redirect; a failing target gets a bounded number of attempts with growing delay.
+- check RT-5: every clause of RT-5 is met, else `verdict: fail`; evidence: tests showing a delivery whose signature verifies as in RT-4 and fails when the body or the timestamp is changed; for a failing target a bounded number of attempts with exponentially growing, jittered delay, each with a fresh timestamp and signature and the same event id; a private, loopback, link-local and metadata target refused, also when reached by redirect or by a DNS change.
 - check DOC-1: each changed operation has an entry in the handoff changelog.
+- check DOC-3: every clause of DOC-3 is met, else `verdict: fail`; evidence: the three items under `docs/dis/api-handoff/`; the operations that team may call, from a source outside the folder, compared with `openapi.yaml`, the request collection and the handoff, none extra; a search of the folder for internal addresses and credentials; the CEO's approval for anything sent, or a statement that nothing was sent.
 
 ## Not here
 - Login, roles and tenant scope: `.claude/skills/application-security/SKILL.md`.
