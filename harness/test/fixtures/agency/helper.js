@@ -213,7 +213,9 @@ function profiles() {
   const agentFiles = fs.readdirSync(path.join(REPO, '.claude', 'agents')).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
   say(catalog.length === agentFiles.length, 'AC-35 catalog has one entry per unit file', catalog.length + '/' + agentFiles.length);
   say(agentFiles.every((u) => catalog.includes(u)), 'AC-35 every unit file is in the catalog');
-  for (const name of ['solo-web', 'mobile-studio', 'audit-heavy']) {
+  const profileNames = fs.readdirSync(path.join(REPO, 'profiles')).filter((f) => f.endsWith('.yml')).map((f) => f.slice(0, -4));
+  say(['solo-web', 'mobile-studio', 'audit-heavy', 'backend-only'].every((p) => profileNames.includes(p)), 'AC-35 the four known profiles are all under test', profileNames.join(' '));
+  for (const name of profileNames) {
     const md = fs.readFileSync(path.join(REPO, 'profiles', name + '.md'), 'utf8');
     const grab = (key) => { const m = new RegExp('^' + key + ': \\[(.*)\\]$', 'm').exec(md); return m ? m[1].split(', ').filter(Boolean) : []; };
     const mdEn = grab('units.enable'); const mdDis = grab('units.disable');
@@ -287,6 +289,13 @@ function onboard() {
   say(/lanes:\n {2}min: 2/.test(strict) && /envelope:\n {2}add: \[dependency_add\]/.test(strict) && /lane2: \[architecture-board\]/.test(strict), 'AC-38 strict writes lanes.min 2, dependency_add, architecture-board');
   const team = initWith({ team: 'team' }).stdout;
   say(/enable: \[.*delivery-manager/.test(team), 'AC-38 team enables delivery-manager');
+  // 0051: each stack of 0040 enables its unit; the pairs are written out, not read from STACK_UNIT
+  for (const [stack, unit] of [['node', 'node-engineer'], ['go', 'go-engineer'], ['rust', 'rust-engineer'], ['vue', 'vue-engineer'], ['angular', 'angular-engineer']]) {
+    const res = initWith({ stacks: [stack], surface: 'web', team: 'solo' });
+    const file = write(T, 'stack-' + stack + '.yml', res.stdout);
+    const eff = res.status === 0 ? JSON.parse(cli(['effective', '--json', file]).stdout).effective : null;
+    say(res.status === 0 && res.stdout.split('\n').includes('  enable: [' + unit + ']') && !!eff && eff.units.includes(unit), '0051 init stack ' + stack + ' enables ' + unit, res.stdout);
+  }
   const none = initWith({ surface: 'none' }).stdout;
   say(/disable: \[.*product-designer/.test(none) && /rn-engineer/.test(none) && /^# surface: none/.test(none), 'AC-38 surface none disables mobile units and product-designer');
   const mob = initWith({ surface: 'mobile', stacks: ['rn'] }).stdout;
@@ -490,6 +499,10 @@ function design() {
       const want = (['web', 'mobile', 'both'].includes(surface) || stacks.some((s) => ['react', 'rn', 'flutter', 'swift'].includes(s))) ? 'penpot' : 'none';
       const got = AC.recommendDesign(surface, stacks);
       say(got === want, 'CB-9 recommend surface=' + surface + ' stacks=' + stacks.join('+'), got + ' want ' + want);
+    }
+    for (const [stacks, want] of [[['vue'], 'penpot'], [['angular'], 'penpot'], [['dotnet', 'vue'], 'penpot'], [['node'], 'none'], [['go'], 'none'], [['rust'], 'none']]) {
+      const got = AC.recommendDesign('none', stacks);
+      say(got === want, '0051 recommend surface=none stacks=' + stacks.join('+'), got + ' want ' + want);
     }
   }
   // CB-9: accept-all takes the recommendation; answers without design stay none

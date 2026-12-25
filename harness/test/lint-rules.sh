@@ -4,6 +4,8 @@
 # only the change under test, so every other lint rule passes on it. lint.js reads the fixture through COMPANY_LINT_ROOT.
 # Every negative case asserts exit 1, the FAIL line of its own rule id, and that no other rule fails.
 set -u
+# FL51-1: no background git maintenance in the temporary repositories; it races the rm -rf of fresh().
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=gc.auto GIT_CONFIG_VALUE_0=0 GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 REPO=$(dirname "$HERE")
 LINT="$HERE/bin/lint.js"
@@ -537,6 +539,20 @@ fresh; descr .claude/agents/qa-engineer.md 200; lint "$C"; t "0037 AC-6 agent de
 fresh; descr .claude/skills/graph-usage/SKILL.md 200; lint "$C"; t "0037 AC-6 skill description of 200 characters: exit 0" 0 "$rc"; t "0037 AC-6 skill description of 200 characters: ok index-budget" yes "$(has '^ok    index-budget')"
 fresh; node -e 'process.stdout.write("x".repeat(4096) + "\n")' >> "$C/.claude/rules/terse-mode.md"; lint "$C"; t "0037 AC-6 exceeded session budget: exit code unchanged (0)" 0 "$rc"; t "0037 AC-6 exceeded session budget: WARN  index-budget" yes "$(has '^WARN  index-budget')"; t "0037 AC-6 exceeded session budget: nothing fails" 0 "$(fails)"
 fresh; lint "$C"; t "0037 AC-6 the repository: ok index-budget" yes "$(has '^ok    index-budget')"
+
+# --- spec 0051 AC-6: roster-readme (every unit in .claude/agents has a README.md row starting with | `<unit>` |) -------
+rrow() { # rrow <js expression on the README text `s`>: rewrites README.md in $C
+  node -e 'const fs=require("fs");const f=process.argv[1];fs.writeFileSync(f,new Function("s","return "+process.argv[2])(fs.readFileSync(f,"utf8")));' "$C/README.md" "$1"
+}
+fresh; lint "$C"; t "0051 AC-6 the repository: ok roster-readme" yes "$(has '^ok    roster-readme: every unit has a row in README.md$')"
+fresh; rrow 's.split("\n").filter((l) => !l.startsWith("| `qa-engineer` |")).join("\n")'
+t "0051 AC-6 the unit name still stands elsewhere in README.md" yes "$(grep -q 'qa-engineer' "$C/README.md" && echo yes || echo no)"
+neg "0051 AC-6 qa-engineer row removed" roster-readme
+t "0051 AC-6 qa-engineer row removed: names the unit" yes "$(has '^FAIL  roster-readme README.md has no row for: qa-engineer$')"
+fresh; rrow 's.replace("\n| `qa-engineer` |", "\n| `qa-engineer2` |")'; neg "0051 AC-6 first cell changed to qa-engineer2" roster-readme
+t "0051 AC-6 first cell changed to qa-engineer2: names the unit" yes "$(has '^FAIL  roster-readme README.md has no row for: qa-engineer$')"
+fresh; rm -f "$C/README.md"; lint "$C"; t "0051 AC-6 README.md removed: exit 1" 1 "$rc"
+t "0051 AC-6 README.md removed: names the units" yes "$(has '^FAIL  roster-readme README.md has no row for: angular-engineer, appsec, .*qa-engineer, .*vue-engineer$')"
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

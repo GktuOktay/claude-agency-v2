@@ -285,11 +285,12 @@ Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını 
 
 ## Dağıtım onayı (spec 0043)
 
-`approval.js` üç dağıtım komutu ekler; spec imzası, masa olayı imzası ve dağıtım imzası birbirinin yerine doğrulanmaz. Dağıtım paketi (`docs/ops/deploy-<version>-<target>.md`) tek hedef ve tam commit adlandırır; başka sürüme ya da commit'e geri alma kendi paketini ve imzasını ister.
+`approval.js` dört dağıtım komutu ekler; spec imzası, masa olayı imzası ve dağıtım imzası birbirinin yerine doğrulanmaz. Dağıtım paketi (`docs/ops/deploy-<version>-<target>.md`) tek hedef ve tam commit adlandırır; başka sürüme ya da commit'e geri alma kendi paketini ve imzasını ister.
 
 - `sign-deploy <paket> <özel anahtar> --expect <64 hex>`: yalnız CEO, kendi terminalinde. Paket metnini (kontrol karakterleri kaçışlı) gösterir, sürümü yazdırır, parolayı sorar; uygulama, sürüm, commit, hedef, paket yolu ve özeti ile 24 saatlik pencereye bağlı kayıt yazar.
 - `verify-deploy <paket>`: hiçbir şey yazmaz; `DEPLOY APPROVED` ya da `DEPLOY NOT APPROVED: <tek neden>` basar ve `signed-deploy` komutunu verir.
 - `signed-deploy <paket> --version <v> --commit <40 hex> --target <t>`: onayı bir kez kullanır (terminal ister), işaret dosyası bırakıp kaydı siler.
+- `used-deploy <paket>`: hiçbir şey yazmaz, terminal istemez. Ana çalışma ağacının kökünden çalıştırılır; başka yerde `no used record` der. Bu paketin kullanılmış kayıtlarını (`approvals/<app>__<nonce>.used.sig.json`) imzasıyla doğrular. `signed-deploy` kullandıysa ve canlı kayıt silinmişse `USED DEPLOY RECORD VALID` basar, çıkış kodu 0. Kaydı `sign-deploy` yenisiyle değiştirdiyse, kayıtta kullanım yazmıyorsa (spec 0051 öncesi), canlı kayıt hâlâ duruyorsa ya da pakette SHA-256 değerli tam bir `Release digest:` satırı yoksa nedenini basar, çıkış kodu 1. Birden çok `Release digest:` satırında karşılaştırma elle yapılır (REL-5).
 
 `verify-deploy` komutu, ana çalışma ağacının kökünden. Bu depoda: `node harness/approval.js verify-deploy docs/ops/deploy-<version>-<target>.md`. Başka projelerde: `node <şirket deposu>/harness/approval.js verify-deploy docs/ops/deploy-<version>-<target>.md` (şirket deposundaki `approval.js` yolu ve kendi `approvals/` klasörü; paket şablonu `approval.js` yolu taşımaz).
 
@@ -308,6 +309,9 @@ Geri alma: `harness/session-start.js` içindeki tek `tool-watch` çağrısını 
 - `deploy.pub.pem`'i değiştirebilen onaylayabilir. `policy.js` yolu ajanlara kilitler, ama `auto` kipinde yorumlayıcı yazmaları (`node -e`, `python3 -c`) serbesttir (G-3, G-4); kilit bu yolu kapatmaz. CEO'nun denetimi: `DEPLOY APPROVED`'a güvenmeden önce ana çalışma ağacında `git status --short harness/keys harness/approval.js` hiçbir şey basmamalı.
 - Şifreli özel anahtarın tek koruması paroladır: parola bilinirse ya da zayıfsa anahtar dosyasını okuyan herkes imzalayabilir. Bu yüzden parola en az 5 rastgele kelime olur.
 - Guard `\keygen` (ters eğik çizgili kaçış) biçimini görmez; bu boşluk spec 0043'ten öncedir ve kapsam dışıdır. `sign-deploy`/`signed-deploy` için `$'..'`, `\`, boş `""` ve `\xNN` biçimleri 0043'te kapatıldı.
+- Yarıda kesilen bir `signed-deploy` sonrasında yeni imza atılır ya da canlı kayıt silinirse eski işaret "used by signed-deploy" görünür; emin olmak için deploy çıktısındaki `DEPLOY APPROVED` satırına bakılır.
+- `usedBy` alanı imzalı değildir: `approvals/` dizinine yazabilen, hiç kullanılmamış, süresi dolmuş ya da yenisiyle değiştirilmiş bir onayı kullanılmış gösterebilir; imzasız bir paketi imzalı gösteremez. İmza, CEO'nun bu paketi onayladığını kanıtlar. `used by signed-deploy` onayın tüketildiğini gösterir, dağıtımın çalıştığını ya da başardığını değil.
+- İşaret dosyası canlı kaydın adına taşınırsa: spec 0051 öncesi işaretler 24 saatleri dolana kadar yeniden geçerli olur; yeni işaretler, `usedBy` alanı da silinmedikçe reddedilir. Kabul edildi: yalnız aynı paket, commit ve hedef için.
 
 ## Bilinen sınırlar
 
