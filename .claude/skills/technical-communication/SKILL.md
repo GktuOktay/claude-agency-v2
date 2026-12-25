@@ -12,7 +12,7 @@ Produce external-document source text that a reader (a customer, an executive, a
 - The signed spec, the delivery summary, the QA report, the AppSec and compliance reports, the version diff (`git log`/PR list: the main session provides it).
 - The reader and the purpose: who, what will they decide/do (if missing, Type 1: ask).
 - The brand guide `docs/marka/marka-kilavuzu.md` if present (the visible voice and terms).
-- The write area is only `docs/dis/`.
+- The write area is only `docs/dis/`. An API package for an outside team follows DOC-3 in `.claude/skills/software-architecture/refs/api-realtime.md` (under `docs/dis/api-handoff/`; sending needs CEO approval).
 
 ## Method
 1. **Write the reader and purpose in one sentence** (at the start of the document): "This document is for <who>, so that they can <what>." If you cannot write it, stop.
