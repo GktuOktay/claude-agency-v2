@@ -23,7 +23,7 @@ Turn the CEO's jargon-free and often incomplete description into a spec complete
 4. **Write requirements in EARS**: one behavior per line, no technical solution.
 5. **Every screen state is its own criterion**: empty, loading, error, success, unauthorized. If there is no UI, write "none".
 6. **Architecture and technology**: at least two alternatives, the choice, rationale, cost and risk. For a new dependency, the need, alternatives, maintenance status, license; ask Scout for the source scan.
-7. **Complete data and API contract**: field, type, constraint, endpoint, request/response, error codes.
+7. **Complete data and API contract**: field, type, constraint, endpoint, request/response, error codes. Server and client share it: draft it as `docs/contracts/<NNNN>-openapi.yaml` and follow API-9 to API-15 (`.claude/skills/software-architecture/refs/api-realtime.md`).
 8. **Threat model**: trust boundaries, abuse, sensitive data. If money/identity/personal data is involved, write `Sensitive area: <name>`.
 9. **Criterion ↔ test map**: one test for every acceptance criterion, at the lowest possible layer.
 10. **Atomic task list**: each task has a single owning unit, no file-ownership conflicts, with dependencies.
