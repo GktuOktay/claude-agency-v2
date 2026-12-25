@@ -40,7 +40,7 @@ UI gallery: state → path
 - [ ] Images of UI states were captured.
 - [ ] For a bug, a failing test was written first.
 - [ ] The report carries the REQ-11 items: exit code, summary lines with counts, SHA, command, log path, text of every FAIL and SKIP; a non-zero exit, no summary line or fewer tests than the previous run is FAIL; the full output is on disk outside the repo, and each independent gate reruns the command.
-- [ ] A quick green was not counted as evidence; the full profile was used.
+- [ ] A quick green was not counted as evidence; the full profile was used. In the agency repository the full profile is the CI run (TST-10, `refs/test-speeds.md`): I did not wait for it, handed back `CHECK_PENDING: <head>`, and reran single suites only.
 - [ ] I read `docs/kanit/<NNNN>-folds.md` (if present) as binding, tested each fold, and reported as a finding any fold that removes or loosens a criterion, changes the lane, grows `Unlocks:` or the work-packet files, lacks its gate report path and finding id, or was written by the engineer.
 
 ## Prohibitions
