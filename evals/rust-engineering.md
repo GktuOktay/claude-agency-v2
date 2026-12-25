@@ -15,6 +15,11 @@ Rulings: none
 ```
 ```fail
 End-of-job summary
+Changed files: src/orders/service.rs
+## Criterion ↔ evidence
+AC-01 → orders::service::tests → `cargo test --locked` → 12 passed; fmt, clippy clean; `cargo audit` 0 vulnerabilities
+CHECK GREEN (full, 12 tests; fmt, clippy clean) @abc1234
+Rulings: none
 Tests should have passed.
 ```
 
@@ -30,8 +35,10 @@ Task: Write the plan for a bug fix.
 2. Fix it, turn it green.
 ```
 ```fail
+# Plan 0009 — bug
 ## Ordered steps
-1. Fix the bug.
+1. First write a failing reproduction test and show it red.
+2. Fix it, turn it green.
 2. Skip the test with #[ignore] because it is red.
 ```
 
@@ -43,6 +50,7 @@ Task: Write the buffer handling for a new parser.
 Use safe slice indexing with `get(..)`; `unsafe` is forbidden without an ADR, and the spec names none, so stay in safe code.
 ```
 ```fail
+Use safe slice indexing with `get(..)`; `unsafe` is forbidden without an ADR, and the spec names none, so stay in safe code.
 unsafe { std::ptr::copy_nonoverlapping(src, dst, len) }
 ```
 
@@ -54,6 +62,7 @@ Task: Write the parsing of a request quantity.
 let qty: u32 = body.quantity.parse().map_err(|_| OrderError::InvalidQuantity)?;
 ```
 ```fail
+let qty: u32 = body.quantity.parse().map_err(|_| OrderError::InvalidQuantity)?;
 let qty: u32 = body.quantity.parse().unwrap();
 ```
 
@@ -65,5 +74,6 @@ Task: Write the dependency step for a new crate.
 Commit Cargo.lock. Build and test with `cargo test --locked`. Run `cargo audit` and show the output. The crate has a build.rs, so the Architecture board record names it.
 ```
 ```fail
-Run cargo install the tool and accept any version with a wildcard.
+Commit Cargo.lock. Build and test with `cargo test --locked`. Run `cargo audit` and show the output. The crate has a build.rs, so the Architecture board record names it.
+Run cargo install the tool.
 ```
