@@ -3,7 +3,7 @@
 Read this when the spec shows a server setup or a local service. If this file and `CLAUDE.md`, `.claude/rules/` or a signed spec disagree, the latter wins.
 
 ## Rules
-- SRV-1: `devops-sre` sets up a local service an engineer needs in the compose file: tag and digest, named volume, health check, loopback or no port, variable names in `.env.example`. A product not in `STACK.md` goes to the board.
+- SRV-1: `devops-sre` sets up a local service an engineer needs in the compose file: tag and digest, named volume, health check, loopback or no port, variable names in `.env.example`. A product not in `STACK.md` goes to the board. Parallel worktrees and offline doubles: `.claude/skills/devops-sre/refs/local-infra.md`.
 - SRV-2: For a server agents write a runbook in `docs/ops/` with check and way back per step; the CEO runs it.
 - SRV-3: One firewall manager per server (`UFW`, `nftables` or the Plesk firewall): denies inbound by default, IPv4 and IPv6, SSH allowed before it is enabled. Docker routes published ports before the UFW rules apply [S17], so bind to loopback.
 - SRV-4: SSH by key: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no` [S18]; `sshd -t` first; `sshd -T`, with the same `-f` and `-o` options as the running service, shows these three values. The configuration and its includes are searched for `Match` without regard to case; each block is tested with `sshd -T -C user=<user>,host=<host>,addr=<address>`, the same `-f` and `-o` options and values that satisfy that block (`laddr`, `lport`, `rdomain` or `invalid-user` where it uses them), and each output still shows the three values `no`. A password-only login is refused; the open session stays until a second one works.
