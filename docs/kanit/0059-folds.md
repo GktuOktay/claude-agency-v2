@@ -14,7 +14,7 @@ Fold: S-02 — docs/kanit/0059-appsec.md — MEDIUM, open: the second bullet of 
 
 Fold: S-01 — docs/kanit/0059-appsec.md — LOW, open: it is not proven that a guard question is a refusal in `auto` mode (`harness/README.md` G-9; `docs/kanit/0004-t1.md` B-1). Read "the call is refused, because nobody sees a dialog" (7.1) and "`auto` modda ret" (the merge line of `harness/README.md`, 7.2) as: the app decides, and no CEO decision is produced. An agent that sees the question text treats it as a stop and follows the steps of 7.1, even if the app would let the command run — sections 7.1 and 7.2
 
-- The signed text and the README line stay as they are in 0059. The correction belongs in 0060; the 0060 draft does not contain it yet.
+- The signed text and the README line stay as they are in 0059. The 0060 draft (unsigned) now makes the guard refuse, in `auto` mode, a merge whose CI state is unread (its REQ-12); once delivered, that makes the README sentence true without an edit. If 0060 is not signed, the next spec that opens `harness/README.md` corrects the sentence. This closes nothing: S-01 stays open.
 
 ## No action
 
