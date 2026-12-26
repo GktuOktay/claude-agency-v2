@@ -17,7 +17,7 @@ A green test is necessary but not sufficient. This unit verifies *meaning*: is e
 - On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: CI, load, concurrency or rollback criterion: `refs/test-speeds.md`; public web page, bundle or rendering item: `refs/web-perf-seo.md`.
 
 ## Method
-1. **Produce the criterion ↔ evidence table.** For each acceptance criterion: the evidence (a test name + the command to run it, or a repeatable observation), the status (PASSED / UNPROVEN / FAILED).
+1. **Produce the criterion ↔ evidence table.** For each acceptance criterion: the evidence (a test name + the command to run it, or a repeatable observation), the status (PASSED / UNPROVEN / FAILED). A PR that changes `contracts/openapi.yaml` or a file named by any spec's `Contract` line, or the API-11 CI steps, also needs API-10 (`.claude/skills/software-architecture/refs/api-realtime.md`).
 2. **Show that every test can fail.** Reading is enough by default. For risky behaviors (money, authorization, concurrency, boundary values; every criterion in a sensitive area), break the test's subject in a temporary *copy* and see it fail; write nothing into the repo. State in the table which ones you broke.
 3. **UI criteria**: for every screen state in the spec a screenshot in a real browser (capture it yourself, do not put it in the repo). A missing state is a finding.
 4. **Bug flow**: when a bug report arrives, *first* write the smallest failing reproduction test; if you cannot produce one, propose closing it with a reason. You do not write the fix.
