@@ -144,9 +144,9 @@ step() {
   echo "==> $label"; "$@" || rc=1; echo
 }
 
-step "shell syntax"            sh -c 'for f in '"$HERE"'/bin/*.sh '"$HERE"'/test/run.sh '"$HERE"'/test/guard.sh '"$HERE"'/test/image.sh '"$HERE"'/test/stop.sh '"$HERE"'/test/tools.sh '"$HERE"'/test/e2e.sh '"$HERE"'/test/loop.sh '"$HERE"'/test/policy.sh '"$HERE"'/test/graph-refresh.sh '"$HERE"'/test/check-fast.sh '"$HERE"'/test/tool-watch.sh; do sh -n "$f" || exit 1; done; echo "ok    all shell scripts parse"'
+step "shell syntax"            sh -c 'for f in '"$HERE"'/bin/*.sh '"$HERE"'/test/run.sh '"$HERE"'/test/guard.sh '"$HERE"'/test/image.sh '"$HERE"'/test/stop.sh '"$HERE"'/test/tools.sh '"$HERE"'/test/e2e.sh '"$HERE"'/test/loop.sh '"$HERE"'/test/policy.sh '"$HERE"'/test/graph-refresh.sh '"$HERE"'/test/check-fast.sh '"$HERE"'/test/tool-watch.sh '"$HERE"'/test/waiting.sh; do sh -n "$f" || exit 1; done; echo "ok    all shell scripts parse"'
 step "shell syntax (host gate)" sh -c 'sh -n '"$HERE"'/test/host-gate.sh && echo "ok    host-gate.sh parses"'
-step "node syntax"             sh -c 'for f in '"$HERE"'/approval.js '"$HERE"'/gate.js '"$HERE"'/guard.js '"$HERE"'/stop.js '"$HERE"'/bin/lint.js '"$HERE"'/bin/ci-reuse.js '"$HERE"'/docker/proxy.js '"$HERE"'/docker/shot.js '"$HERE"'/notify.js '"$HERE"'/loop.js '"$HERE"'/bin/site-data.js '"$HERE"'/bin/eval.js '"$HERE"'/bin/scorecard.js '"$HERE"'/bin/humanize-check.js '"$HERE"'/policy.js '"$HERE"'/test/policy-driver.js; do node --check "$f" || exit 1; done; echo "ok    all node scripts parse"'
+step "node syntax"             sh -c 'for f in '"$HERE"'/approval.js '"$HERE"'/gate.js '"$HERE"'/guard.js '"$HERE"'/stop.js '"$HERE"'/bin/lint.js '"$HERE"'/bin/ci-reuse.js '"$HERE"'/docker/proxy.js '"$HERE"'/docker/shot.js '"$HERE"'/notify.js '"$HERE"'/loop.js '"$HERE"'/bin/site-data.js '"$HERE"'/bin/eval.js '"$HERE"'/bin/scorecard.js '"$HERE"'/bin/humanize-check.js '"$HERE"'/policy.js '"$HERE"'/test/policy-driver.js '"$HERE"'/bin/waiting.js; do node --check "$f" || exit 1; done; echo "ok    all node scripts parse"'
 step "shell syntax (lint rules)" sh -c 'sh -n '"$HERE"'/test/lint-rules.sh && echo "ok    lint-rules.sh parses"'
 # lint must look at this repository, never at a redirected root (spec 0004, AC-6)
 unset COMPANY_LINT_ROOT
@@ -157,8 +157,8 @@ step "host gate tests"        sh "$HERE/test/host-gate.sh"
 step "envelope guard tests"    sh "$HERE/test/guard.sh"
 step "path policy tests"       sh "$HERE/test/policy.sh"
 step "stop hook tests"         sh "$HERE/test/stop.sh"
-# tools.sh and tool-watch.sh (spec 0020) share one step: both always run, either failing fails it
-step "tool tests"              sh -c 'r=0; sh "$1/test/tools.sh" || r=1; sh "$1/test/tool-watch.sh" || r=1; exit $r' sh "$HERE"
+# tools.sh, tool-watch.sh (spec 0020) and waiting.sh (spec 0055) share one step: all always run, any failing fails it
+step "tool tests"              sh -c 'r=0; sh "$1/test/tools.sh" || r=1; sh "$1/test/tool-watch.sh" || r=1; sh "$1/test/waiting.sh" || r=1; exit $r' sh "$HERE"
 step "loop guard tests"        sh "$HERE/test/loop.sh"
 step "graph refresh tests"      sh "$HERE/test/graph-refresh.sh"
 step "desk tests"               env DESK_TIMING=skip sh "$HERE/test/desk.sh"

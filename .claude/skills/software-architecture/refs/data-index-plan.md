@@ -27,6 +27,7 @@ Read this when the spec shows a new or changed table, index or migration, a quer
 ## Not here
 - Schema, locks and migrations: `.claude/skills/software-architecture/refs/data-core.md`.
 - The local compose database: `.claude/skills/devops-sre/refs/linux-server.md`.
+- Seed profiles for plan evidence: `.claude/skills/devops-sre/refs/local-infra.md` (LOC-12, LOC-14).
 
 ## Sources
 - [S2] https://www.postgresql.org/docs/19/sql-createindex.html

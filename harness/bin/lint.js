@@ -689,10 +689,10 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
 }
 
 // index-budget (spec 0037 REQ-12, section 7.4): a description above 200 characters fails; the files every session loads
-// (CLAUDE.md and .claude/rules/*.md) warn above the recorded budget. The budget is the size at spec 0037 plus 2,048 bytes.
+// (CLAUDE.md and .claude/rules/*.md) warn above the recorded budget. The budget is the size at spec 0037 plus 2,048 bytes, plus 521 at spec 0055.
 {
   const MAX_DESCRIPTION = 200;
-  const SESSION_BUDGET = 33539;
+  const SESSION_BUDGET = 34060;
   const bad = [];
   const long = (label, file) => {
     let p = null; try { p = frontmatter(file); } catch { p = null; }

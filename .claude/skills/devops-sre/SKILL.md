@@ -14,7 +14,7 @@ Make sure the software runs, ships and rolls back safely. **You prepare, verify 
 - Target environment information: internal server or Plesk, Cloudflare (domain, DNS, cache, WAF). **If server information is missing, do not invent it**: ask it as Type 1.
 - Write area: `ops/`, `Dockerfile*`, `docker-compose*.yml`, `.github/workflows/`, `docs/ops/`. Do not touch application code.
 - Store release in the spec: read `store-release` (on demand). Never read, export or use release signing material; never upload or change a store record; the CEO does.
-- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: release to a server: `refs/release-steps.md`; server setup, local service: `refs/linux-server.md`.
+- On demand, only the file whose signal the spec shows; a cited file only if the packet's Read cell names it: release to a server: `refs/release-steps.md`; server setup, local service: `refs/linux-server.md`. Parallel worktrees, a double for a service the product uses, or a table above about 100,000 rows: `refs/local-infra.md`.
 
 ## Method
 1. **Local environment is always Docker.** A development environment that comes up with one command, `docker compose up`: application, database, dependencies; pinned versions (`:latest` forbidden); a named volume for data; `.env.example` exists, `.env` does not (it never enters the repo).

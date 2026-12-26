@@ -13,7 +13,7 @@ Turn the CEO's jargon-free and often incomplete description into a spec complete
 - Product's market/decision note (do / don't / do differently).
 - Existing code and documents (if any), the standard stack preferences in `docs/GEREKSINIM-ANALIZI.md`.
 - `templates/spec-tam.md` and `templates/spec-hizli.md`.
-- Spec touches an API, access, a deploy, an outbound call, logs, a model call, payment, module boundaries, an event, a live update, a sensitive field, CI, load, rollback, data, cache, queue, search, backup, server, UI framework, tokens, mobile flow, public web page: read `refs/standards-index.md`; name each matching and cited file, by path under `.claude/skills/`, in the packet's Read cell (write `Data touched:` by DBI-1, `Advice requested:` by ADV-2).
+- Spec touches an API, access, a deploy, an outbound call, logs, a model call, payment, module boundaries, an event, a live update, a sensitive field, CI, load, rollback, data, cache, queue, search, backup, server, UI framework, tokens, mobile flow, public web page, parallel worktrees, test double, seed data: read `refs/standards-index.md`; name each matching and cited file, by path under `.claude/skills/`, in the packet's Read cell (write `Data touched:` by DBI-1, `Advice requested:` by ADV-2).
 - A draft with `Advice requested:` goes back to the main session for the ADV-1 table before the gates.
 
 ## Method
@@ -23,7 +23,7 @@ Turn the CEO's jargon-free and often incomplete description into a spec complete
 4. **Write requirements in EARS**: one behavior per line, no technical solution.
 5. **Every screen state is its own criterion**: empty, loading, error, success, unauthorized. If there is no UI, write "none".
 6. **Architecture and technology**: at least two alternatives, the choice, rationale, cost and risk. For a new dependency, the need, alternatives, maintenance status, license; ask Scout for the source scan.
-7. **Complete data and API contract**: field, type, constraint, endpoint, request/response, error codes.
+7. **Complete data and API contract**: field, type, constraint, endpoint, request/response, error codes. Server and client share it: draft it as `docs/contracts/<NNNN>-openapi.yaml` and follow API-9 to API-15 (`.claude/skills/software-architecture/refs/api-realtime.md`).
 8. **Threat model**: trust boundaries, abuse, sensitive data. If money/identity/personal data is involved, write `Sensitive area: <name>`.
 9. **Criterion ↔ test map**: one test for every acceptance criterion, at the lowest possible layer.
 10. **Atomic task list**: each task has a single owning unit, no file-ownership conflicts, with dependencies.
