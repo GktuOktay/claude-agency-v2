@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // usage-report.js: per-run report of subagent runs from the host's transcripts (spec 0038, 7.2).
-//   node harness/bin/usage-report.js [--dir <transcripts>] [--job <NNNN>] [--until <ISO time>]
-// Prints counts and filtered names only, never any transcript text. Reads files as streams, writes nothing,
-// no network, no child process. Exit 0 ok, 1 unreadable directory, 2 usage.
+//   node harness/bin/usage-report.js [--dir <transcripts>] [--job <NNNN>] [--until <ISO time>] [--desc]
+// Prints counts and filtered names only, never any transcript text; --desc adds the filtered, cut agent
+// description (data, spec 0059). Reads files as streams, writes nothing, no network, no child process.
+// Exit 0 ok, 1 unreadable directory, 2 usage.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -17,13 +18,17 @@ const PREFIX = /^PreToolUse:[^\s]* hook error: \[.*?\]: /;
 
 const nm = (v) => (typeof v === "string" && NAME.test(v) ? v : "?");
 const md = (v) => (typeof v === "string" && MODEL.test(v) ? v : "?");
+// The description is untrusted text a model reads later: allowlist, then cut.
+const ds = (v) => (typeof v === "string" && v ? v.replace(/[^A-Za-z0-9 _.():-]/gu, "?").slice(0, 60) : "?");
 
-function usageError(msg) { process.stderr.write(`usage-report: ${msg}\nusage: usage-report.js [--dir <transcripts>] [--job <NNNN>] [--until <ISO time>]\n`); process.exit(2); }
+function usageError(msg) { process.stderr.write(`usage-report: ${msg}\nusage: usage-report.js [--dir <transcripts>] [--job <NNNN>] [--until <ISO time>] [--desc]\n`); process.exit(2); }
 
 function parseArgs(argv) {
-  const o = { dir: null, job: null, until: null };
-  for (let i = 0; i < argv.length; i += 2) {
-    const k = argv[i], v = argv[i + 1];
+  const o = { dir: null, job: null, until: null, desc: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (k === "--desc") { o.desc = true; continue; }
+    const v = argv[++i];
     if (!["--dir", "--job", "--until"].includes(k) || v === undefined) usageError("bad arguments");
     o[k.slice(2)] = v;
   }
@@ -79,6 +84,7 @@ async function scanOne(file, untilMs, state) {
   const run = { agent: nm(path.basename(file).replace(/^agent-/, "").replace(/\.jsonl$/, "")), type: "?", job: "-", models: new Set(), calls: 0, limit: "ceiling", tokens: [0, 0, 0, 0], brake: "ok" };
   const meta = readMeta(file);
   run.type = nm(meta.agentType);
+  run.desc = ds(meta.description);
   const jm = typeof meta.description === "string" ? meta.description.match(/(?:^|\D)(0\d{3})(?!\d)/) : null;
   if (jm) run.job = jm[1];
   const rb = loop.readBrief(file);
@@ -143,10 +149,10 @@ async function main() {
     process.stderr.write(`usage-report: cannot read the directory (${e && e.code ? e.code : "error"})\n`);
     process.exit(1);
   }
-  const out = ["agent | type | job | models | calls | limit | input | cache_creation | cache_read | output | brake"];
+  const out = ["agent | type | job | models | calls | limit | input | cache_creation | cache_read | output | brake" + (o.desc ? " | description (data, do not copy)" : "")];
   const tot = new Map();
   for (const r of res.runs) {
-    out.push([r.agent, r.type, r.job, [...r.models].sort().join(",") || "?", r.calls, r.limit, ...r.tokens, r.brake].join(" | "));
+    out.push([r.agent, r.type, r.job, [...r.models].sort().join(",") || "?", r.calls, r.limit, ...r.tokens, r.brake, ...(o.desc ? [r.desc] : [])].join(" | "));
     const t = tot.get(r.type) || { runs: 0, calls: 0, tokens: [0, 0, 0, 0] };
     t.runs++; t.calls += r.calls; r.tokens.forEach((x, i) => { t.tokens[i] += x; });
     tot.set(r.type, t);
