@@ -2969,5 +2969,54 @@ tm 'cat <<E\n' '$(' 32000 '\nE'
 tm 'cat <<E\n' '`' 64000 '\nE'
 tm 'cat <<E\n' "'\"" 32000 '\nE'
 tm 'cat <<E\n' '\\n' 32000 '\nE'
+# --- spec 0058 (AC-12): the merge rule judges the raw check rollup; a running or missing check refuses the merge ---
+# Each row is a stub `gh`: asked with -q it prints what the old jq filter gave, without -q the raw JSON. No `raw` file: the call fails.
+S58="$TP/st58"
+node - "$S58" <<'EOF'
+const fs = require("fs"); const dir = process.argv[2];
+const run = (id, name, conclusion = "SUCCESS", status = "COMPLETED", workflowName = "check") =>
+  ({ __typename: "CheckRun", name, status, conclusion, workflowName, detailsUrl: `https://github.com/o/r/actions/runs/${id}/job/9` });
+const parts = (id) => [1, 2, 3].map((n) => run(id, `part (${n})`));
+const green = (id) => [...parts(id), run(id, "check")];
+const ctx = (state) => ({ __typename: "StatusContext", context: "x", state });
+const roll = (...c) => JSON.stringify({ statusCheckRollup: c });
+const rows = {
+  "single-job-running": ["deny", roll(run(1, "check", "", "IN_PROGRESS"))],
+  "part-1-running": ["deny", roll(run(1, "part (1)", "", "IN_PROGRESS"), ...parts(1).slice(1))],
+  "no-check-job": ["deny", roll(...parts(1))],
+  "no-check-job-beside-green-run": ["deny", roll(...parts(1), ...green(2))],
+  "no-check-job-beside-check-only-run": ["deny", roll(...parts(1), run(2, "check"))],
+  "check-queued": ["deny", roll(...parts(1), run(1, "check", "", "QUEUED"))],
+  "one-failure": ["deny", roll(...green(1), run(1, "x", "FAILURE"))],
+  "status-context-pending": ["deny", roll(...green(1), ctx("PENDING"))],
+  "completed-without-conclusion": ["deny", roll(...green(1), run(1, "x", ""))],
+  "empty-answer": ["deny", ""],
+  "cut-off-json": ["deny", roll(...green(1)).slice(0, 60)],
+  "other-shape": ["deny", '{"x":1}'],
+  "answer-null": ["deny", "null"],
+  "answer-empty-list": ["deny", "[]"],
+  "only-status-context-success": ["deny", roll(ctx("SUCCESS"))],
+  "one-green-run": ["allow", roll(...green(1))],
+  "two-green-runs": ["allow", roll(...green(1), ...green(2))],
+  "green-runs-and-status-context": ["allow", roll(...green(1), ...green(2), ctx("SUCCESS"))],
+  "other-workflow-build": ["allow", roll(run(3, "build", "SUCCESS", "COMPLETED", "ci"))],
+  "gh-fails-for-checks": ["allow", null],
+};
+for (const [name, [want, raw]] of Object.entries(rows)) {
+  const d = `${dir}/${name}`; fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(`${d}/want`, want);
+  if (raw !== null) fs.writeFileSync(`${d}/raw`, raw);
+  let q = raw === "" ? "" : null;
+  try { q = JSON.parse(raw).statusCheckRollup.map((c) => c.conclusion ?? c.status ?? "").join(","); } catch { /* jq fails on these too */ }
+  if (q !== null) fs.writeFileSync(`${d}/q`, q);
+  fs.writeFileSync(`${d}/gh`, '#!/bin/sh\nd=$(dirname "$0")\ncase "$*" in *baseRefName*) echo dev;; *" -q "*) cat "$d/q";; *) cat "$d/raw";; esac\n', { mode: 0o755 });
+}
+EOF
+for d in "$S58"/*; do
+  got=$( GPATH="$d:$GPATH"; gb - "$T/ci-repo" 'gh pr merge 5' )
+  t "0058 AC-12 ${d##*/}" "$(cat "$d/want")" "$got"
+done
+  t "0058 AC-12 the rows ran" 20 "$(ls "$S58" | wc -l | tr -d ' ')"
+
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

@@ -1,4 +1,4 @@
-# CI: the same single verification command humans and agents use (harness/bin/check).
+# CI: the same single verification command humans and agents use (harness/bin/check), in three parallel parts (spec 0058).
 # Builds and tests only. It never deploys, never publishes, and has no secrets and read-only repo access.
 name: check
 
@@ -15,9 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  part:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    outputs:
+      r1: ${{ steps.reuse.outputs.r1 }}
+      r2: ${{ steps.reuse.outputs.r2 }}
+      r3: ${{ steps.reuse.outputs.r3 }}
     steps:
       # pinned to a commit (actions/checkout v7.0.1); update deliberately, not by floating tag
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,5 +39,38 @@ jobs:
         run: git fetch --no-tags --depth=1 origin +main:refs/remotes/origin/main
       - name: Versions
         run: node --version && git --version
+      # only this step gets the token; any doubt gives "full"
+      - name: Same tree already tested on dev?
+        id: reuse
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PART: ${{ matrix.part }}
+        run: |
+          r=$(node harness/bin/ci-reuse.js) || r=full
+          echo "r$PART=$r" >> "$GITHUB_OUTPUT"
       - name: harness/bin/check
-        run: ./harness/bin/check
+        env:
+          PART: ${{ matrix.part }}
+          REUSED: ${{ steps.reuse.outputs[format('r{0}', matrix.part)] }}
+        run: |
+          if [ "$REUSED" = full ]; then ./harness/bin/check --part "$PART"
+          else ./harness/bin/check --part "$PART" --reused "$REUSED"; fi
+
+  # the one required check: green only when every part succeeded
+  check:
+    needs: part
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: All parts
+        env:
+          RESULT: ${{ needs.part.result }}
+          RUNS: ${{ needs.part.outputs.r1 }} ${{ needs.part.outputs.r2 }} ${{ needs.part.outputs.r3 }}
+        run: |
+          [ "$RESULT" = success ] || { echo "CHECK FAILED: parts $RESULT"; exit 1; }
+          set -- $RUNS
+          [ $# -eq 3 ] || { echo "CHECK FAILED: a part gave no result"; exit 1; }
+          ids=$(printf '%s\n' "$@" | grep -vx full | sort -u | tr '\n' ' ') || true
+          if [ -z "$ids" ]; then echo "CHECK GREEN (full)"; else echo "CHECK REUSED: run ${ids% }"; fi

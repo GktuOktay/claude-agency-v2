@@ -144,5 +144,85 @@ out=$(grep -r -- '--fast' "$REPO/.github/workflows" 2>&1); r=$?
 t "AC-15 no workflow passes --fast: exit 1"                       1 "$r"
 t "AC-15 no workflow passes --fast: no output"                    "" "$out"
 
+
+# ---- spec 0058: check --part and --reused -----------------------------------------------------------------------------------
+# AC-1: the three parts of 7.1; together the steps of a plain run, none twice
+P="$T/p"; mk "$P"
+P1="envelope guard tests|"
+P2="host gate tests|path policy tests|desk tests|agency tests|check --fast tests|"
+P3="shell syntax|shell syntax (host gate)|node syntax|shell syntax (lint rules)|agents and playbooks|lint rule tests|approval and gate tests|stop hook tests|tool tests|loop guard tests|graph refresh tests|desk parity|no secrets in the repo|desk timing (AC-40, serial, last)|"
+all=""
+for n in 1 2 3; do
+  rc=$(run "$P" --part $n); got=$(steps); all="$all$got"
+  case $n in 1) want=$P1 ;; 2) want=$P2 ;; 3) want=$P3 ;; esac
+  t "AC-1 part $n: exit 0"                                        0 "$rc"
+  t "AC-1 part $n: the steps of 7.1"                              "$want" "$got"
+  t "AC-1 part $n: last line"                                     "CHECK PART $n PASSED: not delivery evidence" "$(last)"
+  t "AC-1 part $n: no CHECK GREEN"                                no "$(has 'CHECK GREEN')"
+done
+sorted() { printf '%s' "$1" | tr '|' '\n' | sort; }
+t "AC-1 the parts together equal the plain steps"                 "$(sorted "$FULL")" "$(sorted "$all")"
+t "AC-1 no label twice"                                           "" "$(sorted "$all" | uniq -d)"
+
+# AC-3: misuse exits 2 before any step
+nouse() { # name, then the arguments
+  name=$1; shift; rc=$(run "$P" "$@")
+  t "AC-3 $name: exit 2"                                          2 "$rc"
+  t "AC-3 $name: no step"                                         "" "$(steps)"
+  t "AC-3 $name: no CHECK"                                        no "$(has 'CHECK')"
+}
+nouse "--part"                 --part
+nouse "--part 0"               --part 0
+nouse "--part 4"               --part 4
+nouse "--part 1 --fast"        --part 1 --fast
+nouse "--fast --part 1"        --fast --part 1
+nouse "--part 1 --reused"      --part 1 --reused
+nouse "--part 1 --reused x"    --part 1 --reused x
+nouse '--part 1 --reused ""'   --part 1 --reused ""
+nouse "--reused 5"             --reused 5
+
+# AC-4: reuse runs only the steps marked always
+ALWAYS="shell syntax|shell syntax (host gate)|node syntax|shell syntax (lint rules)|agents and playbooks|desk parity|no secrets in the repo|"
+tree=$(git -C "$P" rev-parse 'HEAD^{tree}')
+for n in 1 2 3; do
+  rc=$(run "$P" --part $n --reused 42)
+  want=""; [ $n = 3 ] && want=$ALWAYS
+  t "AC-4 part $n reused: exit 0"                                 0 "$rc"
+  t "AC-4 part $n reused: steps"                                  "$want" "$(steps)"
+  t "AC-4 part $n reused: last line"                              "CHECK REUSED: tree $tree tested in run 42" "$(last)"
+done
+echo 'process.exit(1);' > "$P/harness/bin/lint.js"
+rc=$(run "$P" --part 3 --reused 42)
+t "AC-4 failing lint: exit 1"                                     1 "$rc"
+t "AC-4 failing lint: CHECK FAILED"                               yes "$(has 'CHECK FAILED')"
+t "AC-4 failing lint: no CHECK REUSED"                            no "$(has 'CHECK REUSED')"
+git -C "$P" checkout -q -- .
+# AC-4 (QA-02): an unborn HEAD makes git rev-parse fail while every "always" step still passes
+git -C "$P" symbolic-ref HEAD refs/heads/unborn
+rc=$(run "$P" --part 3 --reused 42)
+t "AC-4 failing rev-parse: exit 1"                                1 "$rc"
+t "AC-4 failing rev-parse: no CHECK REUSED"                       no "$(has 'CHECK REUSED')"
+git -C "$P" symbolic-ref HEAD refs/heads/main
+
+# AC-2: a failing suite fails its own part only; a step without a part fails every part
+printf '#!/bin/sh\nexit 1\n' > "$P/harness/test/policy.sh"
+for n in 1 2 3; do
+  rc=$(run "$P" --part $n)
+  want=0; [ $n = 2 ] && want=1
+  t "AC-2 failing path policy stub, part $n: exit"                $want "$rc"
+  t "AC-2 failing path policy stub, part $n: CHECK FAILED"        "$([ $n = 2 ] && echo yes || echo no)" "$(has 'CHECK FAILED')"
+done
+git -C "$P" checkout -q -- .
+awk '/^# AC-40 timing/ { print "step \"zz extra\" true" } { print }' "$HERE/bin/check" > "$P/harness/bin/check"
+for n in 1 2 3; do
+  rc=$(run "$P" --part $n)
+  t "AC-2 step without a part, part $n: exit 1"                   1 "$rc"
+  t "AC-2 step without a part, part $n: named"                    yes "$(has 'FAIL  step without a part: zz extra')"
+done
+
+# spec 0058 R-5: the ci-reuse tests run from here, so check needs no new step
+node "$HERE/test/ci-reuse.test.js"
+t "0058 AC-5 to AC-8 ci-reuse.test.js passes"                     0 "$?"
+
 echo; if [ "$fail" -eq 0 ]; then echo "CHECK-FAST TESTS GREEN: $pass passed, 0 failed"; else echo "CHECK-FAST TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
