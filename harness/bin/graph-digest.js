@@ -33,7 +33,7 @@ function digest({ nodes, links }) {
   for (const n of nodes) {
     let file = text(n.source_file);
     if (!file) continue;
-    const outside = /^([/\\]|[A-Za-z]:)/.test(file) || file.split(/[/\\]/).includes('..');
+    const outside = /^([/\\]|[A-Za-z][A-Za-z0-9+.-]*:)/.test(file) || file.split(/[/\\]/).includes('..');
     const folders = file.split('/').slice(0, -1).filter((d) => d && d !== '.');
     if (outside) file = lastSegment(file);
     let label = text(n.label);
