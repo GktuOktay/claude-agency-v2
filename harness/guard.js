@@ -37,14 +37,36 @@ function prBase(arg, cwd, repo) {
   return ghLook(a, cwd) || null;
 }
 
-// CI state of a PR as a list of check results (conclusion, or status while running); null when unknown.
-// COMPANY_PR_CI="SUCCESS,FAILURE" overrides for tests.
+// CI state of a PR as a list of words (conclusion of a completed check, else its status; CHECK_MISSING, UNKNOWN); null when
+// the lookup failed. COMPANY_PR_CI="SUCCESS,FAILURE" overrides for tests.
 function prChecks(arg, cwd, repo) {
   if (process.env.COMPANY_PR_CI !== undefined) return process.env.COMPANY_PR_CI.split(",").map((s) => s.trim()).filter(Boolean);
   const a = ["pr", "view"]; if (arg) a.push(arg); if (repo) a.push("--repo=" + repo);
-  a.push("--json", "statusCheckRollup", "-q", '[.statusCheckRollup[] | (.conclusion // .status)] | join(",")');
+  a.push("--json", "statusCheckRollup");
   const r = ghLook(a, cwd);
-  return r === null ? null : r.split(",").filter(Boolean);
+  return r === null ? null : rollupWords(r);
+}
+function rollupWords(r) {
+  let j;
+  try { j = JSON.parse(r); } catch { return r ? r.split(",").filter(Boolean) : ["UNKNOWN"]; }   // older stubs print `SUCCESS`
+  if (j && j.statusCheckRollup === null) return [];
+  if (!j || !Array.isArray(j.statusCheckRollup)) return ["UNKNOWN"];
+  const word = (v) => (typeof v === "string" && v ? v : "UNKNOWN");
+  const out = []; const runs = new Map();   // run id of the workflow `check` -> job name -> count
+  for (const c of j.statusCheckRollup) {
+    if (!c || typeof c !== "object") { out.push("UNKNOWN"); continue; }
+    // a commit status never stands in for a CI run: SUCCESS gives no word
+    if (c.__typename === "StatusContext") { if (c.state !== "SUCCESS") out.push(word(c.state)); continue; }
+    out.push(word(c.status === "COMPLETED" ? c.conclusion : c.status));
+    if (c.workflowName !== "check") continue;
+    const m = /\/runs\/([0-9]+)\//.exec(c.detailsUrl); const id = m ? m[1] : "";
+    const names = runs.get(id) || new Map(); runs.set(id, names);
+    names.set(String(c.name), (names.get(String(c.name)) || 0) + 1);
+  }
+  // no `part (` name may occur more often than `check` in its run: each run needs its own `check`
+  const short = (n) => [...n].some(([name, v]) => name.startsWith("part (") && v > (n.get("check") || 0));
+  if ([...runs.values()].some(short)) out.push("CHECK_MISSING");
+  return out;
 }
 const fs = require("fs"); const path = require("path");
 const GOOD_CHECK = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
@@ -1846,7 +1868,7 @@ function bashBranch(ev) {
       // Only a repository or a PR URL of a known form is looked up (REQ-4); the COMPANY_PR_* overrides are read before the form.
       const odd = hostOdd || (rv !== null && !/^(github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rv))
         || (target !== undefined && target.includes("://") && !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+\/?$/.test(target));
-      // Branch protection is unavailable on this plan, so the guard is the merge gate: no merge unless CI is green.
+      // The guard is a merge gate of its own, whatever branch protection the base has: no merge unless CI is green.
       const checks = odd && process.env.COMPANY_PR_CI === undefined ? null : prChecks(target, cwd, rv);
       // A repo with CI workflows but no reported checks yet (PR just opened) is NOT green: wait for the first run.
       if (checks && checks.length === 0 && fs.existsSync(path.join(cwd, ".github", "workflows"))) refuse("CI henüz sonuç bildirmedi (kontrol listesi boş): ilk koşu bitmeden birleştirilmez.");

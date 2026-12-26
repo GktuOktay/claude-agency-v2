@@ -3,11 +3,24 @@
 # Humans, agents and CI all answer "is the company healthy?" with this one command.
 #   check          the full set (delivery evidence: ends CHECK GREEN (full))
 #   check --fast   iteration only (spec 0022): NOT delivery evidence, ends FAST: not delivery evidence
+#   check --part <1|2|3> [--reused <run id>]   one CI part (spec 0058); with --reused only the "always" steps run
 set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 REPO=$(dirname "$HERE")
 rc=0
 step() { echo "==> $1"; shift; "$@" || rc=1; echo; }
+
+# ---- --part / --reused (spec 0058): any other use of the two flags exits 2 before any step ----------------------------------
+PART=""; REUSED=""
+usage() { echo "usage: harness/bin/check [--fast] | --part <1|2|3> [--reused <run id>]" >&2; exit 2; }
+for a in "$@"; do
+  case "$a" in --part|--reused)
+    [ "$1" = --part ] || usage
+    case "$#:${3-}" in 2:|4:--reused) ;; *) usage ;; esac
+    case "$2" in 1|2|3) PART=$2 ;; *) usage ;; esac
+    if [ $# -eq 4 ]; then case "$4" in ''|*[!0-9]*) usage ;; *) REUSED=$4 ;; esac; fi ;;
+  esac
+done
 
 # ---- --fast (spec 0022) ------------------------------------------------------------------------------------------------------
 # Always runs the syntax steps, lint, lint rule tests and the secrets scan; of the other suites only those the README map
@@ -103,16 +116,37 @@ suite_of() {
     "desk timing (AC-40, serial, last)") echo harness/test/fixtures/desk/detector.test.js ;;
   esac
 }
-# Redefined here so every step line keeps the shape `step "label" command...`: a fast run skips a suite step the map did not select.
+# Step label -> CI part (spec 0058, 7.1). "always" runs in part 3, also under --reused. A new suite goes to the part with the
+# smallest total; a label missing here fails every part.
+part_of() {
+  case "$1" in
+    "envelope guard tests") echo 1 ;;
+    "path policy tests"|"host gate tests"|"desk tests"|"agency tests"|"check --fast tests") echo 2 ;;
+    "lint rule tests"|"approval and gate tests"|"stop hook tests"|"tool tests"|"loop guard tests"|"graph refresh tests") echo 3 ;;
+    "desk timing (AC-40, serial, last)") echo 3 ;;
+    "shell syntax"|"shell syntax (host gate)"|"node syntax"|"shell syntax (lint rules)") echo always ;;
+    "agents and playbooks"|"desk parity"|"no secrets in the repo") echo always ;;
+  esac
+}
+# Redefined here so every step line keeps the shape `step "label" command...`: a fast run skips a suite step the map did not select,
+# a part run skips the steps of the other parts.
 step() {
   label=$1; shift
+  if [ -n "$PART" ]; then
+    case "$(part_of "$label")" in
+      always) [ "$PART" = 3 ] || return 0 ;;
+      "$PART") [ -z "$REUSED" ] || return 0 ;;
+      [123]) return 0 ;;
+      *) echo "FAIL  step without a part: $label"; rc=1; return 0 ;;
+    esac
+  fi
   if [ "$SELECT_ALL" = 0 ]; then id=$(suite_of "$label"); if [ -n "$id" ]; then case "$SEL" in *" $id "*) ;; *) return 0 ;; esac; fi; fi
   echo "==> $label"; "$@" || rc=1; echo
 }
 
 step "shell syntax"            sh -c 'for f in '"$HERE"'/bin/*.sh '"$HERE"'/test/run.sh '"$HERE"'/test/guard.sh '"$HERE"'/test/image.sh '"$HERE"'/test/stop.sh '"$HERE"'/test/tools.sh '"$HERE"'/test/e2e.sh '"$HERE"'/test/loop.sh '"$HERE"'/test/policy.sh '"$HERE"'/test/graph-refresh.sh '"$HERE"'/test/check-fast.sh '"$HERE"'/test/tool-watch.sh '"$HERE"'/test/waiting.sh; do sh -n "$f" || exit 1; done; echo "ok    all shell scripts parse"'
 step "shell syntax (host gate)" sh -c 'sh -n '"$HERE"'/test/host-gate.sh && echo "ok    host-gate.sh parses"'
-step "node syntax"             sh -c 'for f in '"$HERE"'/approval.js '"$HERE"'/gate.js '"$HERE"'/guard.js '"$HERE"'/stop.js '"$HERE"'/bin/lint.js '"$HERE"'/docker/proxy.js '"$HERE"'/docker/shot.js '"$HERE"'/notify.js '"$HERE"'/loop.js '"$HERE"'/bin/site-data.js '"$HERE"'/bin/eval.js '"$HERE"'/bin/scorecard.js '"$HERE"'/bin/humanize-check.js '"$HERE"'/policy.js '"$HERE"'/test/policy-driver.js '"$HERE"'/bin/waiting.js; do node --check "$f" || exit 1; done; echo "ok    all node scripts parse"'
+step "node syntax"             sh -c 'for f in '"$HERE"'/approval.js '"$HERE"'/gate.js '"$HERE"'/guard.js '"$HERE"'/stop.js '"$HERE"'/bin/lint.js '"$HERE"'/bin/ci-reuse.js '"$HERE"'/docker/proxy.js '"$HERE"'/docker/shot.js '"$HERE"'/notify.js '"$HERE"'/loop.js '"$HERE"'/bin/site-data.js '"$HERE"'/bin/eval.js '"$HERE"'/bin/scorecard.js '"$HERE"'/bin/humanize-check.js '"$HERE"'/policy.js '"$HERE"'/test/policy-driver.js '"$HERE"'/bin/waiting.js; do node --check "$f" || exit 1; done; echo "ok    all node scripts parse"'
 step "shell syntax (lint rules)" sh -c 'sh -n '"$HERE"'/test/lint-rules.sh && echo "ok    lint-rules.sh parses"'
 # lint must look at this repository, never at a redirected root (spec 0004, AC-6)
 unset COMPANY_LINT_ROOT
@@ -135,7 +169,13 @@ step "desk parity"              node "$HERE/bin/desk-parity.js"
 step "no secrets in the repo"  sh -c 'cd '"$REPO"' && ! grep -rIl --exclude-dir=.git --exclude-dir=node_modules -E "sk-ant-[A-Za-z0-9_-]{20,}|BEGIN (RSA |OPENSSH |ENCRYPTED )?PRIVATE KEY" . && echo "ok    no token or private key patterns"'
 # AC-40 timing: its own serial step, last, after every other suite, nothing else running; p95 printed on every run, fixed limits, no retry
 step "desk timing (AC-40, serial, last)" env DESK_TIMING=only node "$HERE/test/fixtures/desk/detector.test.js"
-if [ "$FAST" = 1 ]; then
+if [ -n "$PART" ]; then
+  if [ "$rc" -eq 0 ] && [ -n "$REUSED" ]; then
+    if tree=$(git -C "$REPO" rev-parse 'HEAD^{tree}'); then echo "CHECK REUSED: tree $tree tested in run $REUSED"; else rc=1; fi
+  elif [ "$rc" -eq 0 ]; then echo "CHECK PART $PART PASSED: not delivery evidence"
+  fi
+  [ "$rc" -eq 0 ] || echo "CHECK FAILED" >&2
+elif [ "$FAST" = 1 ]; then
   if [ "$rc" -eq 0 ]; then echo "CHECK GREEN (fast)"; else echo "CHECK FAILED" >&2; fi
   echo "FAST: not delivery evidence"
 elif [ "$rc" -eq 0 ]; then echo "CHECK GREEN (full)"; else echo "CHECK FAILED" >&2; fi
