@@ -5,3 +5,5 @@ Fold: F2 — docs/kanit/0057-qa.md — add a case: an existing path then a missi
 Fold: F3 — docs/kanit/0057-qa.md — one `path-refs` case also asserts the file name in the FAIL line — AC-6
 
 F4 and F5 (INFO): no change; accepted as recorded in `docs/kanit/0057-qa.md` (spec sections 8 and 7.3).
+
+F1, F2, F3: implemented in b640a1b (checked by QA round 2, `docs/kanit/0057-qa.md`).
