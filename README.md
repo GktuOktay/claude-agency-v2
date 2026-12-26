@@ -85,7 +85,7 @@ Ajan belirteci (`~/.company/agent.env`, mod 600) için `harness/README.md`'ye ba
 | `angular-engineer` | sonnet | imzalıysa çalışma alanı; doğrulanmadı (deneme yok) | `angular-engineering` |
 | `architecture-board` | opus | yalnız `docs/architecture/` (Bash yok) | `architecture-review` |
 | `talent-capacity` | sonnet | yalnız `docs/talent/` ve `docs/kanit/<NNNN>-closing.md` (Bash yok); org steward: kadro rehberi, atıl birim, model uyumu, kural denetimi, yalnız öneri | `talent-capacity` |
-| `ops-steward` | haiku | yalnız `docs/desk/drafts/**` ve yoksa `.agency/project.yml` (yalnız `agency-config.js --config` ile); masa kurulumu, parite matrisi taslağı, soru turları; CEO ve kapı işlemleri yasak | `ops-stewardship` |
+| `ops-steward` | haiku | yalnız `docs/desk/drafts/**` ve yoksa `.agency/project.yml` (içeriği `agency-config.js init` üretir); masa kurulumu, parite matrisi taslağı, soru turları; CEO ve kapı işlemleri yasak | `ops-stewardship` |
 | `quality-office` | sonnet | `docs/kalite/`, `docs/uyum/` (Bash salt-okuma) | `quality-compliance` |
 | `marketing` | sonnet | yalnız `docs/marka/` (Bash ve web yok; yayın CEO) | `marketing-brand` |
 | `tech-comms` | sonnet | yalnız `docs/dis/` (Bash ve web yok) | `technical-communication` |
