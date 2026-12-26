@@ -617,6 +617,11 @@ ref "$RU" 'see `harness/<x>.js`, `templates/NNNN.md`, `harness/test/*.sh` and `h
 t "0057 AC-6 placeholders, globs and .json: exit 0" 0 "$rc"
 t "0057 AC-6 placeholders, globs and .json: ok path-refs" yes "$(has '^ok    path-refs')"
 ref "$RU" '``` `templates/zz-missing.md`'; lint "$C"; t "0057 AC-6 a line starting with three backticks is skipped" 0 "$rc"
+# F1: after four backticks and a space the path is a span for the matcher, so only the fence skip passes it
+ref "$RU" '```` `templates/zz-missing.md`'; lint "$C"; t "0057 F1 a fence line holding a path span is skipped" 0 "$rc"
+ref "$RU" 'see `templates/spec-hizli.md` and `templates/zz-missing.md`'; neg "0057 F2 existing then missing path on one line" path-refs
+t "0057 F2 names the second path" yes "$(has '^FAIL  path-refs .*templates/zz-missing\.md')"
+t "0057 F3 names the file that holds the reference" yes "$(has '^FAIL  path-refs .*\.claude/rules/terse-mode\.md.*templates/zz-missing\.md')"
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
