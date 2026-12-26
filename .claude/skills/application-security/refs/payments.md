@@ -27,6 +27,7 @@ Read this when the spec shows a payment or a refund, and only when the brief or 
 - Production hardening: `.claude/skills/application-security/SKILL.md` (hardening reference named there).
 - Webhook, idempotency and event rules: `.claude/skills/software-architecture/SKILL.md`.
 - Parallel-writer tests: `.claude/skills/qa-verification/SKILL.md`.
+- Signed webhook tests without the provider: `.claude/skills/devops-sre/refs/local-infra.md` (LOC-8).
 
 ## Sources
 none

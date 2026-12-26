@@ -1,0 +1,55 @@
+# Reference: local infrastructure, offline doubles and seed data (on demand)
+
+Read this when a product runs parallel worktrees, uses a double for mail, SMS, S3/R2, a payment webhook or OIDC in development or test, or has a table expected above about 100,000 rows (starting value). A product takes only the parts whose condition it meets. If this file and `CLAUDE.md`, `.claude/rules/` or a signed spec disagree, the latter wins.
+
+Not run in company trials: no command or tool below. Confirm each at first use. The database rules are written for PostgreSQL; another database names its method in the product spec.
+
+## Parallel worktrees
+- LOC-1: One warm infrastructure per product on a machine: the database, Redis where the product uses it, and its doubles live in their own compose file with a fixed top-level `name:`, published on `127.0.0.1` only, on host ports written in that file (if one is taken, stop and report), with named volumes, `POSTGRES_DB: local_only` (LOC-4; an existing volume needs it created once) and no relative bind mount. A worktree starts it with `docker compose up -d --no-recreate` and never runs `down` on it. An engineer reports a change to that file; the main session applies it when no other packet is running.
+- LOC-2: Each worktree, the main checkout too, has a key: the folder name lowercased, every character outside `[a-z0-9]` to `_`, cut to 33, then `_` and 6 hex of SHA-256 of `git rev-parse --show-toplevel`. One script or function computes it for all users; it matches `^[a-z0-9_]{1,40}$`. The tool checks the key against this pattern before any SQL or Redis command and stops on a mismatch. Its database is `wt_<key>`; its Redis keys, channels and streams start `<key>:`; its queues, buckets (`_` written `-`) or object prefixes and mail recipients carry the key; `SELECT <n>` is not used to separate. No test, seed or development code runs `FLUSHDB` or `FLUSHALL`, or drops a database other than its own worktree's. App and test servers take a free port and are reachable on `127.0.0.1` only (in a container: published on `127.0.0.1`).
+- LOC-3: The database is made with `CREATE DATABASE wt_<key> TEMPLATE <tpl>`. `<tpl>` is `tpl_<12 hex of SHA-256 over the migration and seed files in path order>`, so branches with different schemas do not share one. It is built as `<tpl>_build` and renamed to `<tpl>` only when migrations and seed succeeded, then set `ALLOW_CONNECTIONS false`. If `<tpl>_build` exists, stop and report.
+- LOC-4: Clean-up is run by whoever removes the worktree, from that worktree, before `git worktree remove`. It takes no name as input and refuses in the main checkout (`git rev-parse --git-dir` equals `--git-common-dir`, both taken with `--path-format=absolute`). It connects only to loopback, refuses a server without the database `local_only` (the marker only local setup creates, LOC-1), and removes only the database `wt_<key>` and the Redis keys that start with exactly `<key>:` (`SCAN`, then `UNLINK`). No other pattern, `FLUSHDB`, `FLUSHALL`, `down -v` or volume removal. `wt_<key>` holds only what migrations, seeds and tests write; data that cannot be rebuilt is never put there, and anything typed into it by hand is lost on clean-up. Only this removal of `wt_<key>` and `<key>:*` on the local infrastructure is not the permanent deletion of `CLAUDE.md` rule 4 (spec 0054 Q-1).
+- LOC-5: Package caches are already shared by default (pnpm store, NuGet global packages, cargo registry, Go module and build cache, uv cache): no worktree setting moves them.
+
+## Offline doubles
+- LOC-6: Double services publish no port or publish on `127.0.0.1` only, and exist only in development and CI: never in a production compose file, image or build artifact. A double inside the application process (the SMS fake, the test authentication handler) lives in a test project or a Development-only module that the production build does not contain, so no setting can select it there.
+- LOC-7: Every double credential and signing key is a throwaway value containing `local-only`. Outside Development and CI the application refuses to start if a setting value contains `local-only`, if a configured host equals a double's compose service name, or if a configured host is loopback and its port is a double's published port; an unset environment counts as production. Doubles use the service names `mailpit`, `s3mock`, `mock-oauth2` and publish non-default host ports. Outside Development and CI it also requires HTTPS, on a host that is not loopback, for the identity provider's authority and metadata and for the SMS and payment endpoints, and refuses a sign-in password that holds `local-only`.
+- LOC-8: Per service:
+  - Mail and OTP: Mailpit, no relay, recipients only `@example.test`; the test reads the code from its API, filtered by its own recipient, and never deletes all messages. A product that sends mail through a provider's HTTP API uses a fake behind its own interface, as for SMS.
+  - SMS: no tool; a fake behind the product's own interface records number and text. It does not test the provider's contract.
+  - S3/R2: Adobe S3Mock for upload, download, list and presigned-URL plumbing. Refusal of a wrong signature, an expired URL or a wrong verb is not verified on it. Browser CORS is confirmed at first use. R2 has no S3 Object Lock API: an object-lock test on an emulator proves nothing for R2.
+  - Payment webhook: no tool; test code signs the payload with a throwaway secret (Stripe.net `EventUtility.GenerateSignatureHeader`; iyzico V3 HMAC in the provider's documented field order) and posts it to the real verifier. Cases: signed success, signed failure, late (after the browser return or a newer event), replayed (one effect), bad signature refused, no signature header refused, empty or missing secret refuses every call, stale timestamp refused where the signature carries one (PAY-5, RT-4). No setting or environment skips verification. A field the signature does not cover is a hint: amount and order come from a server query (RT-4, PAY-5), and a case that changes such a field sees no effect. Before first release the field order is checked against one sandbox payload, stored without secret or personal data.
+  - OIDC: only for an external OIDC redirect flow, never a default: try navikt `mock-oauth2-server`; it is permissive and does not reproduce a real provider's refusals. API tests that only need a signed-in user use a test authentication handler (LOC-6).
+- LOC-9: Container images (`axllent/mailpit`, `adobe/s3mock`, `ghcr.io/navikt/mock-oauth2-server`) are pinned by tag and digest (SRV-1), packages by exact version with a lock file. Before first product use each tool's licence, telemetry and known vulnerabilities are checked and written in the product's stack record.
+
+## Seed data
+- LOC-10: Seeds are deterministic. Ids and dates come from the row index and a fixed base date, never `now()` or `random()`; volume comes from `generate_series`; Turkish names come from a short fixed list in the seed code, picked by row index, with no data-generator library; tests never assert a literal generated value.
+- LOC-11: Profile `minimal`: base roles and one user per role, with a fixed precomputed hash of a `local-only` password. Target under 1 s on an empty migrated database (starting value), measured and reported at first use, not promised. The template of LOC-3 is built with it.
+- LOC-12: Profile `scale`, only where a table is expected above about 100,000 rows: at least 100,000 rows in each such table, and, where the product has the thing: one large tenant with about 80,000 rows (starting value), Turkish `İ/i` and `I/ı` pairs, rows at 20:59:59Z and 21:00:00Z (day boundary at UTC+3), NULL and empty arrays, soft-deleted rows, stock and balance at zero, at the limit and one below.
+- LOC-13: Data is synthetic: no real personal data, and never a copy or dump of production. Seeded addresses end `@example.test`; phone numbers, national ids, IBANs and card numbers are values that cannot belong to a person (invalid, or published test values). The seed command refuses to run outside Development and CI, against a host that is neither loopback nor a service of the local or CI compose file, or into a database not named `wt_<key>`, `<tpl>_build`, or (no parallel worktrees, CI) a name ending `_local` or `_ci`. A port-forward makes a remote server look like loopback, so the host test alone is not enough. Tests that write or reset data obey the same refusals. Role data that production needs comes from migrations, not from a seed.
+- LOC-14: A new index on a product with `scale` is checked with `EXPLAIN (ANALYZE, BUFFERS)` on it (DBI-4, DBI-5): the engineer runs it; `database-engineer`, or `qa-engineer` when it is not called, reads the plan.
+
+## Check
+- check LOC-1: the infrastructure compose file has `name:`, loopback ports and no relative bind mount; two worktrees list one compose project.
+- check LOC-2: two worktrees report different database names and, where Redis is used, prefixes.
+- check LOC-3: adding a migration changes the template name.
+- check LOC-4: the clean-up takes no name argument; after it runs, another worktree's database and keys remain; in the main checkout it refuses; a non-loopback target, a server without `local_only` and a key outside the pattern are refused.
+- check LOC-5: no file in the repository sets a per-worktree package cache path.
+- check LOC-6: the production compose config and artifact file list hold no double, SMS fake or test authentication handler; every published port of a double starts `127.0.0.1:`.
+- check LOC-7: a test starts the application with no environment set and as Production: it fails with a `local-only` value, with a double's address and with the SMS fake selected; a `local-only` sign-in password and a non-HTTPS or loopback provider URL are refused.
+- check LOC-8: the payment tests hold each named case; no test claims signature, expiry or object-lock behaviour from S3Mock.
+- check LOC-9: each image has a tag and digest, each package an exact version and a lock file, and each tool a written licence, telemetry and vulnerability line.
+- check LOC-10: two seed runs on fresh databases give equal row checksums per table.
+- check LOC-11: the report states the measured time of `minimal`.
+- check LOC-12: count queries after a `scale` run show the rows named.
+- check LOC-13: the seed command refuses Production, a remote host and a database named `app` on loopback; the repository holds no dump file; every seeded address ends `@example.test`.
+- check LOC-14: the delivery holds the plan from `scale`, or says `predicted`.
+
+## Not here
+- Setting up a local service (SRV-1): `.claude/skills/devops-sre/refs/linux-server.md`.
+- Plan evidence (DBI-4, DBI-5): `.claude/skills/software-architecture/refs/data-index-plan.md`.
+- Webhook verification (RT-4): `.claude/skills/software-architecture/refs/api-realtime.md`.
+- Payment states (PAY-5): `.claude/skills/application-security/refs/payments.md`.
+
+## Sources
+Read 2026-12-25; the list is in the agency repository, `docs/kanit/0054-notes.md`.
