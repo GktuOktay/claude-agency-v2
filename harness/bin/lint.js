@@ -28,6 +28,9 @@ function frontmatter(file) {
   return { fm, body: t.slice(m[0].length) };
 }
 
+// the units that review: agent-model (spec 0057) and desk-policy gate ops
+const GATE_UNITS = ["spec-critic", "appsec", "architecture-board", "qa-engineer", "internal-auditor", "quality-office"];
+
 const skillsDir = path.join(ROOT, ".claude", "skills");
 const agentsDir = path.join(ROOT, ".claude", "agents");
 const skillNames = new Set();
@@ -645,7 +648,6 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
     try { pol = JSON.parse(fs.readFileSync(path.join(ROOT, "harness", "desk-policy.json"), "utf8")); } catch { bad.push("harness/desk-policy.json: not readable JSON"); }
     if (pol) {
       const agents = new Set(fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter((x) => x.endsWith(".md")).map((x) => x.replace(/\.md$/, "")) : []);
-      const GATE_UNITS = ["spec-critic", "appsec", "architecture-board", "qa-engineer", "internal-auditor", "quality-office"];
       const FORBIDDEN = ["create_project", "revise_spec", "create_spec_from_decision", "ceo-answer", "ceo-clarify", "ceo-accept", "ceo-approve", "ceo-reject", "ceo-done", "ceo-apply"];
       const GATE_OPS = ["record_gate_result", "close_finding"];
       const chk = (name, ops, isUnit) => {
@@ -709,6 +711,75 @@ const q = (s) => JSON.stringify(String(s)).slice(0, 200);          // spec and g
   if (bad.length) fail("index-budget " + bad.join("; "));
   else if (size > SESSION_BUDGET) warn(`index-budget the files loaded in every session are ${size} bytes, above the recorded budget of ${SESSION_BUDGET}`);
   else ok("index-budget: descriptions at most 200 characters, session files within budget");
+}
+
+// skill-ceiling (spec 0057 §7.1): no SKILL.md grows past its recorded byte size; only an enforcement file raises it
+{
+  const sizes = new Map();
+  for (const d of fs.existsSync(skillsDir) ? fs.readdirSync(skillsDir).sort() : []) {
+    const f = path.join(skillsDir, d, "SKILL.md");
+    if (fs.existsSync(f)) sizes.set(d, fs.statSync(f).size);
+  }
+  const bad = [], slack = [];
+  let ceilings = null;
+  if (sizes.size || fs.existsSync(path.join(ROOT, "harness", "skill-ceilings.js"))) {
+    try {
+      const m = require(path.join(ROOT, "harness", "skill-ceilings.js"));
+      if (m && Object.getPrototypeOf(m) === Object.prototype) ceilings = m; else bad.push("harness/skill-ceilings.js does not export a plain object");
+    } catch (e) { bad.push("harness/skill-ceilings.js cannot be loaded: " + String(e.message).split("\n")[0]); }
+  }
+  if (ceilings) {
+    for (const [name, size] of sizes) {
+      if (!Object.prototype.hasOwnProperty.call(ceilings, name)) { bad.push(`${q(name)}: no ceiling`); continue; }
+      const n = ceilings[name];
+      if (!Number.isInteger(n) || n <= 0) bad.push(`${q(name)}: the ceiling is not a positive integer`);
+      else if (size > n) bad.push(`${q(name)} is ${size} bytes, ceiling ${n}`);
+      else if (n - size > 256) slack.push(`${q(name)} is ${size} bytes, ceiling ${n}: lower it in the next spec that opens the file`);
+    }
+    for (const name of Object.keys(ceilings)) if (!sizes.has(name)) bad.push(`${q(name)}: a ceiling without a SKILL.md`);
+  }
+  if (bad.length) fail("skill-ceiling " + bad.join("; "));
+  else if (slack.length) for (const s of slack) warn("skill-ceiling " + s);
+  else ok(`skill-ceiling: ${sizes.size} skill(s) within their ceiling`);
+}
+
+// agent-model (spec 0057 §7.2): a known model name, and no review unit on haiku
+{
+  const bad = [];
+  for (const f of fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter((x) => x.endsWith(".md")).sort() : []) {
+    const p = frontmatter(path.join(agentsDir, f));
+    if (!p) continue;
+    if (!["haiku", "sonnet", "opus"].includes(p.fm.model)) bad.push(`${q("agents/" + f)}: model is not haiku, sonnet or opus`);
+    else if (p.fm.model === "haiku" && GATE_UNITS.includes(f.replace(/\.md$/, ""))) bad.push(`${q("agents/" + f)}: a gate unit cannot run on haiku`);
+  }
+  if (bad.length) fail("agent-model " + bad.join("; "));
+  else ok("agent-model: every model is known, no gate unit on haiku");
+}
+
+// path-refs (spec 0057 §7.3): a backticked repository path in an agent, SKILL.md or rule file exists. Existence only.
+{
+  const PLANNED = "harness/bin/settings-patch.js"; // R-3: named by routing.md before it exists; drop when it lands
+  const list = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
+  const skills = list(skillsDir);
+  const scanned = [];
+  for (const dir of [agentsDir, path.join(ROOT, ".claude", "rules")]) for (const f of list(dir).filter((x) => x.endsWith(".md"))) scanned.push({ file: path.join(dir, f), own: skills });
+  for (const d of skills) { const f = path.join(skillsDir, d, "SKILL.md"); if (fs.existsSync(f)) scanned.push({ file: f, own: [d] }); }
+  const bad = [];
+  for (const { file, own } of scanned) {
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+      if (line.startsWith("```")) continue;
+      for (const [, span] of line.matchAll(/`([^`]*)`/g)) {
+        if (/\s|<|\*|NNNN/.test(span) || span === PLANNED) continue;
+        let found;
+        if (/^refs\/.*\.md$/.test(span)) found = own.some((s) => fs.existsSync(path.join(skillsDir, s, span)));
+        else if (/^(\.claude\/.*\.md|templates\/.*|harness\/.*\.(js|sh))$/.test(span)) found = fs.existsSync(path.join(ROOT, span));
+        else continue;
+        if (!found) bad.push(`${q(path.relative(ROOT, file).split(path.sep).join("/"))}: ${q(span)} does not exist`);
+      }
+    }
+  }
+  if (bad.length) fail("path-refs " + bad.join("; "));
+  else ok(`path-refs: backticked repository paths exist (${scanned.length} file(s))`);
 }
 
 // roster-readme (spec 0051 section 7.6): every unit in .claude/agents has a README.md row whose first cell is its name
