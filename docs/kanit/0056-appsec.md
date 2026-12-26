@@ -46,8 +46,3 @@ Accepted: S-14
 - A search for home paths in the 0056 documents: not run. The budget hook stopped the call at 24 of 30 and it was not repeated.
 - One guard refusal: the AC-1 command with an exit-status `echo` and a `wc` appended was refused because of a glob word. The AC-1 `sed ... | diff` command without those additions was allowed; its result is above.
 - Record difference: `docs/kanit/0056-gates-r1.md` says 42 made-up secret lines, the test script holds 45. No effect on the result.
-
----
-For the main session, not part of the report file:
-- The residual had no finding ids before. I gave it S-13 and S-14 because shape B counts accepted LOW findings as open. So `Open findings` is 2, not 0. If a changed file of this PR is in the protected set, that count sends the merge to the CEO.
-- Rerun script: <scratch>/appsec56r2/run.py (its test repository is next to it). Nothing was written to the worktree under review.
