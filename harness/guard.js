@@ -1876,6 +1876,7 @@ function bashBranch(ev) {
       const base = odd && !process.env.COMPANY_PR_BASE ? null : prBase(target, cwd, rv);
       if (base === null || ghLate) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
       else if (isProtected(base)) envelope("main'e giden PR birleştirme.");
+      if (checks === null && base !== null && !ghLate) envelope("PR'ın CI durumu okunamadı (fail closed): gh pr checks ile bak, başka yoldan birleştirme.");
     }
     if (a[0] === "release") envelope("sürüm yayını.");
     if (a[0] === "repo" && ["delete", "archive", "rename", "edit", "transfer", "create", "fork"].includes(a[1])) envelope("depo yönetimi.");

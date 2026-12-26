@@ -39,7 +39,7 @@ t "rebase asks"                              ask   "$(run $F 'git rebase main')"
 t "tag asks"                                 ask   "$(run $F 'git tag v1.0')"
 t "rm -rf asks"                              ask   "$(run $F 'rm -rf build')"
 t "gh pr merge into main asks"               ask   "$(run $F 'gh pr merge 12 --squash' COMPANY_PR_BASE=main)"
-t "gh pr merge into integration allowed"     allow "$(run $F 'gh pr merge 12 --squash' COMPANY_PR_BASE=integration/0007-x)"
+t "gh pr merge into integration, CI unread, asks" ask "$(run $F 'gh pr merge 12 --squash' COMPANY_PR_BASE=integration/0007-x)"
 t "gh pr merge with red CI is denied"        deny  "$(run $F 'gh pr merge 12 --squash' COMPANY_PR_BASE=main COMPANY_PR_CI=SUCCESS,FAILURE)"
 t "gh pr merge with pending CI is denied"    deny  "$(run $F 'gh pr merge 12 --squash' COMPANY_PR_BASE=integration/0007-x COMPANY_PR_CI=SUCCESS,IN_PROGRESS)"
 t "gh pr merge with green CI still asks (main)" ask "$(run $F 'gh pr merge 12 --squash' COMPANY_PR_BASE=main COMPANY_PR_CI=SUCCESS,SKIPPED)"
@@ -2202,7 +2202,7 @@ for md in default auto; do
   t "0034 AC-4 (a) four merges ($md): within 40 s"          yes "$([ "$(cat "$TP/bg-gh-a4-$md/sec")" -lt 40 ] && echo yes || echo no)"
   t "0034 AC-4 (b) only the checks hang ($md): asks"        ask "$(cat "$TP/bg-gh-b-$md/res")"
   t "0034 AC-4 (b) only the checks hang ($md): taban dalı text" yes "$( TP="$TP/bg-gh-b-$md"; has "taban dalı doğrulanamadı" )"
-  t "0034 AC-4 (c) the checks fail at once ($md): no opinion" allow "$(cat "$TP/bg-gh-c-$md/res")"
+  t "0034 AC-4 (c) the checks fail at once ($md): asks" ask "$(cat "$TP/bg-gh-c-$md/res")"
   t "0034 AC-4 (d) push after a hung gh ($md): no unread-config text" no "$( TP="$TP/bg-gh-d1-$md"; has "$X_FAIL" )"
   t "0034 AC-4 (d) commit on main after a hung gh ($md): commit text" yes "$( TP="$TP/bg-gh-d2-$md"; has "doğrudan main dalına commit." )"
   t "0034 AC-14 symbolic-ref hangs ($md): asks"             ask   "$(cat "$TP/bg-o4sl-$md/res")"
@@ -3000,7 +3000,7 @@ const rows = {
   "two-green-runs": ["allow", roll(...green(1), ...green(2))],
   "green-runs-and-status-context": ["allow", roll(...green(1), ...green(2), ctx("SUCCESS"))],
   "other-workflow-build": ["allow", roll(run(3, "build", "SUCCESS", "COMPLETED", "ci"))],
-  "gh-fails-for-checks": ["allow", null],
+  "gh-fails-for-checks": ["ask", null],
 };
 for (const [name, [want, raw]] of Object.entries(rows)) {
   const d = `${dir}/${name}`; fs.mkdirSync(d, { recursive: true });
@@ -3017,6 +3017,54 @@ for d in "$S58"/*; do
   t "0058 AC-12 ${d##*/}" "$(cat "$d/want")" "$got"
 done
   t "0058 AC-12 the rows ran" 20 "$(ls "$S58" | wc -l | tr -d ' ')"
+
+# --- spec 0059 §7.1: a CI query that fails asks (AC-1); the answer reader of spec 0058 stays (AC-3) --------------------------
+S59="$TP/s59"; mkdir -p "$S59"
+s59() { # s59 <dir> <shell text answering the base query> <shell text answering the checks query>
+  mkdir -p "$S59/$1"; printf '#!/bin/sh\ncase "$*" in *baseRefName*) %s;; *) %s;; esac\n' "$2" "$3" > "$S59/$1/gh"; chmod +x "$S59/$1/gh"
+}
+a59() { printf '%s\n' "$2" > "$S59/$1.json"; s59 "$1" 'echo dev' "cat '$S59/$1.json'"; }   # a59 <dir> <answer to the checks query>
+g59() { ( GPATH="$S59/$1:$GPATH"; gb - "$2" 'gh pr merge 5' "${3:--}" ); }                  # g59 <dir> <cwd> [mode]
+C59='"__typename":"CheckRun","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/o/r/actions/runs/1/job/9"'
+GREEN59="{\"statusCheckRollup\":[{$C59,\"name\":\"check\",\"workflowName\":\"check\"}]}"
+s59 empty 'echo dev' ':'
+a59 shape '{"x":1}'
+a59 null 'null'
+a59 list '[]'
+a59 none '{"statusCheckRollup":[]}'
+# the second check repeats "status": the later key wins, so it is IN_PROGRESS with conclusion SUCCESS
+a59 running "{\"statusCheckRollup\":[{$C59,\"name\":\"check\",\"workflowName\":\"check\"},{$C59,\"name\":\"x\",\"workflowName\":\"check\",\"status\":\"IN_PROGRESS\"}]}"
+a59 other "{\"statusCheckRollup\":[{$C59,\"name\":\"part (1)\",\"workflowName\":\"ci\"}]}"
+  t "0059 AC-3 empty answer"                 deny  "$(g59 empty "$R0")"
+  t "0059 AC-3 other shape"                  deny  "$(g59 shape "$R0")"
+  t "0059 AC-3 null"                         deny  "$(g59 null "$R0")"
+  t "0059 AC-3 bare list"                    deny  "$(g59 list "$R0")"
+  t "0059 AC-3 control: no checks"           allow "$(g59 none "$R0")"
+  t "0059 AC-3 running with a conclusion"    deny  "$(g59 running "$T/ci-repo")"
+  t "0059 AC-3 other workflow"               allow "$(g59 other "$T/ci-repo")"
+# the oversized stub ends at once; a background child writes about 3 MB later to the inherited output (ENOBUFS, no signal)
+s59 big 'echo dev' '(sleep 1; head -c 3000000 /dev/zero | tr "\000" x) & exit 0'
+s59 fail-dev 'echo dev' 'exit 1'
+s59 fail-main 'echo main' 'exit 1'
+printf '%s\n' "$GREEN59" > "$S59/green.json"; s59 fail-base 'exit 1' "cat '$S59/green.json'"
+for md in default auto; do
+  t "0059 AC-1 oversized ($md)"                     ask         "$(g59 big "$T/ci-repo" "$md")"
+  t "0059 AC-1 checks query fails ($md)"            ask,yes     "$(g59 fail-dev "$T/ci-repo" "$md"),$(has 'CI durumu okunamadı')"
+  t "0059 AC-1 checks query fails, base main ($md)" ask,yes,yes "$(g59 fail-main "$T/ci-repo" "$md"),$(has 'CI durumu okunamadı'),$(has "main'e giden PR")"
+  t "0059 AC-1 base query fails ($md)"              ask         "$(g59 fail-base "$T/ci-repo" "$md")"
+done
+# break cases: one text of guard.js is replaced in a copy of the harness; the row must then give the opposite answer
+b59() { # b59 <name> <opposite> <dir> <cwd> <from> <to>
+  b="$S59/break-$3"; mkdir -p "$b"; cp "$H"/*.js "$b/"; cp -R "$H/keys" "$b/"
+  n=$(node -e 'const fs = require("fs"); const [f, from, to] = process.argv.slice(1); const p = fs.readFileSync(f, "utf8").split(from);
+    fs.writeFileSync(f, p.join(to)); console.log(p.length - 1);' "$b/guard.js" "$5" "$6")
+  got=$( GUARD="$b/guard.js"; g59 "$3" "$4" )
+  t "0059 AC-3 break: $1" "$2,1" "$got,$n"
+}
+  b59 "empty output read as []"             allow empty   "$R0"        ': ["UNKNOWN"]; }' ': []; }'
+  b59 "another JSON shape read as []"       allow shape   "$R0"        'j.statusCheckRollup)) return ["UNKNOWN"];' 'j.statusCheckRollup)) return [];'
+  b59 "conclusion used whatever the status" allow running "$T/ci-repo" 'c.status === "COMPLETED" ? c.conclusion : c.status' 'c.conclusion || c.status'
+  b59 "the workflowName filter removed"     deny  other   "$T/ci-repo" 'if (c.workflowName !== "check") continue;' ''
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

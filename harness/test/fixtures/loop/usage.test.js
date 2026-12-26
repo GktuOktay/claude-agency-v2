@@ -112,3 +112,52 @@ test("exit codes and no network or child process in the source", () => {
   assert.ok(!/require\(["'](?:child_process|net|http|https|dns|tls)["']\)/.test(src));
   assert.ok(!/writeFile|appendFile|createWriteStream|mkdirSync|renameSync|unlinkSync/.test(src));
 });
+
+// Spec 0059 AC-9: --desc adds one filtered column.
+const HEADER = "agent | type | job | models | calls | limit | input | cache_creation | cache_read | output | brake";
+const described = [
+  ["plain", "0059 F1 usage (node_js): desc-1.", "0059 F1 usage (node_js): desc-1."],
+  ["hostile", "a | b\nc\u001bd\u202ee`f\u{1F600}g", "a ? b?c?d?e?f?g"],
+  ["long", "x".repeat(100), "x".repeat(60)],
+  ["missing", undefined, "?"],
+  ["empty", "", "?"],
+  ["number", 7, "?"],
+];
+
+function descDir() {
+  const d = mkdir();
+  for (const [id, description] of described) agent(d, id, [user("x"), asst("m1", "claude-sonnet-5-5", U(1, 1, 1, 1), [use("t1")])], { agentType: "a", description });
+  return d;
+}
+
+test("0059 AC-9 --desc: header and every run row get column 12, filtered and cut", () => {
+  const d = descDir();
+  const r = rep(["--dir", d, "--desc"]);
+  assert.strictEqual(r.code, 0);
+  const lines = r.out.split("\n");
+  assert.strictEqual(lines[0], `${HEADER} | description (data, do not copy)`);
+  const rs = rows(r.out);
+  assert.strictEqual(rs.length, described.length);
+  for (const [id, , want] of described) {
+    const cols = rs.find((l) => l.startsWith(`${id} |`)).split(" | ");
+    assert.strictEqual(cols.length, 12, id);
+    assert.strictEqual(cols[11], want, id);
+  }
+  assert.ok(!/[\u001b\u202e`]/.test(r.out));
+});
+
+test("0059 AC-9 --desc: other lines unchanged, any position, other argument errors stay exit 2", () => {
+  const d = descDir();
+  const other = (out) => out.split("\n").filter((l) => l.startsWith("total ") || l.startsWith("skipped:"));
+  const plain = rep(["--dir", d]).out;
+  const first = rep(["--desc", "--dir", d]);
+  assert.strictEqual(first.code, 0);
+  assert.deepStrictEqual(other(first.out), other(plain));
+  const middle = rep(["--dir", d, "--desc", "--job", "0059"]);
+  assert.strictEqual(middle.code, 0);
+  assert.strictEqual(rows(middle.out).length, 1);
+  assert.strictEqual(rows(middle.out)[0].split(" | ").length, 12);
+  assert.strictEqual(rep(["--desc", "x"]).code, 2);
+  assert.strictEqual(rep(["--desc", "--job"]).code, 2);
+  assert.match(rep(["--bogus", "x"]).err, /\[--desc\]/);
+});

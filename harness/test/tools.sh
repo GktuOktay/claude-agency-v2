@@ -247,6 +247,9 @@ pair '"out"' 't+"/p/abs.js"'
 t "AC-8 an absolute source_file: base name, no module" "1 1" "$(grep -Fxc -e '- `out` `abs.js`: 1' "$H") $(grep -Fxc -e '- `.`: 1' "$H")"
 pair '"up"' '"../p/up.js"'
 t "AC-8 a .. source_file: base name, no module" "1 0" "$(grep -Fxc -e '- `up` `up.js`: 1' "$H") $(grep -c 'p/up' "$H")"
+pair '"uri"' '"file:///p/uri.js"'
+t "0059 AC-11 a URI source_file: base name, no module" "1 1" "$(grep -Fxc -e '- `uri` `uri.js`: 1' "$H") $(grep -Fxc -e '- `.`: 1' "$H")"
+t "0059 AC-11 no digest line holds file: or /p/" 0 "$(grep -c -e 'file:' -e '/p/' "$H")"
 gd g3; graph 'const nodes=[],links=[];for(let i=0;i<500;i++){const m="m"+(i%8)+"m".repeat(30);nodes.push({id:i,label:"L".repeat(200)+i,source_file:m+"/"+m+"/"+"d".repeat(80)+i+".js"});if(i)links.push({source:i,target:i-1,confidence:"EXTRACTED"})}'; D
 t "AC-8 500 long nodes in 8 long modules stay within 1536 bytes" 1 "$([ "$(wc -c < "$H")" -le 1536 ] && echo 1)"
 t "AC-8 the cap cuts at whole lines" "8 1 0" "$(grep -c '^- `m[0-7]m*/m[0-7]m*`: [0-9]*$' "$H") $([ "$(grep -c '^- `L*` `' "$H")" -lt 10 ] && echo 1) $(grep -v -e '^#' -e '^- `.*`: [0-9]*$' "$H" | wc -l | tr -d ' ')"
