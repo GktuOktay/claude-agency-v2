@@ -8,6 +8,7 @@
 - Contract: <!-- Optional; only where a server and a client share an HTTP API. One line per contract: <path> sha256:<64 hex>, no backticks (API-9, API-10 in `.claude/skills/software-architecture/refs/api-realtime.md`). Delete otherwise. -->
 - Self-critique: pending | done
 - Unlocks: <!-- Optional. Delete this line if the job edits no product-config path (`.claude/agents/**`, `.claude/skills/**`, `.claude/rules/**`, `harness/**` outside the enforcement files, `evals/**`, `templates/**`) and no enforcement file. Otherwise replace this comment with a comma-separated list of root-relative globs, for example `templates/x.md`, `harness/test/**`. A glob (an entry with `*` or `?`) never opens an enforcement file; an exact path may (for example `CLAUDE.md`; file tools only), and the signing preview lists such entries apart, under ENFORCEMENT FILES THIS SIGNATURE OPENS. No entry opens the signature directory, the keys or git metadata. Left as it is, the line is an invalid header: lint fails the active spec and the spec cannot be signed. -->
+<!-- A spec that grows a `SKILL.md`, or adds or removes a skill, names `harness/skill-ceilings.js` in `Unlocks:` and states the new size. -->
 
 ## Summary
 <!-- At most 40 lines: problem, rule or change, delivery, not done, risk. Lane-1 specs may delete it. -->

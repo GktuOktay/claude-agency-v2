@@ -55,6 +55,10 @@ neg() { # neg <name> <rule id>: the fixture in $C must fail with that rule and n
 mkdir -p "$BASE/specs/active"; rm -f "$BASE/specs/active/"*.md
 printf '%s\n' '# Spec 0001: lint fixture' '- Status: Active' '- Unlocks: `evals/y.md`' '' '## 1. Intent' 'x' > "$BASE/specs/active/0001-lint-fixture.md"
 ACTIVE=$(cd "$BASE" 2>/dev/null && ls specs/active/*.md 2>/dev/null | head -n 1)
+ceil() { # ceil <root> <js on the ceilings `o`, with size(<skill>)>: rewrites <root>/harness/skill-ceilings.js (spec 0057)
+  node -e 'const fs=require("fs"),path=require("path");const r=process.argv[1],f=path.join(r,"harness","skill-ceilings.js");const o=require(f);const size=(n)=>fs.statSync(path.join(r,".claude","skills",n,"SKILL.md")).size;new Function("o","size",process.argv[2])(o,size);fs.writeFileSync(f,"module.exports = "+JSON.stringify(o,null,2)+";\n");' "$1" "$2"
+}
+ceil "$BASE" 'o["graph-usage"] += 200;' # spec 0057 §7.4: room for the 0037 AC-6 description cases
 unlocks() { # unlocks <value>: replaces the Unlocks: line of the active spec in $C
   sed "s|^- Unlocks: .*\$|- Unlocks: $1|" "$C/$ACTIVE" > "$T/spec.tmp" && cp "$T/spec.tmp" "$C/$ACTIVE"
 }
@@ -398,6 +402,7 @@ t "AC-7 copy without specs/active: no FAIL line" 0 "$(fails)"
 fresh; mkdir -p "$C/.claude/skills/zz-orphan"
 { printf '%s\n' '---' 'name: zz-orphan' 'description: Playbook: lint fixture owned by no unit, no evaluation set.' '---' '' '# Orphan: playbook v0.1'
   for h in Purpose Inputs Method "Output template" Checklist Prohibitions "Tools and permissions" "Stop and escalate" Examples; do printf '## %s\n' "$h"; [ "$h" = Checklist ] && printf -- '- [ ] x\n'; printf 'x\n\n'; done; } > "$C/.claude/skills/zz-orphan/SKILL.md"
+ceil "$C" 'o["zz-orphan"] = size("zz-orphan");' # spec 0057 §7.4
 neg "AC-11 Playbook: skill owned by no unit, no eval set" "evaluation sets"
 t "AC-11 the line names the missing eval" yes "$(has '^FAIL  evaluation sets: evals/zz-orphan.md missing')"
 
@@ -553,6 +558,65 @@ fresh; rrow 's.replace("\n| `qa-engineer` |", "\n| `qa-engineer2` |")'; neg "005
 t "0051 AC-6 first cell changed to qa-engineer2: names the unit" yes "$(has '^FAIL  roster-readme README.md has no row for: qa-engineer$')"
 fresh; rm -f "$C/README.md"; lint "$C"; t "0051 AC-6 README.md removed: exit 1" 1 "$rc"
 t "0051 AC-6 README.md removed: names the units" yes "$(has '^FAIL  roster-readme README.md has no row for: angular-engineer, appsec, .*qa-engineer, .*vue-engineer$')"
+
+# --- spec 0057 AC-2 to AC-4: skill-ceiling ---------------------------------------------------
+CEIL="harness/skill-ceilings.js"
+fresh; lint "$C"; t "0057 baseline: ok skill-ceiling" yes "$(has '^ok    skill-ceiling')"
+fresh; ceil "$C" 'o.scouting = size("scouting") - 1;'; neg "0057 AC-2 ceiling 1 byte below the file" skill-ceiling
+t "0057 AC-2 names the skill" yes "$(has '^FAIL  skill-ceiling .*scouting')"
+fresh; ceil "$C" 'o.scouting = size("scouting");'; lint "$C"
+t "0057 AC-2 a file of exactly its ceiling: exit 0" 0 "$rc"
+t "0057 AC-2 a file of exactly its ceiling: no FAIL line" 0 "$(fails)"
+cneg() { # cneg <name> <js on `o`> <skill named>
+  fresh; ceil "$C" "$2"; neg "0057 AC-3 $1" skill-ceiling
+  t "0057 AC-3 $1: names it" yes "$(has "^FAIL  skill-ceiling .*$3")"
+}
+cneg "entry removed" 'delete o.scouting;' scouting
+cneg "entry with no skill" 'o["zz-none"] = 10;' zz-none
+cneg "value zero" 'o.scouting = 0;' scouting
+cneg "value a string" 'o.scouting = "99999";' scouting
+cneg "value a fraction" 'o.scouting = size("scouting") + 0.5;' scouting
+fresh; rm -f "$C/$CEIL"; neg "0057 AC-3 ceilings file removed" skill-ceiling
+for v in 'module.exports = {' 'module.exports = [];' 'module.exports = null;'; do
+  fresh; printf '%s\n' "$v" > "$C/$CEIL"; neg "0057 AC-3 ceilings file holds $v" skill-ceiling
+  t "0057 AC-3 $v: no uncaught exception (no stack line, summary printed)" 0,yes "$(grep -c '^    at ' "$T/out"),$(has '^LINT FAILED')"
+done
+fresh; ceil "$C" 'o.scouting = size("scouting") + 257;'; lint "$C"
+t "0057 AC-4 257 bytes of slack: exit 0" 0 "$rc"
+t "0057 AC-4 257 bytes of slack: WARN names the skill" yes "$(has '^WARN  skill-ceiling .*scouting')"
+fresh; ceil "$C" 'o.scouting = size("scouting") + 256;'; lint "$C"
+t "0057 AC-4 256 bytes of slack: exit 0" 0 "$rc"
+t "0057 AC-4 256 bytes of slack: no warning" no "$(has '^WARN  skill-ceiling')"
+
+# --- spec 0057 AC-5: agent-model -------------------------------------------------------------
+model() { # model <unit> <value>: sets the model line of an agent in a fresh fixture
+  fresh; sed "s|^model: .*\$|model: $2|" "$C/.claude/agents/$1.md" > "$T/x.tmp" && cp "$T/x.tmp" "$C/.claude/agents/$1.md"
+}
+for u in spec-critic appsec architecture-board qa-engineer internal-auditor quality-office; do
+  model "$u" haiku; neg "0057 AC-5 $u on haiku" agent-model
+done
+model react-engineer gpt; neg "0057 AC-5 react-engineer on gpt" agent-model
+t "0057 AC-5 ops-steward is haiku in the tree" 1 "$(grep -c '^model: haiku$' "$BASE/.claude/agents/ops-steward.md")"
+fresh; lint "$C"; t "0057 AC-5 unchanged tree: ok agent-model" yes "$(has '^ok    agent-model')"
+
+# --- spec 0057 AC-6: path-refs ---------------------------------------------------------------
+ref() { # ref <file> <line>: appends <line> to a file of a fresh fixture, with room under the scouting ceiling
+  fresh; printf '\n%s\n' "$2" >> "$C/$1"; ceil "$C" 'o.scouting += 200;'
+}
+AG=".claude/agents/scout.md"; SK=".claude/skills/scouting/SKILL.md"; RU=".claude/rules/terse-mode.md"
+for p in refs/zz-missing.md .claude/zz-missing.md templates/zz-missing.md harness/zz-missing.js harness/zz-missing.sh; do
+  for f in "$AG" "$SK" "$RU"; do
+    ref "$f" "see \`$p\` here"; neg "0057 AC-6 missing $p in $f" path-refs
+    t "0057 AC-6 missing $p in $f: names the path" yes "$(has "^FAIL  path-refs .*$p")"
+  done
+done
+t "0057 AC-6 refs/test-speeds.md is another skill's file" no,yes "$(if [ -e "$BASE/.claude/skills/scouting/refs/test-speeds.md" ]; then echo yes; else echo no; fi),$(if [ -e "$BASE/.claude/skills/qa-verification/refs/test-speeds.md" ]; then echo yes; else echo no; fi)"
+ref "$SK" 'see `refs/test-speeds.md`'; neg "0057 AC-6 refs/ path of another skill, in a SKILL.md" path-refs
+ref "$RU" 'see `refs/test-speeds.md`'; lint "$C"; t "0057 AC-6 refs/ path of any skill, in a rule file: exit 0" 0 "$rc"
+ref "$RU" 'see `harness/<x>.js`, `templates/NNNN.md`, `harness/test/*.sh` and `harness/zz-missing.json`'; lint "$C"
+t "0057 AC-6 placeholders, globs and .json: exit 0" 0 "$rc"
+t "0057 AC-6 placeholders, globs and .json: ok path-refs" yes "$(has '^ok    path-refs')"
+ref "$RU" '``` `templates/zz-missing.md`'; lint "$C"; t "0057 AC-6 a line starting with three backticks is skipped" 0 "$rc"
 
 echo; if [ "$fail" -eq 0 ]; then echo "LINT RULE TESTS GREEN: $pass passed, 0 failed"; else echo "LINT RULE TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
