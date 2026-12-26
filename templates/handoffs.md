@@ -31,7 +31,7 @@ Result: <the unit's own word, e.g. CLEAN>
 |---|---|---|---|---|
 
 ## Not run / not proven
-none, or one item per line with the reason.
+none, or one item per line with the reason. CI evidence: `CHECK_PENDING: <40-char head>`; never wait for it (TST-10).
 
 A Write-capable unit or the main session writes the report file from the received text. Durable gate reports stay in `docs/kanit/`. Test reports: exit code, every runner summary line with counts, SHA, command, log path `scratchpad/<name>.log`, text of every FAIL and SKIP.
 
